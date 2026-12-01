@@ -233,6 +233,36 @@ PowerPoint, PDF, Text; alle 30 Minuten Neues und Geändertes) und legt einen Suc
 **+ Netzlaufwerk** einen freigegebenen Ordner (oder Unterordner) wählen; vor jedem Schritt bzw. jeder Chat-Frage gehen
 die passenden Stellen mit Dateiname und UNC-Pfad an die KI.
 
+**Kunde zuerst** (bei Ordnern mit einem Unterordner je Kunde, z. B. `_KUNDEN` mit mehreren hundert Kunden): In `.env`
+`HUB_LAUFWERK_KUNDEN=_KUNDEN` setzen und den Ordner in der Verwaltung freigeben. Der Dienst liest ihn dann **nicht im
+Voraus** ein. Er erkennt den Kunden in der Frage (Name des Kundenordners, Umlaute egal: „Römer“ trifft `Roemer`; bei
+mehreren Nennungen im Chat gilt die jüngste), liest nur dessen Ordner (beim ersten Mal, danach alle zehn Minuten nur
+Neues; höchstens zwölf Kundenordner gleichzeitig im Speicher) und sucht darin. Passen mehrere Ordner („BASF“) oder keiner,
+bekommt die KI die Anweisung nachzufragen, statt zu antworten. Die Auszüge beginnen mit „Kundenordner: …“. Wer nur einen
+Kunden braucht, wählt im Baukasten den Kundenordner selbst als Quelle.
+
+**Suchindex** (Pilot, für einzelne Kundenordner): Mit `HUB_LAUFWERK_INDEX='Printus_Offenburg;AVS_Roemer_Grafenau'` liest der
+Dienst diese Kunden im Hintergrund vorab ein, die neuesten Dateien zuerst, und hält sie alle 15 Minuten aktuell (nur
+Neues und Geändertes, Gelöschtes fliegt raus). Der Index liegt in `HUB_DATEN/laufwerk/index.db` (SQLite mit
+Volltextsuche) und übersteht Neustarts. Eine Frage wartet also nicht auf das Einlesen. Die Auszüge beginnen mit
+„Kundenordner: … · Suchindex“. Alle anderen Kunden laufen weiter wie oben. Die Freigaben gelten unverändert.
+Kürzel aus zwei Großbuchstaben („IT“, „SW“) zählen im Index als Suchbegriff.
+
+Die Suche im Index arbeitet mit Dokumenten statt einzelnen Stellen: Die KI bekommt die besten acht Dokumente mit Stand
+(Änderungsdatum), Ordner, Link und ihren besten Stellen, danach bis zu 15 weitere passende Dokumente als Titel zum
+Nachschlagen. Aus demselben Ordner kommen höchstens zwei Dokumente mit Inhalt, die übrigen stehen in der Liste – sonst
+belegt etwa ein Nachtragsordner alle Plätze. Die KI trennt Gesamtumfang (Vertrag, Angebot, Pflichtenheft) von
+Nachträgen. Treffer im Dateinamen zählen vierfach, ein Dokument mit mehreren guten Stellen schlägt eines mit nur einer.
+Dokumente in Ordnern wie `Archiv`, `_alt`, `Old` oder `Backup` zählen weniger, ältere Fassungen desselben Dokuments
+(`…_V0.4` neben `…_V0.5`) halb, Neueres liegt leicht vorn. Die aktuelle Frage zählt voll, die Vorfragen ergänzen.
+Vor der Suche macht die KI im Chat aus der Frage Suchbegriffe, wie sie in Dokumenten stehen („Was muss die Projekt-IT
+liefern?“ → IT-Infrastruktur, Server, VM, Oracle, Pflichtenheft …). Das kostet einen KI-Aufruf mehr, höchstens 15 s.
+Kommt keine Antwort, wird mit der Frage allein gesucht. Beim Nachschlagen entfällt der Schritt.
+
+**Folgefragen:** Nennt eine Frage keinen Kunden („Und der IT-Anteil?“) oder nur einen mehrdeutigen („Printus“ nach
+„Printus Offenburg“), gilt 30 Minuten lang der zuletzt erkannte Kunde der Person weiter. Nennt sie einen Kunden, den die
+Person nicht nutzen darf, gilt er nicht. Der Kopf der Auszüge weist die KI an, direkt aus den Unterlagen zu antworten.
+
 Wichtig: Alle lesen mit dem Lesekonto des Servers. Die Ordnerrechte von Windows gelten im Hub nicht, sondern die
 Freigaben der Verwaltung; deshalb nur Ordner freigeben, die die vorgesehenen Personen auch lesen dürfen.
 
