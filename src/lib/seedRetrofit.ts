@@ -1,8 +1,11 @@
 /**
  * Vorlage „Retrofit-Terminplan (GU-Kalkulation)“: GU-Kalkulation hochladen → der Hub liest die Eingaben der Reiter
- * PM - BL, Automatisierung, Software, Visualisierung und GU-Zukauf ohne KI (gukalk.ts) → Prüfseite mit allen
- * Arbeitspaketen (Stunden, Liefer- und Montagezeiten, Personen je Paket) → interner Terminplan je Gewerk und Tätigkeit
- * und externer Terminplan je Phase, gerechnet (guterminplan.ts), beide mit Export für MS Project.
+ * PM - BL, Automatisierung, Software, Visualisierung und GU-Zukauf ohne KI (gukalk.ts) → Seite „Projekt“ mit den
+ * Kopfdaten und dem Projektstart → Seite „Arbeitspakete“ (Stunden, Liefer- und Montagezeiten, Personen je Paket) →
+ * interner Terminplan je Gewerk und Tätigkeit und externer je Phase, gerechnet (guterminplan.ts), beide mit Export
+ * für MS Project.
+ * Die Tabelle steht allein auf ihrer Seite: Der Hub gibt ihr dann die volle Höhe (Füll-Modus). Kopffelder oder ein
+ * Textfeld daneben drücken sie auf wenige Zeilen zusammen – Hinweise stehen deshalb unter den Terminplänen.
  * Keine KI-Schritte: Die Kalkulation enthält Preise und Kostensätze; sie bleiben im Browser bzw. im Dienst.
  */
 import { AppSchema, type App, type Block } from "./schema";
@@ -24,9 +27,9 @@ export function retrofitApp(): App {
         feld("file", { label: "GU-Kalkulation", key: "kalkulation", pflicht: true, hilfe: "Die ausgefüllte GU-Kalkulation als .xlsm oder .xlsx. Makros laufen dabei nicht." }),
       ]),
     ]),
-    seite("Werte prüfen", [
+    seite("Projekt", [
       block("heading", { text: "Gelesene Werte prüfen", level: 2 }),
-      block("text", { text: "Korrigiere Stunden und Wochen bei Bedarf und trage ein, wie viele Personen an einem Paket gleichzeitig arbeiten. „Weiter“ rechnet die Terminpläne.", size: "s" }),
+      block("text", { text: "Kopfdaten aus der Kalkulation. Trage den Projektstart ein; auf der nächsten Seite folgen die Arbeitspakete.", size: "s" }),
       block("section", { pad: "s", border: true }, [
         feld("input", { label: "Kunde", key: "kunde", aus: "lesen.kunde" }),
         feld("input", { label: "Projekt / Angebotsvariante", key: "projekt", aus: "lesen.projekt" }),
@@ -35,6 +38,11 @@ export function retrofitApp(): App {
         feld("date", { label: "Projektstart", key: "projektstart", pflicht: true, hilfe: "Ab diesem Tag wird vorwärts geplant (Montag bis Freitag)." }),
         feld("number", { label: "Stunden je Arbeitstag", key: "stunden_pro_tag", placeholder: "8", hilfe: "Leer = 8 Stunden." }),
       ]),
+    ]),
+    // Eigene Seite: Die Tabelle bekommt die volle Höhe (Füll-Modus), nur ihre Zeilen scrollen
+    seite("Arbeitspakete", [
+      block("heading", { text: "Arbeitspakete prüfen", level: 2 }),
+      block("text", { text: "Korrigiere Stunden und Wochen bei Bedarf und trage ein, wie viele Personen an einem Paket gleichzeitig arbeiten. „Weiter“ rechnet die Terminpläne.", size: "s" }),
       feld("tabelle", {
         label: "Arbeitspakete", key: "arbeitspakete", aus: "lesen.arbeitspakete", kiBearbeitbar: true, zeilenHinzufuegen: true,
         hilfe: `Phase steuert die Reihenfolge im Plan: ${PHASEN.join(", ")}. Wochen gelten für Liefer- und Montagezeiten, sonst Stunden.`,
@@ -48,7 +56,6 @@ export function retrofitApp(): App {
           { key: "quelle", titel: "Fundstelle", typ: "text", art: "ki", summe: false },
         ],
       }),
-      feld("textarea", { label: "Nicht eingeplant", key: "hinweise", aus: "lesen.hinweise", rows: 3, hilfe: "Fahrzeiten, Wochenend- und Nachtarbeit aus der Kalkulation." }),
     ]),
     seite("Terminplan intern", [block("output", { titel: "Terminplan intern (je Gewerk und Tätigkeit)", quelle: "rt-intern", stil: "card" })]),
     seite("Terminplan extern", [block("output", { titel: "Terminplan extern (je Phase)", quelle: "rt-extern", stil: "card" })]),

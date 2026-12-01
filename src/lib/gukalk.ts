@@ -106,7 +106,7 @@ function automatisierung(b: Blatt | undefined, k: GuKalk, nebenbei: Map<string, 
   b.data.forEach((z, r) => {
     if (text(z?.[7]) === "Zuschlagssatz") {
       const name = text(z?.[3]);
-      gewerk = name && !/^dokumentenname$/i.test(name) ? name : "";
+      gewerk = name && !/^dokumentenname$/i.test(name) ? name.split(" / ")[0].trim() : "";   // ohne englische Übersetzung
       const zusatz = text(b.data[r + 1]?.[4]);
       if (gewerk && zusatz) gewerk = `${gewerk} – ${zusatz}`;
       return;
