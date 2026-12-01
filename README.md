@@ -182,10 +182,19 @@ Vorlage „Retrofit-Terminplan (GU-Kalkulation)“ (`src/lib/seedRetrofit.ts`, A
 - Hochladen der GU-Kalkulation (`.xlsm` oder `.xlsx`, ab Version 38.0; Makros laufen nicht). `src/lib/gukalk.ts`
   erkennt sie an den Reitern und liest die Eingaben aus „PM - BL“, „Automatisierung“, „Software“, „Visualisierung“
   und „GU-Zukauf“ über Beschriftungen und Spaltenköpfe, nicht über feste Zellen. Preise und Kostensätze liest er
-  nicht; Fahrzeiten, Wochenend- und Nachtarbeit stehen als Hinweis, nicht im Plan.
+  nicht; Fahrzeiten, Wochenend- und Nachtarbeit stehen als Hinweis, nicht im Plan. Projektposten (Projektmanagement,
+  CAD, SYSE, SIM, Baustellenleitung, Schulungen) kommen aus der Spalte „Stunden“ in „Angebotskalk“, ohne sie aus den
+  Eingabefeldern und Abschnittssummen von „PM - BL“.
+- Stundenabgleich: Jeder Posten in „Angebotskalk“ wird gegen die gelesenen Stunden geprüft, dazu die Summe der
+  Eigenleistung. Die Werkstatt weicht ab, weil die Kalkulation Ausbildungsstunden mit dem Azubi-Faktor umrechnet; alles
+  andere ist „bitte prüfen“. Kurzfassung unter der Tabelle auf der Prüfseite, die Tabelle unter dem internen Plan.
+- Keine stillen Nullen: Ohne Stunden und Zeiten bricht das Lesen mit einer Meldung ab; Pakete ohne Stunden und Wochen
+  stehen als Hinweis unter dem Plan.
 - Prüfseite: Arbeitspakete mit Gewerk, Phase, Stunden bzw. Wochen und Personen, Projektstart, Stunden je Tag.
 - `src/lib/guterminplan.ts` rechnet den internen Plan (je Gewerk und Tätigkeit) und den externen (je Phase) auf
   Werktage; beide mit Gantt und Vorgangstabelle für den MS-Project-Export. Die Annahmen stehen unter jedem Plan.
+  Projektleitung läuft über das ganze Projekt, die Baustellenleitung von der ersten Arbeit vor Ort bis zur Übergabe;
+  weicht diese Zeit um eine Woche oder mehr von den Wochen vor Ort der Kalkulation ab, steht es unter dem Plan.
 - Dafür gibt es die Schrittart `funktion` (`src/lib/funktionen.ts`): eingebaute Funktionen, die im Browser und im
   Dienst ohne KI laufen. Der Baukasten zeigt sie an, bietet sie aber nicht zum Anlegen an.
 - Test: `e2e/retrofit.spec.ts` mit einer nachgebauten Kalkulation. Die echte Vorlage enthält Kostensätze und gehört

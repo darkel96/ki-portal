@@ -34,6 +34,11 @@ export function TabelleView({ b, mode }: { b: Extract<Block, { type: "tabelle" }
     tabelle?.querySelector<HTMLInputElement>(`input[data-zelle="${zi + (e.shiftKey ? -1 : 1)}:${si}"]`)?.focus();
   };
   const hilfe = P.hilfe ? <span className="o-help" id={`${id}-hilfe`}>{P.hilfe}</span> : null;
+  // Hinweis aus dem Lese-Schritt (vorbelegung.ts), z. B. der Stundenabgleich der GU-Kalkulation; steht über dem Hilfetext
+  const ki = aktiv ? run!.hinweise[P.key] : undefined;
+  const hinweis = ki?.hinweis || ki?.klaeren
+    ? <span className={`o-help o-ki-hinweis ${ki.klaeren ? "klaeren" : ""}`} id={`${id}-hinweis`}>{ki.klaeren && <b className="o-klaeren-marke">Zu klären</b>}{ki.hinweis || "Nicht eindeutig gelesen. Bitte prüfen."}</span>
+    : null;
   return (
     <div className={`o-field o-tab ${err ? "err" : ""}`} data-key={P.key}>
       <span className="o-lbl" id={`${id}-titel`}>{P.label}{P.pflicht && <em aria-hidden="true">*</em>}</span>
@@ -41,7 +46,7 @@ export function TabelleView({ b, mode }: { b: Extract<Block, { type: "tabelle" }
         <p className="o-muted o-tab-leer">{P.aus.trim() ? "Noch keine Zeilen. Sie kommen aus der eingelesenen Datei, sobald der KI-Schritt gelaufen ist." : "Noch keine Zeilen."}</p>
       ) : (
         <div className="o-tab-rahmen innen-scroll" role="region" aria-labelledby={`${id}-titel`} tabIndex={-1}>
-          <table className="o-tab-tabelle" aria-describedby={hilfe ? `${id}-hilfe` : undefined}>
+          <table className="o-tab-tabelle" aria-describedby={[hinweis ? `${id}-hinweis` : "", hilfe ? `${id}-hilfe` : ""].filter(Boolean).join(" ") || undefined}>
             <thead>
               <tr>
                 {spalten.map((s) => (
@@ -100,6 +105,7 @@ export function TabelleView({ b, mode }: { b: Extract<Block, { type: "tabelle" }
               </form>)}
         </div>
       )}
+      {hinweis}
       {hilfe}
       {err && <span className="o-err" id={`${id}-fehler`}>Die Tabelle braucht mindestens eine Zeile.</span>}
     </div>

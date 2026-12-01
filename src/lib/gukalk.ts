@@ -6,11 +6,16 @@
  * Gelesen wird über Beschriftungen und Spaltenköpfe, nicht über feste Zelladressen: Kommen Blöcke dazu oder verschieben
  * sich Zeilen, findet der Leser sie trotzdem. Preise, Kostensätze und Zuschläge liest er nicht – sie stehen nicht im
  * Ergebnis und gehen nicht an die KI.
+ *
+ * Projektposten (Projektmanagement, CAD, SYSE, SIM, Baustellenleitung, Schulungen) kommen aus der Spalte „Stunden“ im
+ * Reiter „Angebotskalk“ – dort rechnet Excel Eingabefelder, Korrekturen und Formeln von „PM - BL“ schon zusammen. Fehlt
+ * die Spalte, gelten die Eingabefelder und Abschnittssummen in „PM - BL“. Alle übrigen Stunden werden anschließend
+ * gegen „Angebotskalk“ abgeglichen (Stundenabgleich), damit keine Zeile still verloren geht.
  */
 
 export type Blatt = { sheet: string; data: unknown[][] };
 
-export const PHASEN = ["Projektleitung", "Engineering", "Werkstatt", "Lieferung", "Montage", "Installation", "Inbetriebnahme", "Dokumentation"] as const;
+export const PHASEN = ["Projektleitung", "Baustellenleitung", "Engineering", "Werkstatt", "Lieferung", "Montage", "Installation", "Inbetriebnahme", "Dokumentation"] as const;
 export type Phase = (typeof PHASEN)[number];
 
 export type Arbeitspaket = {
@@ -19,11 +24,14 @@ export type Arbeitspaket = {
   phase: Phase;
   /** Stunden (Eigenleistung); 0 bei Zukauf */
   stunden: number;
-  /** Wochen (Liefer- und Montagezeiten im GU-Zukauf); 0 bei Eigenleistung */
+  /** Wochen (Liefer- und Montagezeiten im GU-Zukauf, Wochen vor Ort der Baustellenleitung); sonst 0 */
   wochen: number;
   /** Fundstelle, z. B. „Automatisierung!I9“ */
   quelle: string;
 };
+
+/** Ein Posten im Stundenabgleich: Stunden laut „Angebotskalk“ gegen die Stunden, die der Leser gefunden hat */
+export type Abgleich = { posten: string; kalkulation: number; gelesen: number; hinweis: string; offen: boolean };
 
 export type GuKalk = {
   art: "gu-kalk";
@@ -33,7 +41,14 @@ export type GuKalk = {
   arbeitspakete: Arbeitspaket[];
   /** Was gelesen, aber nicht eingeplant wurde (Fahrzeiten, Wochenend- und Nachtarbeit) und andere Hinweise */
   hinweise: string[];
+  /** Stunden je Posten gegen „Angebotskalk“; leer ohne den Reiter */
+  abgleich: Abgleich[];
+  /** Eigenleistung gesamt: laut „Angebotskalk“ (0 = nicht gefunden) und gelesen (Arbeitspakete, Fahrzeiten, Wochenend- und Nachtarbeit) */
+  stunden: { kalkulation: number; gelesen: number; werkstatt: number };
 };
+
+/** Gelesen, aber nicht eingeplant: Fahrzeiten, Wochenend- und Nachtarbeit */
+type Nebenbei = { gewerk: string; rolle: string; art: "Fahrzeiten" | "Wochenendarbeiten" | "Wochenend- und Nachtarbeit"; stunden: number };
 
 const BLAETTER = ["PM - BL", "Automatisierung", "GU-Zukauf"];
 
@@ -78,29 +93,71 @@ function rolleZuPhase(rolle: string): Phase | null {
   return "Engineering";
 }
 
-function pmBl(b: Blatt | undefined, k: GuKalk) {
-  if (!b) return;
-  const fest = (r: number, c: number) => zahl(b.data[r]?.[c]);
-  let wochen = 0, monate = 0;
-  b.data.forEach((z) => {
-    const label = text(z?.[1]);
+/** Zeile im Reiter „Angebotskalk“ mit Stunden: Leistung (Spalte B), Art (Spalte D, z. B. Wochenendarbeiten) */
+type Posten = { label: string; art: string; stunden: number; quelle: string };
+
+/** Alle Zeilen von „Angebotskalk“ mit einer Zahl in der Spalte „Stunden“, bis einschließlich der Summenzeile */
+function angebotsPosten(b: Blatt | undefined): Posten[] {
+  if (!b) return [];
+  let sp = -1;
+  for (let r = 0; r < Math.min(15, b.data.length) && sp < 0; r++) sp = (b.data[r] ?? []).findIndex((c) => /^stunden$|^hours$/i.test(text(c)));
+  if (sp < 0) return [];
+  const out: Posten[] = [];
+  for (let r = 0; r < b.data.length; r++) {
+    const z = b.data[r] ?? [], label = text(z[1]);
+    if (!label || typeof z[sp] !== "number") continue;
+    out.push({ label, art: text(z[3]), stunden: zahl(z[sp]), quelle: zelle(b.sheet, r, sp) });
+    if (/^summe|^total/i.test(label)) break;
+  }
+  return out;
+}
+/** Normale Arbeitszeit: ohne Wochenendarbeit, Sonderaufwand, Material und Fremdleistung */
+const normal = (p: Posten) => !/wochenend|weekend|sonderaufwand|material|fremdleistung|third party/i.test(p.art);
+
+/**
+ * Projektposten: Beschriftung in „Angebotskalk“; Ersatz in „PM - BL“ (Eingabefeld, dann Abschnittssumme in Spalte I).
+ * Reihenfolge = Reihenfolge der Arbeitspakete.
+ */
+const PROJEKT: { muster: RegExp; ersatz: RegExp[]; vorgang: string; phase: Phase }[] = [
+  { muster: /^CAD/i, ersatz: [/^cad \/ layout(ing)? - eingabe/i, /^cad \/ layout(ing)?$/i], vorgang: "CAD / Layout (technische Klärung)", phase: "Engineering" },
+  { muster: /^PM - Projektleitung|^PM - Project manag/i, ersatz: [/^projektmanagement - eingabe/i, /^§(project|proejct|projekt) ?management/i], vorgang: "Projektmanagement", phase: "Projektleitung" },
+  { muster: /^SYSE/i, ersatz: [], vorgang: "System Engineering (SYSE)", phase: "Engineering" },
+  { muster: /^BL - Baustellenleitung|^BL - Site manag/i, ersatz: [/^§baustellenleitung|^§site manag/i], vorgang: "Baustellenleitung vor Ort", phase: "Baustellenleitung" },
+  { muster: /^SIM - System Integration/i, ersatz: [/^§system integration/i], vorgang: "System Integration (SIM)", phase: "Inbetriebnahme" },
+  { muster: /^zus\. Schulungen|^add\. training/i, ersatz: [], vorgang: "Schulungen, Produktionsbegleitung und Tests", phase: "Dokumentation" },
+];
+const istProjektPosten = (label: string) => PROJEKT.some((p) => p.muster.test(label));
+
+function pmBl(b: Blatt | undefined, k: GuKalk, posten: Posten[]) {
+  let wochen = 0, monate = 0, abschnitt = "";
+  // Beschriftung → Summe in Spalte I; Abschnitte (Spalte A) mit „§“ davor, damit sie nicht mit Zeilen verwechselt werden
+  const summen: { name: string; stunden: number; quelle: string }[] = [];
+  b?.data.forEach((z, r) => {
+    const a = text(z?.[0]), label = text(z?.[1]);
+    if (a) { abschnitt = a; summen.push({ name: `§${a}`, stunden: zahl(z?.[8]), quelle: zelle(b.sheet, r, 8) }); }
+    if (label) summen.push({ name: label, stunden: zahl(z?.[8]), quelle: zelle(b.sheet, r, 8) });
+    // Manche Beschriftungen stehen mehrfach (z. B. „Anzahl Wochen vor Ort“ bei Baustellenleitung und SIM): der erste Wert zählt
     if (/projektdurchlaufzeit|lead time/i.test(label)) {
-      if (/woche|week/i.test(text(z?.[5]))) wochen = zahl(z?.[7]); else if (/monat|month/i.test(text(z?.[5]))) monate = zahl(z?.[7]);
-    } else if (/^projektmanagement - eingabe/i.test(label)) k.rahmen.pm_stunden = zahl(z?.[8]);
-    else if (/^cad \/ layout.*eingabe/i.test(label)) k.rahmen.cad_stunden = zahl(z?.[8]);
-    else if (/^anreise/i.test(label) && !k.rahmen.anreise_km) k.rahmen.anreise_km = zahl(z?.[8]);
-    else if (/wochen vor ort|weeks on site/i.test(label)) k.rahmen.wochen_vor_ort = zahl(z?.[7]);
+      if (/woche|week/i.test(text(z?.[5]))) wochen = wochen || zahl(z?.[7]);
+      else if (/monat|month/i.test(text(z?.[5]))) monate = monate || zahl(z?.[7]);
+    } else if (/^anreise/i.test(label)) k.rahmen.anreise_km = k.rahmen.anreise_km || zahl(z?.[8]);
+    else if (/wochen vor ort|weeks on site/i.test(label) && !/system integration|sim\b/i.test(abschnitt)) k.rahmen.wochen_vor_ort = k.rahmen.wochen_vor_ort || zahl(z?.[7]);
   });
   // Englische Vorlage oder geänderte Beschriftung: auf die Zellen der Version 38.0 zurückfallen
-  if (!wochen && !monate) { wochen = fest(6, 7); monate = fest(7, 7); }
+  if (b && !wochen && !monate) { wochen = zahl(b.data[6]?.[7]); monate = zahl(b.data[7]?.[7]); }
   k.rahmen.durchlauf_wochen = wochen || Math.round(monate * 4.33);
-  if (!k.rahmen.pm_stunden) k.rahmen.pm_stunden = fest(9, 8);
-  if (!k.rahmen.cad_stunden) k.rahmen.cad_stunden = fest(15, 8);
-  if (k.rahmen.cad_stunden > 0) k.arbeitspakete.push({ gewerk: "Projekt", vorgang: "CAD / Layout (technische Klärung)", phase: "Engineering", stunden: k.rahmen.cad_stunden, wochen: 0, quelle: "PM - BL!I16" });
-  if (k.rahmen.pm_stunden > 0) k.arbeitspakete.push({ gewerk: "Projekt", vorgang: "Projektmanagement", phase: "Projektleitung", stunden: k.rahmen.pm_stunden, wochen: 0, quelle: "PM - BL!I10" });
+  for (const p of PROJEKT) {
+    const ak = posten.find((x) => p.muster.test(x.label) && normal(x));
+    const ersatz = p.ersatz.map((m) => summen.find((x) => m.test(x.name) && x.stunden > 0)).find(Boolean);
+    const q = ak && (ak.stunden > 0 || !ersatz) ? ak : ersatz;
+    const stunden = q?.stunden ?? 0;
+    if (p.phase === "Projektleitung") k.rahmen.pm_stunden = stunden;
+    if (p.vorgang.startsWith("CAD")) k.rahmen.cad_stunden = stunden;
+    if (stunden > 0) k.arbeitspakete.push({ gewerk: "Projekt", vorgang: p.vorgang, phase: p.phase, stunden, wochen: p.phase === "Baustellenleitung" ? k.rahmen.wochen_vor_ort : 0, quelle: q!.quelle });
+  }
 }
 
-function automatisierung(b: Blatt | undefined, k: GuKalk, nebenbei: Map<string, number>) {
+function automatisierung(b: Blatt | undefined, k: GuKalk, nebenbei: Nebenbei[]) {
   if (!b) return;
   let gewerk = "";
   b.data.forEach((z, r) => {
@@ -117,13 +174,13 @@ function automatisierung(b: Blatt | undefined, k: GuKalk, nebenbei: Map<string, 
     if (stunden <= 0 || /^summe/i.test(rolle)) return;
     const phase = rolleZuPhase(rolle);
     const we = text(z?.[4]);
-    if (!phase || we) { const art = !phase ? "Fahrzeiten" : "Wochenendarbeiten"; nebenbei.set(`${gewerk}: ${art}`, (nebenbei.get(`${gewerk}: ${art}`) ?? 0) + stunden); return; }
+    if (!phase || we) { nebenbei.push({ gewerk: `AUT ${gewerk}`, rolle, art: !phase ? "Fahrzeiten" : "Wochenendarbeiten", stunden }); return; }
     k.arbeitspakete.push({ gewerk: `AUT ${gewerk}`, vorgang: rolle, phase, stunden, wochen: 0, quelle: zelle(b.sheet, r, 8) });
   });
 }
 
 /** Software und Visualisierung: Blöcke „Kalkulation n“, Stunden in einer Spalte mit Kopf „Stunden“ */
-function kalkulationen(b: Blatt | undefined, k: GuKalk, nebenbei: Map<string, number>, praefix: string) {
+function kalkulationen(b: Blatt | undefined, k: GuKalk, nebenbei: Nebenbei[], praefix: string) {
   if (!b) return;
   let sp = -1;
   for (let r = 0; r < Math.min(10, b.data.length) && sp < 0; r++) sp = (b.data[r] ?? []).findIndex((c) => /^stunden$|^hours$/i.test(text(c)));
@@ -146,8 +203,7 @@ function kalkulationen(b: Blatt | undefined, k: GuKalk, nebenbei: Map<string, nu
     const rolle = [a, art && !/normalarbeitszeit|wochenendarbeiten/i.test(art) ? art : ""].filter(Boolean).join(" ");
     const phase = rolleZuPhase(a);
     if (!phase || /wochenende|\bwe\b|night|nacht/i.test(zeit)) {
-      const was = !phase ? "Fahrzeiten" : "Wochenend- und Nachtarbeit";
-      nebenbei.set(`${block}: ${was}`, (nebenbei.get(`${block}: ${was}`) ?? 0) + stunden);
+      nebenbei.push({ gewerk: block, rolle, art: !phase ? "Fahrzeiten" : "Wochenend- und Nachtarbeit", stunden });
       return;
     }
     k.arbeitspakete.push({ gewerk: block, vorgang: rolle, phase, stunden, wochen: 0, quelle: zelle(b.sheet, r, sp) });
@@ -178,6 +234,54 @@ function guZukauf(b: Blatt | undefined, k: GuKalk) {
   });
 }
 
+/**
+ * Posten in „Angebotskalk“, die anders heißen als die Zeilen der Gewerk-Reiter (Software, Visualisierung). Alle übrigen
+ * Posten werden über die gleiche Beschriftung in „Automatisierung“ gefunden.
+ */
+const ANDERS: [RegExp, (gewerk: string, vorgang: string) => boolean][] = [
+  [/^visualisierung - software$/i, (g, v) => /^visualisierung/i.test(g) && !/inbetriebnahme|\bibn\b|fahrzeit/i.test(v)],
+  [/^visualisierung - inbetriebnahme$/i, (g, v) => /^visualisierung/i.test(g) && /inbetriebnahme|\bibn\b|fahrzeit/i.test(v)],
+  [/^IT- ?AV/i, (g, v) => /^IT-Software/i.test(g) && /^IT-(PM|AV)\b/i.test(v)],
+  [/^IT- ?Software - Emulation/i, (g, v) => /^IT-Software/i.test(g) && /emulation/i.test(v)],
+  [/^IT- ?Software$/i, (g, v) => /^IT-Software/i.test(g) && /^IT-SW\b/i.test(v) && !/emulation/i.test(v)],
+  [/^IT- ?Projekt-IT/i, (g, v) => /^IT-Software/i.test(g) && /projekt-it/i.test(v)],
+  [/^IT- ?Inbetriebnahme$/i, (g, v) => /^IT-Software/i.test(g) && /^IT-IBN\b/i.test(v)],
+];
+const gleich = (a: string, b: string) => a.toLowerCase().replace(/\s+/g, " ").trim() === b.toLowerCase().replace(/\s+/g, " ").trim();
+const AZUBI = "Die Kalkulation rechnet Ausbildungsstunden mit dem Azubi-Faktor um; im Plan zählen die eingetragenen Stunden.";
+
+function abgleichen(k: GuKalk, posten: Posten[], nebenbei: Nebenbei[]) {
+  const alle = [...k.arbeitspakete.map((p) => ({ g: p.gewerk, v: p.vorgang, h: p.stunden })),
+    ...nebenbei.filter((n) => n.art === "Fahrzeiten").map((n) => ({ g: n.gewerk, v: n.rolle, h: n.stunden }))];
+  const zeilen = new Map<string, Abgleich>();
+  for (const p of posten) {
+    if (!normal(p) || istProjektPosten(p.label) || /^summe|^total/i.test(p.label)) continue;
+    // Die Kalkulation teilt die Werkstatt in „mit“ und „ohne Ausbildung“, die Eingabe hat eine Zeile
+    const werkstatt = /^werkstatt (- )?(ohne )?ausbildung$/i.test(p.label);
+    const name = werkstatt ? "Werkstatt" : p.label;
+    const anders = ANDERS.find(([m]) => m.test(p.label));
+    const passt = anders ? anders[1] : werkstatt ? (g: string, v: string) => g.startsWith("AUT ") && /^werkstatt/i.test(v) && !/ibn/i.test(v)
+      : (g: string, v: string) => g.startsWith("AUT ") && gleich(v, p.label);
+    const z = zeilen.get(name) ?? { posten: name, kalkulation: 0, gelesen: alle.filter((x) => passt(x.g, x.v)).reduce((s, x) => s + x.h, 0), hinweis: "", offen: false };
+    z.kalkulation += p.stunden;
+    zeilen.set(name, z);
+  }
+  for (const z of zeilen.values()) {
+    if (!z.kalkulation && !z.gelesen) continue;
+    if (Math.abs(z.kalkulation - z.gelesen) >= 0.5) {
+      if (/werkstatt/i.test(z.posten)) z.hinweis = AZUBI;
+      else { z.offen = true; z.hinweis = z.gelesen ? "Abweichung – bitte in der Kalkulation prüfen." : "In den Gewerk-Reitern nicht gefunden – bitte prüfen."; }
+    }
+    k.abgleich.push(z);
+  }
+  const summe = posten.find((x) => /^summe|^total/i.test(x.label));
+  k.stunden = {
+    kalkulation: summe?.stunden ?? 0,
+    gelesen: k.arbeitspakete.reduce((s, p) => s + p.stunden, 0) + nebenbei.reduce((s, n) => s + n.stunden, 0),
+    werkstatt: k.abgleich.filter((a) => !a.offen && a.hinweis).reduce((s, a) => s + a.kalkulation - a.gelesen, 0),
+  };
+}
+
 export function guKalkLesen(blaetter: Blatt[]): GuKalk {
   const b = (n: string) => blaetter.find((x) => x.sheet === n && Array.isArray(x.data));
   const angebot = b("Angebotskalk");
@@ -194,16 +298,52 @@ export function guKalkLesen(blaetter: Blatt[]): GuKalk {
     rahmen: { durchlauf_wochen: 0, pm_stunden: 0, cad_stunden: 0, anreise_km: 0, wochen_vor_ort: 0 },
     arbeitspakete: [],
     hinweise: [],
+    abgleich: [],
+    stunden: { kalkulation: 0, gelesen: 0, werkstatt: 0 },
   };
-  const nebenbei = new Map<string, number>();
-  pmBl(b("PM - BL"), k);
+  const nebenbei: Nebenbei[] = [];
+  const posten = angebotsPosten(angebot);
+  pmBl(b("PM - BL"), k, posten);
   automatisierung(b("Automatisierung"), k, nebenbei);
   kalkulationen(b("Software"), k, nebenbei, "IT-Software");
   kalkulationen(b("Visualisierung"), k, nebenbei, "Visualisierung");
   guZukauf(b("GU-Zukauf"), k);
-  for (const [was, std] of nebenbei) k.hinweise.push(`${was}: ${std} h – nicht im Terminplan (laufen neben der Arbeitszeit bzw. sind Reisezeit)`);
-  if (!k.arbeitspakete.some((p) => p.phase !== "Projektleitung")) k.hinweise.push("In der Kalkulation sind keine Stunden oder Liefer-/Montagezeiten eingetragen.");
+  const gruppen = new Map<string, number>();
+  for (const n of nebenbei) { const was = `${n.gewerk.replace(/^AUT /, "")}: ${n.art}`; gruppen.set(was, (gruppen.get(was) ?? 0) + n.stunden); }
+  for (const [was, std] of gruppen) k.hinweise.push(`${was}: ${std} h – nicht im Terminplan (laufen neben der Arbeitszeit bzw. sind Reisezeit)`);
+  abgleichen(k, posten, nebenbei);
   return k;
+}
+
+const zf = (n: number) => n.toLocaleString("de-DE", { maximumFractionDigits: 1 });
+
+/** Abweichung der Summen, die kein bekannter Grund (Azubi-Faktor der Werkstatt) erklärt */
+const rest = (k: Pick<GuKalk, "stunden">) => k.stunden.kalkulation - k.stunden.gelesen - k.stunden.werkstatt;
+
+/** Stundenabgleich als Markdown-Tabelle – unter dem internen Terminplan */
+export function stundenabgleich(k: Pick<GuKalk, "abgleich" | "stunden">): string {
+  if (!k.abgleich.length && !k.stunden.kalkulation) return "";
+  const diff = (a: number, b: number) => `${b > a ? "+" : "−"}${zf(Math.abs(b - a))} h`;
+  const gesamt = !k.stunden.kalkulation ? [] : [`| **Eigenleistung gesamt** | **${zf(k.stunden.kalkulation)}** | **${zf(k.stunden.gelesen)}** | ${
+    Math.abs(k.stunden.kalkulation - k.stunden.gelesen) < 0.5 ? "✓" : Math.abs(rest(k)) < 0.5 ? `${diff(k.stunden.kalkulation, k.stunden.gelesen)} – nur der Azubi-Faktor der Werkstatt`
+      : `${diff(k.stunden.kalkulation, k.stunden.gelesen)} – davon ${zf(Math.abs(rest(k)))} h ohne bekannten Grund, bitte prüfen`} |`];
+  return ["**Stundenabgleich mit der Kalkulation** (Reiter „Angebotskalk“; Projektposten wie Projektmanagement und Baustellenleitung stammen von dort)", "",
+    "| Posten | Kalkulation (h) | gelesen (h) | Ergebnis |", "| --- | ---: | ---: | --- |",
+    ...k.abgleich.map((a) => `| ${a.posten.replace(/\|/g, "/")} | ${zf(a.kalkulation)} | ${zf(a.gelesen)} | ${a.hinweis ? `${diff(a.kalkulation, a.gelesen)} – ${a.hinweis}` : "✓"} |`),
+    ...gesamt, "", "Gesamt einschließlich Fahrzeiten, Wochenend- und Nachtarbeit; die stehen nicht im Terminplan."].join("\n");
+}
+
+/** Kurzer Hinweis für die Tabelle auf der Prüfseite; klaeren, wenn Stunden ohne bekannten Grund fehlen */
+export function abgleichKurz(k: Pick<GuKalk, "abgleich" | "stunden">): { hinweis: string; klaeren: boolean } {
+  const offen = k.abgleich.filter((a) => a.offen);
+  if (!k.stunden.kalkulation && !offen.length) return { hinweis: "", klaeren: false };
+  const teile = [k.stunden.kalkulation ? `Eigenleistung laut Kalkulation ${zf(k.stunden.kalkulation)} h, gelesen ${zf(k.stunden.gelesen)} h (mit Fahrzeiten und Wochenendarbeit).` : ""];
+  if (Math.abs(k.stunden.werkstatt) >= 0.5) teile.push(`${zf(Math.abs(k.stunden.werkstatt))} h Unterschied in der Werkstatt durch den Azubi-Faktor der Kalkulation.`);
+  if (offen.length) teile.push(`Bitte prüfen: ${offen.map((a) => `${a.posten} (Kalkulation ${zf(a.kalkulation)} h, gelesen ${zf(a.gelesen)} h)`).join("; ")}.`);
+  else if (k.stunden.kalkulation && Math.abs(rest(k)) >= 0.5) teile.push(`${zf(Math.abs(rest(k)))} h ohne bekannten Grund – bitte prüfen.`);
+  else teile.push("Alle Posten stimmen.");
+  teile.push("Einzelheiten unter dem internen Terminplan.");
+  return { hinweis: teile.filter(Boolean).join(" ").slice(0, 500), klaeren: offen.length > 0 || (k.stunden.kalkulation > 0 && Math.abs(rest(k)) >= 0.5) };
 }
 
 /** Kurzfassung als Text – für KI-Schritte und die Dateianzeige; ohne Preise */
@@ -218,5 +358,7 @@ export function guKalkText(k: GuKalk): string {
     ...k.arbeitspakete.map((p) => `| ${p.gewerk} | ${p.vorgang} | ${p.phase} | ${p.stunden || ""} | ${p.wochen || ""} | ${p.quelle} |`),
   ];
   if (k.hinweise.length) z.push("", "Hinweise:", ...k.hinweise.map((h) => `- ${h}`));
+  const ab = stundenabgleich(k);
+  if (ab) z.push("", ab);
   return z.join("\n");
 }

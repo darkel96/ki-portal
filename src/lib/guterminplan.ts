@@ -8,7 +8,8 @@
  * - Reihenfolge: Engineering ab Projektstart parallel → Werkstatt nach der Elektrokonstruktion des Gewerks;
  *   Lieferung Zukauf nach der technischen Klärung (CAD/Layout) → Montage Zukauf → Installation nach Werkstatt und
  *   allen Zukauf-Montagen → Inbetriebnahme nach der Installation des Gewerks (IT und Visualisierung nach allen
- *   Installationen) → Dokumentation → Meilenstein Übergabe. Projektleitung läuft vom Start bis zur Übergabe mit.
+ *   Installationen) → Dokumentation → Meilenstein Übergabe. Projektleitung läuft vom Start bis zur Übergabe mit,
+ *   die Baustellenleitung von der ersten Arbeit vor Ort (Montage, Installation, Inbetriebnahme) bis zur Übergabe.
  */
 import { PHASEN, type Phase } from "./gukalk";
 
@@ -78,16 +79,20 @@ export function planen(pakete: Paket[], e: Einstellungen): PlanVorgang[] {
   }
   for (const p of von("Dokumentation")) { const ibn = von("Inbetriebnahme", p.gewerk); setze(p, ibn.length ? ibn : von("Inbetriebnahme")); }
 
-  // Meilenstein Übergabe nach allem, was nicht Projektleitung ist
-  const vorUebergabe = plan.filter((v) => v.phase !== "Projektleitung");
-  const tEnde = vorUebergabe.length ? naechster(Math.max(...vorUebergabe.map((v) => v.t2))) : t0;
-  // Projektleitung begleitet das ganze Projekt
-  for (const p of von("Projektleitung")) {
-    let t2 = tEnde - TAG;
-    while (t2 > t0 && !istWerktag(t2)) t2 -= TAG;
-    t2 = Math.max(t0, t2);
-    plan.push({ nr: 0, name: `${p.vorgang} (begleitend, ${p.stunden} h)`, gewerk: p.gewerk, phase: p.phase, anfang: iso(t0), ende: iso(t2), dauer: Math.max(1, werktage(t0, t2)), vorgaenger: [], t1: t0, t2 });
-  }
+  // Meilenstein Übergabe nach allen Arbeiten (bis hier stehen Projekt- und Baustellenleitung noch nicht im Plan)
+  const tEnde = plan.length ? naechster(Math.max(...plan.map((v) => v.t2))) : t0;
+  let bisEnde = tEnde - TAG;
+  while (bisEnde > t0 && !istWerktag(bisEnde)) bisEnde -= TAG;
+  bisEnde = Math.max(t0, bisEnde);
+  const begleitend = (p: Paket, t1: number, zusatz: string) => {
+    const t2 = Math.max(t1, bisEnde);
+    plan.push({ nr: 0, name: `${p.vorgang} (${zusatz})`, gewerk: p.gewerk, phase: p.phase, anfang: iso(t1), ende: iso(t2), dauer: Math.max(1, werktage(t1, t2)), vorgaenger: [], t1, t2 });
+  };
+  // Projektleitung begleitet das ganze Projekt, die Baustellenleitung die Arbeit vor Ort bis zur Übergabe
+  for (const p of von("Projektleitung")) begleitend(p, t0, `begleitend, ${p.stunden} h`);
+  const vorOrt = plan.filter((v) => v.phase === "Montage" || v.phase === "Installation" || v.phase === "Inbetriebnahme");
+  const tVorOrt = vorOrt.length ? Math.min(...vorOrt.map((v) => v.t1)) : t0;
+  for (const p of von("Baustellenleitung")) begleitend(p, tVorOrt, `ab der ersten Arbeit vor Ort, ${p.stunden} h`);
   plan.push({ nr: 0, name: "Übergabe", gewerk: "Abschluss", phase: "Meilenstein", anfang: iso(tEnde), ende: iso(tEnde), dauer: 0, vorgaenger: [], t1: tEnde, t2: tEnde });
 
   // Sortieren: nach Gewerk (in der Reihenfolge des ersten Auftretens), darin nach Anfang; dann Nummern vergeben
@@ -98,7 +103,7 @@ export function planen(pakete: Paket[], e: Einstellungen): PlanVorgang[] {
   sortiert.forEach((v, i) => { v.nr = i + 1; v.vorgaenger = v.vorgaenger.map((x) => neu.get(x) ?? x).sort((a, b) => a - b); });
   // Übergabe hängt am Ende aller Arbeiten (ohne Projektleitung)
   const ue = sortiert.find((v) => v.phase === "Meilenstein")!;
-  const letzte = sortiert.filter((v) => v.phase !== "Projektleitung" && v.phase !== "Meilenstein");
+  const letzte = sortiert.filter((v) => v.phase !== "Projektleitung" && v.phase !== "Baustellenleitung" && v.phase !== "Meilenstein");
   const spaeteste = letzte.length ? Math.max(...letzte.map((v) => v.t2)) : t0;
   ue.vorgaenger = letzte.filter((v) => v.t2 === spaeteste).map((v) => v.nr);
   return sortiert.map(({ t1: _a, t2: _b, ...v }) => v);
@@ -107,7 +112,7 @@ export function planen(pakete: Paket[], e: Einstellungen): PlanVorgang[] {
 /** Externer Plan: ein Vorgang je Phase, Anfang und Ende aus dem internen Plan */
 export function zusammenfassen(intern: PlanVorgang[]): PlanVorgang[] {
   const namen: Record<string, string> = {
-    Projektleitung: "Projektleitung", Engineering: "Engineering und Software", Werkstatt: "Fertigung Schaltschränke (Werkstatt)",
+    Projektleitung: "Projektleitung", Baustellenleitung: "Baustellenleitung vor Ort", Engineering: "Engineering und Software", Werkstatt: "Fertigung Schaltschränke (Werkstatt)",
     Lieferung: "Lieferung Zukaufgewerke", Montage: "Montage Zukaufgewerke", Installation: "Installation vor Ort",
     Inbetriebnahme: "Inbetriebnahme", Dokumentation: "Dokumentation", Meilenstein: "Übergabe",
   };
@@ -116,7 +121,7 @@ export function zusammenfassen(intern: PlanVorgang[]): PlanVorgang[] {
     const v = intern.filter((x) => x.phase === ph);
     if (!v.length) continue;
     const anfang = v.map((x) => x.anfang).sort()[0], ende = v.map((x) => x.ende).sort().at(-1)!;
-    out.push({ nr: out.length + 1, name: namen[ph], gewerk: ph === "Meilenstein" ? "Abschluss" : ph === "Projektleitung" ? "Projekt" : "Ausführung", phase: ph, anfang, ende,
+    out.push({ nr: out.length + 1, name: namen[ph], gewerk: ph === "Meilenstein" ? "Abschluss" : ph === "Projektleitung" || ph === "Baustellenleitung" ? "Projekt" : "Ausführung", phase: ph, anfang, ende,
       dauer: ph === "Meilenstein" ? 0 : werktage(Date.parse(anfang), Date.parse(ende)), vorgaenger: [] });
   }
   // Vorgänger nach der fachlichen Reihenfolge – nur, wenn die Phase davor wirklich vorher endet (Phasen überlappen
@@ -154,5 +159,6 @@ export const ANNAHMEN = [
   "Engineering startet zum Projektstart; Lieferungen nach der technischen Klärung (CAD/Layout).",
   "Werkstatt nach der Elektrokonstruktion des Gewerks; Installation nach Werkstatt und allen Zukauf-Montagen.",
   "Inbetriebnahme nach der Installation des Gewerks; IT und Visualisierung nach allen Installationen.",
+  "Projektleitung begleitet das ganze Projekt, die Baustellenleitung die Arbeit vor Ort bis zur Übergabe.",
   "Fahrzeiten, Wochenend- und Nachtarbeit sind nicht eingeplant.",
 ];
