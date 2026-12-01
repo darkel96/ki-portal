@@ -45,7 +45,7 @@ export function retrofitApp(): App {
       block("text", { text: "Korrigiere Stunden und Wochen bei Bedarf und trage ein, wie viele Personen an einem Paket gleichzeitig arbeiten. „Weiter“ rechnet die Terminpläne.", size: "s" }),
       feld("tabelle", {
         label: "Arbeitspakete", key: "arbeitspakete", aus: "lesen.arbeitspakete", kiBearbeitbar: true, zeilenHinzufuegen: true,
-        hilfe: `Phase steuert die Reihenfolge im Plan: ${PHASEN.join(", ")}. Wochen gelten für Liefer- und Montagezeiten, sonst Stunden.`,
+        hilfe: `Phase steuert die Reihenfolge im Plan: ${PHASEN.join(", ")}. Wochen gelten für Liefer- und Montagezeiten, sonst Stunden. Pakete ohne Stunden und Wochen stehen als Hinweis unter dem Plan.`,
         spalten: [
           { key: "gewerk", titel: "Gewerk", typ: "text", art: "ki", summe: false },
           { key: "phase", titel: "Phase", typ: "text", art: "ki", summe: false },

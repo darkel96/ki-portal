@@ -11,8 +11,25 @@ const blatt = (zeilen: Record<number, Zeile>, bis: number) => Array.from({ lengt
 const spalten = (z: Record<string, string | number>) => { const r: Zeile = []; for (const [k, v] of Object.entries(z)) r[k.charCodeAt(0) - 65] = v; return Array.from(r, (x) => x ?? null); };
 
 export const BLAETTER: Record<string, Record<number, Zeile>> = {
-  "Angebotskalk": { 1: spalten({ A: "Generalunternehmung - Angebot", M: "Version:", N: "38.0 04.03.2026" }), 4: spalten({ A: "Projektant:", D: "Beispielplaner" }), 5: spalten({ A: "Kunde:", D: "Beispielkunde GmbH" }), 6: spalten({ A: "Angebotsvariante:", D: "Retrofit Halle 3", J: "Angebotsnummer:", L: "4711" }), 9: spalten({ B: "PM - Projektleitung", E: 40, N: 98765 }) },
-  "PM - BL": { 7: spalten({ B: "Projektdurchlaufzeit -> Projektbeginn bis geplante Abnahme -> 43h pro Woche", F: "Wochen", H: 20 }), 10: spalten({ B: "Projektmanagement - Eingabefeld / Korrekur", I: 40 }), 16: spalten({ B: "CAD / Layouting - Eingabefeld / Korrekur", I: 16 }), 41: spalten({ B: "Anzahl Wochen vor Ort", H: 4 }) },
+  // Spalte E „Stunden“ rechnet Excel aus den Gewerk-Reitern; die Werkstatt mit Azubi-Faktor (20 statt 16 h)
+  "Angebotskalk": {
+    1: spalten({ A: "Generalunternehmung - Angebot", M: "Version:", N: "38.0 04.03.2026" }), 4: spalten({ A: "Projektant:", D: "Beispielplaner" }), 5: spalten({ A: "Kunde:", D: "Beispielkunde GmbH" }), 6: spalten({ A: "Angebotsvariante:", D: "Retrofit Halle 3", J: "Angebotsnummer:", L: "4711" }),
+    7: spalten({ B: "KSCA- Leingarten Leistungen", E: "Stunden" }),
+    9: spalten({ B: "PM - Projektleitung inkl. Reisezeit", E: 40, N: 98765 }), 10: spalten({ B: "PM - Reisekosten + Spesen", D: "Sonderaufwand", N: 98765 }),
+    11: spalten({ B: "CAD / Layouting", E: 16 }), 13: spalten({ B: "SIM - System Integration Manager", E: 0 }), 15: spalten({ B: "BL - Baustellenleitung inkl. Reisezeiten", E: 160 }),
+    17: spalten({ B: "Teilprojektleiter Automatisierung (TPL AUT)", E: 16 }), 18: spalten({ B: "Elektrokonstruktion (HW)", E: 40 }),
+    19: spalten({ B: "Werkstatt - Ausbildung", E: 12 }), 20: spalten({ B: "Werkstatt ohne Ausbildung", E: 8 }), 21: spalten({ B: "Automatisierung (SW)", E: 80 }),
+    22: spalten({ B: "Installation (durch KSCA Leingarten Mitarbeiter)", E: 80 }), 23: spalten({ B: "Fahrzeit Installation (durch KSCA Leingarten Mitarbeiter)", E: 10 }),
+    24: spalten({ B: "Inbetriebnahme (AUT)", E: 40 }), 33: spalten({ B: "Inbetriebnahme (AUT)", D: "Wochenendarbeiten", E: 8 }),
+    53: spalten({ B: "Visualisierung - Software", E: 24 }), 54: spalten({ B: "Visualisierung - Inbetriebnahme", E: 6 }),
+    63: spalten({ B: "IT- Software", E: 40 }), 65: spalten({ B: "IT- Inbetriebnahme", E: 16 }), 74: spalten({ B: "Summe KSCA Leingarten Leistungen", E: 596 }),
+  },
+  // „Anzahl Wochen vor Ort“ steht bei Baustellenleitung und SIM: die leere SIM-Zeile darf die 4 Wochen nicht überschreiben
+  "PM - BL": {
+    7: spalten({ B: "Projektdurchlaufzeit -> Projektbeginn bis geplante Abnahme -> 43h pro Woche", F: "Wochen", H: 20 }), 10: spalten({ B: "Projektmanagement - Eingabefeld / Korrekur", I: 40 }), 16: spalten({ B: "CAD / Layouting - Eingabefeld / Korrekur", I: 16 }),
+    40: spalten({ A: "Baustellenleitung", B: "Einsatzzeiten vor Ort", I: 160 }), 41: spalten({ B: "Anzahl Wochen vor Ort", H: 4 }),
+    50: spalten({ A: "System Integration Manager SIM", B: "Einsatzzeiten vor Ort", I: 0 }), 51: spalten({ B: "Anzahl Wochen vor Ort", H: 0 }),
+  },
   "Automatisierung": {
     6: spalten({ C: "FT", D: "110- FT- Paletten", H: "Zuschlagssatz", I: "Stunden" }),
     8: spalten({ D: "Teilprojektleiter Automatisierung (TPL AUT)", H: "Lohn", I: 16 }),
@@ -50,23 +67,36 @@ test("GU-Kalkulation: Leser findet Stunden und Zukaufzeiten, keine Preise; Termi
       return { sheet, data: Array.from({ length: max }, (_, i) => (z as Record<number, unknown[]>)[i + 1] ?? []) };
     });
     const k = gk.guKalkLesen(sheets);
+    // Ohne die Spalte „Stunden“ in „Angebotskalk“: Eingabefelder und Abschnittssummen von „PM - BL“
+    const ohne = gk.guKalkLesen(sheets.map((s) => (s.sheet === "Angebotskalk" ? { ...s, data: s.data.map((z, i) => (i === 6 ? [] : z)) } : s)));
     const e = { projektstart: "2027-01-04", stundenProTag: 8 };
     const plan = tp.planen(k.arbeitspakete.map((p) => ({ ...p, personen: p.vorgang.startsWith("Installation") ? 2 : 1 })), e);
     const md = tp.alsMarkdown("Terminplan (intern)", plan, e, tp.ANNAHMEN);
-    return { ist: gk.istGuKalk(sheets), k, text: gk.guKalkText(k), plan, extern: tp.zusammenfassen(plan), vorgaenge: ms.vorgaengeAus(md).length };
+    return { ist: gk.istGuKalk(sheets), k, ohne, text: gk.guKalkText(k), kurz: gk.abgleichKurz(k), plan, extern: tp.zusammenfassen(plan), vorgaenge: ms.vorgaengeAus(md).length };
   }, BLAETTER);
   expect(r.ist).toBe(true);
   expect(r.k.kopf).toMatchObject({ kunde: "Beispielkunde GmbH", projekt: "Retrofit Halle 3", angebotsnummer: "4711", bearbeiter: "Beispielplaner" });
   expect(r.k.rahmen).toMatchObject({ durchlauf_wochen: 20, pm_stunden: 40, cad_stunden: 16, wochen_vor_ort: 4 });
+  // Stundenabgleich: alles stimmt, nur die Werkstatt weicht durch den Azubi-Faktor ab; SIM mit 0 h wird kein Paket
+  expect(r.k.stunden).toEqual({ kalkulation: 596, gelesen: 592, werkstatt: 4 });
+  expect(r.k.abgleich.filter((a) => a.offen)).toEqual([]);
+  expect(r.k.abgleich.find((a) => a.posten === "Werkstatt")).toMatchObject({ kalkulation: 20, gelesen: 16, hinweis: expect.stringContaining("Azubi-Faktor") });
+  expect(r.k.abgleich.map((a) => a.posten)).toEqual(expect.arrayContaining(["Elektrokonstruktion (HW)", "Fahrzeit Installation (durch KSCA Leingarten Mitarbeiter)", "Visualisierung - Inbetriebnahme", "IT- Software", "IT- Inbetriebnahme"]));
+  expect(r.kurz).toMatchObject({ klaeren: false, hinweis: expect.stringContaining("Alle Posten stimmen") });
+  expect(r.text).toContain("Stundenabgleich mit der Kalkulation");
+  expect(r.ohne.rahmen).toMatchObject({ pm_stunden: 40, cad_stunden: 16, wochen_vor_ort: 4 });
+  expect(r.ohne.arbeitspakete.filter((p) => p.gewerk === "Projekt").map((p) => `${p.vorgang}|${p.stunden}|${p.quelle}`))
+    .toEqual(["CAD / Layout (technische Klärung)|16|PM - BL!I16", "Projektmanagement|40|PM - BL!I10", "Baustellenleitung vor Ort|160|PM - BL!I40"]);
+  expect(r.ohne.abgleich).toEqual([]);
   const pakete = r.k.arbeitspakete.map((p) => `${p.phase}|${p.vorgang}|${p.stunden || p.wochen}`);
   expect(pakete).toEqual(expect.arrayContaining([
-    "Engineering|CAD / Layout (technische Klärung)|16", "Projektleitung|Projektmanagement|40",
+    "Engineering|CAD / Layout (technische Klärung)|16", "Projektleitung|Projektmanagement|40", "Baustellenleitung|Baustellenleitung vor Ort|160",
     "Projektleitung|Teilprojektleiter Automatisierung (TPL AUT)|16", "Engineering|Elektrokonstruktion (HW)|40", "Werkstatt|Werkstatt inkl. Ausbildung|16",
     "Engineering|Automatisierung (SW)|80", "Installation|Installation (durch KSCA Leingarten Mitarbeiter)|80", "Inbetriebnahme|Inbetriebnahme (AUT)|40",
     "Engineering|IT-SW|40", "Inbetriebnahme|IT-IBN|16", "Engineering|Softwareentwicklung|24",
     "Lieferung|Lieferung Regal Gasse 1-2 (Beispiel-Stahlbau)|10", "Montage|Montage Regal Gasse 1-2 (Beispiel-Stahlbau)|3",
   ]));
-  expect(r.k.arbeitspakete).toHaveLength(13);                                         // Summen, Zusammenfassung, Fahrzeit, WE nicht
+  expect(r.k.arbeitspakete).toHaveLength(14);                                         // Summen, Zusammenfassung, Fahrzeit, WE nicht
   expect(r.k.hinweise.join(" ")).toMatch(/Fahrzeiten: 10 h.*Wochenendarbeiten: 8 h|Wochenendarbeiten: 8 h.*Fahrzeiten: 10 h/);
   expect(r.text).not.toContain("98765");                                               // kein Preis im Text für die KI
 
@@ -86,8 +116,35 @@ test("GU-Kalkulation: Leser findet Stunden und Zukaufzeiten, keine Preise; Termi
   expect(ue).toMatchObject({ name: "Übergabe", dauer: 0 });
   expect(r.plan.every((x) => x.ende <= ue.anfang)).toBe(true);
   expect(v("Projektmanagement")).toMatchObject({ anfang: "2027-01-04" });
+  // Baustellenleitung von der ersten Arbeit vor Ort (hier die Zukauf-Montage) bis zum Werktag vor der Übergabe
+  expect(v("Baustellenleitung")).toMatchObject({ anfang: v("Montage").anfang, ende: v("Projektmanagement").ende });
+  expect(ue.vorgaenger).not.toContain(v("Baustellenleitung").nr);
   expect(r.vorgaenge).toBe(r.plan.length);                                             // MS-Project-Export liest jeden Vorgang
-  expect(r.extern.map((x) => x.name)).toEqual(["Projektleitung", "Engineering und Software", "Fertigung Schaltschränke (Werkstatt)", "Lieferung Zukaufgewerke", "Montage Zukaufgewerke", "Installation vor Ort", "Inbetriebnahme", "Übergabe"]);
+  expect(r.extern.map((x) => x.name)).toEqual(["Projektleitung", "Baustellenleitung vor Ort", "Engineering und Software", "Fertigung Schaltschränke (Werkstatt)", "Lieferung Zukaufgewerke", "Montage Zukaufgewerke", "Installation vor Ort", "Inbetriebnahme", "Übergabe"]);
+});
+
+test("Keine stillen Nullen: leere Kalkulation und Pakete ohne Stunden werden gemeldet", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "reine Logik: einmal reicht");
+  await page.goto("/");
+  const r = await page.evaluate(async () => {
+    const { funktionAusfuehren } = await import("/src/lib/funktionen.ts");
+    const fehler = (f: () => unknown) => { try { f(); return ""; } catch (e) { return (e as Error).message; } };
+    const schritt = (funktion: string) => ({ id: "s", name: "Schritt", key: "s", art: "funktion", funktion, format: "markdown", prompt: "" }) as never;
+    const leer = { kalk: { name: "k.xlsm", text: "", struktur: { art: "gu-kalk", arbeitspakete: [], hinweise: [], abgleich: [], stunden: { kalkulation: 0, gelesen: 0, werkstatt: 0 } } } } as never;
+    const tabelle = (zeilen: Record<string, string>[]) => ({ arbeitspakete: JSON.stringify({ zeilen, zusatz: [] }), projektstart: "2027-01-04" });
+    const plan = funktionAusfuehren(schritt("gu-terminplan-intern"), tabelle([
+      { gewerk: "AUT FT", phase: "Engineering", vorgang: "Elektrokonstruktion", stunden: "40" },
+      { gewerk: "AUT FT", phase: "Inbetriebnahme", vorgang: "Inbetriebnahme", stunden: "" },
+    ]), {});
+    return {
+      lesen: fehler(() => funktionAusfuehren(schritt("gu-kalk-lesen"), {}, leer)),
+      alleLeer: fehler(() => funktionAusfuehren(schritt("gu-terminplan-intern"), tabelle([{ gewerk: "AUT FT", phase: "Engineering", vorgang: "SW", stunden: "0" }]), {})),
+      plan,
+    };
+  });
+  expect(r.lesen).toMatch(/keine Stunden, Liefer- oder Montagezeiten gefunden.*in Excel öffnen und speichern/);
+  expect(r.alleLeer).toMatch(/Kein Arbeitspaket hat Stunden oder Wochen/);
+  expect(r.plan).toContain("Ohne Stunden und Wochen, nicht eingeplant:** AUT FT: Inbetriebnahme");
 });
 
 test("Funktionsschritte überstehen Speichern und Laden (sanitize)", async ({ page }, info) => {
@@ -121,6 +178,7 @@ test("Retrofit-Terminplan: Kalkulation hochladen, prüfen, Terminpläne ohne KI"
   // Die Tabelle ist bearbeitbar: Werte stehen in Eingabefeldern
   await expect(page.getByRole("row", { name: /Elektrokonstruktion \(HW\) 40/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /Lieferung Regal Gasse 1-2 \(Beispiel-Stahlbau\)/ })).toBeVisible();
+  await expect(page.getByText(/Eigenleistung laut Kalkulation 596 h, gelesen 592 h/)).toBeVisible();   // Stundenabgleich unter der Tabelle
   expect(await page.content()).not.toContain("98765");
   // Die Tabelle steht allein auf der Seite und bekommt deren Höhe (Füll-Modus)
   await page.setViewportSize({ width: 1920, height: 911 });
@@ -135,6 +193,8 @@ test("Retrofit-Terminplan: Kalkulation hochladen, prüfen, Terminpläne ohne KI"
   await expect(page.getByRole("row", { name: /Elektrokonstruktion \(HW\) 5 2027-01-04 2027-01-08/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /Installation \(durch KSCA Leingarten Mitarbeiter\) 5 / })).toBeVisible();
   await expect(page.getByText(/Nicht eingeplant – 110- FT- Paletten: Fahrzeiten: 10 h/)).toBeVisible();
+  await expect(page.getByRole("row", { name: /^Werkstatt 20 16 / })).toBeVisible();                    // Stundenabgleich unter dem Plan
+  await expect(page.getByRole("row", { name: /Eigenleistung gesamt 596 592 .*Azubi-Faktor/ })).toBeVisible();
   await page.getByRole("button", { name: "Alle Ergebnisse" }).click();
   await ergebnisse.getByRole("button", { name: /^Terminplan extern/ }).click();
   await expect(page.getByRole("row", { name: /Lieferung Zukaufgewerke 50 2027-01-06/ })).toBeVisible();
