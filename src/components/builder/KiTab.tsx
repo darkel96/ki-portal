@@ -71,6 +71,13 @@ function StepKey({ b, i }: { b: Builder; i: number }) {
   );
 }
 
+/** Namen der eingebauten Funktionen (funktionen.ts) */
+const FUNKTION_LABEL: Record<string, string> = {
+  "gu-kalk-lesen": "GU-Kalkulation lesen",
+  "gu-terminplan-intern": "Terminplan intern rechnen",
+  "gu-terminplan-extern": "Terminplan extern rechnen",
+};
+
 function StepCard({ b, i, onAktiv }: { b: Builder; i: number; onAktiv: (id: string | null) => void }) {
   const s = b.app.steps[i];
   const n = b.app.steps.length;
@@ -121,6 +128,12 @@ function StepCard({ b, i, onAktiv }: { b: Builder; i: number; onAktiv: (id: stri
           });
         }); }}><Trash /></Button>
       </div>
+      {s.art === "funktion" ? (
+        <div className="box neutral" role="note">
+          <span className="text-[13px] font-semibold">Eingebaute Funktion: {FUNKTION_LABEL[s.funktion] ?? s.funktion}</span>
+          <p className="hint" style={{ margin: 0 }}>Dieser Schritt rechnet im Hub, ohne KI. Aufgabe, Rolle und Wissen werden nicht verwendet; das Ergebnis heißt {"{{"}{s.key}{"}}"}.</p>
+        </div>
+      ) : <>
       <Fld label="Art">
         <ToggleGroup type="single" variant="outline" size="sm" value={s.art} className="justify-start" aria-label="Art des Schritts"
           onValueChange={(v) => { if (!v) return; b.change((d) => { const st = d.steps[i]; st.art = v as Step["art"]; if (st.art === "team" && !st.team) st.team = makeStep(d, "team").team; }); }}>
@@ -230,6 +243,7 @@ function StepCard({ b, i, onAktiv }: { b: Builder; i: number; onAktiv: (id: stri
           <p className="hint" style={{ margin: 0 }}>SharePoint-Bereiche und einzelne Dateien liest der Hub vor dem Aufruf aus und gibt passende Auszüge mit; bei Dateipaketen ist ein SharePoint-Ordner die Quelle für kopierte Vorlagen. Webseiten bleiben ein Hinweis an die KI.</p>
         </TabsContent>
       </Tabs>
+      </>}
       <div className="ki-fuss">
         <span className="hint">{[...fl, ...prev].length ? <>Bekommt: <b style={{ color: "var(--ink)", fontWeight: 600 }}>{[...fl, ...prev].join(", ")}</b></> : "Bekommt noch keine Eingaben."}</span>
         <span className="hint" style={!anzeigen && !chats.length && !vorbelegt ? { color: "var(--tool-text)" } : undefined}>{chats.length ? `Antwortet als Experte im Chat „${chats.join("“, „")}“.` : anzeigen ? `Wird in ${anzeigen} Ergebnis-Element${anzeigen > 1 ? "en" : ""} angezeigt.` : vorbelegt ? `Füllt ${vorbelegt} Feld${vorbelegt > 1 ? "er" : ""} der Prüfseite vor.` : "Kein Ergebnis-Element auf der Oberfläche. Das Ergebnis erscheint als Kachel in der Ergebnisübersicht."}</span>

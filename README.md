@@ -175,6 +175,22 @@ Datei → Öffnen → Dateityp „XML-Format“.
 - Die Vorgänge sind automatisch geplant: MS Project rechnet die Termine mit seinem Standardkalender (Mo–Fr, 8 h)
   und den Vorgängern nach.
 
+## Retrofit-Terminplan aus der GU-Kalkulation
+
+Vorlage „Retrofit-Terminplan (GU-Kalkulation)“ (`src/lib/seedRetrofit.ts`, Adresse `/app/retrofit-gu`), ganz ohne KI:
+
+- Hochladen der GU-Kalkulation (`.xlsm` oder `.xlsx`, ab Version 38.0; Makros laufen nicht). `src/lib/gukalk.ts`
+  erkennt sie an den Reitern und liest die Eingaben aus „PM - BL“, „Automatisierung“, „Software“, „Visualisierung“
+  und „GU-Zukauf“ über Beschriftungen und Spaltenköpfe, nicht über feste Zellen. Preise und Kostensätze liest er
+  nicht; Fahrzeiten, Wochenend- und Nachtarbeit stehen als Hinweis, nicht im Plan.
+- Prüfseite: Arbeitspakete mit Gewerk, Phase, Stunden bzw. Wochen und Personen, Projektstart, Stunden je Tag.
+- `src/lib/guterminplan.ts` rechnet den internen Plan (je Gewerk und Tätigkeit) und den externen (je Phase) auf
+  Werktage; beide mit Gantt und Vorgangstabelle für den MS-Project-Export. Die Annahmen stehen unter jedem Plan.
+- Dafür gibt es die Schrittart `funktion` (`src/lib/funktionen.ts`): eingebaute Funktionen, die im Browser und im
+  Dienst ohne KI laufen. Der Baukasten zeigt sie an, bietet sie aber nicht zum Anlegen an.
+- Test: `e2e/retrofit.spec.ts` mit einer nachgebauten Kalkulation. Die echte Vorlage enthält Kostensätze und gehört
+  nicht ins Repository.
+
 ## Fachexperten-Chat
 
 Der Baustein „Chat“ (Gruppe KI) macht einen KI-Schritt zum Gesprächspartner: Rolle, Wissen, Quellen und Wissensmodus
