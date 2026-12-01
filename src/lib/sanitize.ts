@@ -67,6 +67,8 @@ export function sanitizeApp(raw: unknown, base: App): App {
       ...def,
       name: field(shape.name, s.name, `KI-Schritt ${i + 1}`),
       art: field(shape.art, s.art, "prompt"),
+      // Eingebaute Funktion (funktionen.ts): ohne sie bliebe ein Funktionsschritt nach dem Speichern leer
+      funktion: field(shape.funktion, s.funktion, ""),
       rolle: field(shape.rolle, s.rolle, ""),
       // Agent der Bibliothek als Rolle (nur eine ID; die KI setzt sie nie selbst, der Baukasten verknüpft)
       agent: typeof s.agent === "string" && /^[A-Za-z0-9_-]{1,60}$/.test(s.agent) ? s.agent : "",
