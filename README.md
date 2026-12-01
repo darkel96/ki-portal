@@ -177,7 +177,7 @@ Datei → Öffnen → Dateityp „XML-Format“.
 
 ## Retrofit-Terminplan aus der GU-Kalkulation
 
-Vorlage „Retrofit-Terminplan (GU-Kalkulation)“ (`src/lib/seedRetrofit.ts`, Adresse `/app/retrofit-gu`), ganz ohne KI:
+Vorlage „Retrofit-Terminplan (GU-Kalkulation)“ (`src/lib/seedRetrofit.ts`, Adresse `/app/retrofit-gu`); gerechnet wird ohne KI, Copilot prüft nur:
 
 - Hochladen der GU-Kalkulation (`.xlsm` oder `.xlsx`, ab Version 38.0; Makros laufen nicht). `src/lib/gukalk.ts`
   erkennt sie an den Reitern und liest die Eingaben aus „PM - BL“, „Automatisierung“, „Software“, „Visualisierung“
@@ -195,7 +195,16 @@ Vorlage „Retrofit-Terminplan (GU-Kalkulation)“ (`src/lib/seedRetrofit.ts`, A
   Werktage; beide mit Gantt und Vorgangstabelle für den MS-Project-Export. Die Annahmen stehen unter jedem Plan.
   Projektleitung läuft über das ganze Projekt, die Baustellenleitung von der ersten Arbeit vor Ort bis zur Übergabe;
   weicht diese Zeit um eine Woche oder mehr von den Wochen vor Ort der Kalkulation ab, steht es unter dem Plan.
-- Dafür gibt es die Schrittart `funktion` (`src/lib/funktionen.ts`): eingebaute Funktionen, die im Browser und im
+- Kalender: Montag bis Freitag ohne Feiertage in Baden-Württemberg (mit Ostern gerechnet) und ohne die Betriebsferien
+  von der Seite „Projekt“. MS Project rechnet mit seinem eigenen Kalender nach – der Hinweis steht unter dem Plan.
+- Abhängigkeiten: Geräte (Regalbediengerät, Shuttle, Fördertechnik, EBB, Sorter) werden nach Regal und Stahlbau
+  montiert; eine Installation wartet auf Elektrokonstruktion, Werkstatt und die Zukauf-Montagen ihres Gewerks (erkannt
+  am Abschnittsnamen, nicht am Lieferanten), nicht auf die Software; die Inbetriebnahme wartet auf beides.
+- Durchlaufzeit: Ist der interne Plan länger als „Projektdurchlaufzeit“, steht darunter die Kette von Vorgängen, die
+  die Übergabe bestimmt.
+- Planprüfung: Ein KI-Schritt (Copilot) bewertet den internen Plan – Befunde, Vorschläge für die Tabelle
+  „Arbeitspakete“, Rückfragen. Er rechnet keine Termine. Die Weitergabe der Projektdaten ist intern freigegeben.
+- Die Rechnung läuft über die Schrittart `funktion` (`src/lib/funktionen.ts`): eingebaute Funktionen, die im Browser und im
   Dienst ohne KI laufen. Der Baukasten zeigt sie an, bietet sie aber nicht zum Anlegen an.
 - Test: `e2e/retrofit.spec.ts` mit einer nachgebauten Kalkulation. Die echte Vorlage enthält Kostensätze und gehört
   nicht ins Repository.

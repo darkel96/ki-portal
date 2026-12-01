@@ -7,13 +7,13 @@
  *   gelesen von gukalk.ts). Feste Schlüssel: kunde, projekt, angebotsnummer, bearbeiter, version, durchlauf_wochen,
  *   wochen_vor_ort, arbeitspakete (Liste), hinweise.
  * - "gu-terminplan-intern" / "-extern": rechnet den Terminplan aus den Feldern arbeitspakete (Tabelle), projektstart
- *   (Datum) und stunden_pro_tag (Zahl).
+ *   (Datum), stunden_pro_tag (Zahl) und betriebsferien (Text); der interne vergleicht mit durchlauf_wochen.
  */
 import type { Step } from "./schema";
 import type { FileInfo } from "./request";
 import type { Werte } from "./runner";
 import { PHASEN, abgleichKurz, stundenabgleich, type GuKalk, type Phase } from "./gukalk";
-import { ANNAHMEN, alsMarkdown, planen, zusammenfassen, type Paket } from "./guterminplan";
+import { ANNAHMEN, alsMarkdown, bestimmendeKette, betriebsferienAus, planWochen, planen, zusammenfassen, type Paket } from "./guterminplan";
 import { tabelleLesen, zahlAus } from "./tabelle";
 
 const KEINE_KALK = "In der hochgeladenen Datei wurde keine GU-Kalkulation erkannt. Erwartet wird die Excel-Datei der GU-Kalkulation (.xlsm oder .xlsx) mit den Reitern „PM - BL“, „Automatisierung“ und „GU-Zukauf“.";
@@ -56,9 +56,11 @@ function terminplan(werte: Werte, files: Record<string, FileInfo>, extern: boole
   const leer = pakete.filter((p) => p.stunden <= 0 && p.wochen <= 0);
   if (leer.length === pakete.length) throw new Error("Kein Arbeitspaket hat Stunden oder Wochen – bitte die Tabelle „Arbeitspakete“ ergänzen.");
   const std = zahlAus(String(werte.stunden_pro_tag ?? ""));
-  const e = { projektstart: String(werte.projektstart ?? ""), stundenProTag: Number.isNaN(std) || std <= 0 ? 8 : std };
+  const e = { projektstart: String(werte.projektstart ?? ""), stundenProTag: Number.isNaN(std) || std <= 0 ? 8 : std, betriebsferien: String(werte.betriebsferien ?? "") };
   const annahmen = [...ANNAHMEN];
   if (!e.projektstart.trim()) annahmen.unshift("Kein Projektstart angegeben: Start eine Woche nach heute.");
+  const { unklar } = betriebsferienAus(e.betriebsferien);
+  if (unklar.length) annahmen.unshift(`**Betriebsferien nicht erkannt:** ${unklar.join("; ")} – bitte als „24.12.2026–06.01.2027“ eintragen, mehrere durch Semikolon getrennt.`);
   if (leer.length) annahmen.unshift(`**Ohne Stunden und Wochen, nicht eingeplant:** ${leer.map((p) => `${p.gewerk}: ${p.vorgang}`).join("; ")}.`);
   if (unbekannt.length) annahmen.push(`Unbekannte Phase, als Engineering eingeplant: ${unbekannt.join("; ")}. Erlaubt: ${PHASEN.join(", ")}.`);
   if (pakete.some((p) => p.personen > 1)) annahmen.push("Bei mehreren Personen verkürzt sich die Dauer entsprechend.");
@@ -71,7 +73,16 @@ function terminplan(werte: Werte, files: Record<string, FileInfo>, extern: boole
     const imPlan = v ? Math.round((v.dauer / 5) * 10) / 10 : 0;
     if (v && Math.abs(imPlan - p.wochen) >= 1) annahmen.push(`Baustellenleitung: laut Kalkulation ${p.wochen} Wochen vor Ort, im Plan ${imPlan.toLocaleString("de-DE")} Wochen von der ersten Arbeit vor Ort bis zur Übergabe – Einsatz prüfen.`);
   }
-  if (extern) return alsMarkdown("Terminplan (extern)", zusammenfassen(intern), e, annahmen);
+  if (extern) return alsMarkdown("Terminplan (extern)", zusammenfassen(intern, e), e, annahmen);
+  // Durchlaufzeit laut Kalkulation gegen den Plan; ist er länger, die Kette nennen, die die Übergabe bestimmt
+  const soll = zahlAus(String(werte.durchlauf_wochen ?? "")), ist = planWochen(intern);
+  if (!Number.isNaN(soll) && soll > 0) {
+    const kette = bestimmendeKette(intern).filter((v) => v.dauer > 0).map((v) => `${v.name} (Nr ${v.nr}, ${v.dauer} Tage, bis ${v.ende})`);
+    const z = (n: number) => n.toLocaleString("de-DE", { maximumFractionDigits: 1 });
+    annahmen.unshift(ist > soll + 0.5
+      ? `**Durchlaufzeit überschritten:** Der Plan braucht ${z(ist)} Wochen, die Kalkulation sieht ${z(soll)} vor (${z(ist - soll)} Wochen mehr). Die Übergabe bestimmt: ${kette.join(" → ") || "–"}.`
+      : `Durchlaufzeit: Der Plan braucht ${z(ist)} Wochen, die Kalkulation sieht ${z(soll)} vor${soll - ist >= 0.5 ? ` (${z(soll - ist)} Wochen Luft)` : ""}.`);
+  }
   // Der Abgleich ist intern: Stunden gehen nicht an den Kunden
   const summeTabelle = pakete.reduce((s, p) => s + p.stunden, 0), summeGelesen = k ? k.arbeitspakete.reduce((s, p) => s + p.stunden, 0) : summeTabelle;
   const abgleich = k ? stundenabgleich(k) : "";

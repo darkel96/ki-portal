@@ -48,6 +48,10 @@ export const BLAETTER: Record<string, Record<number, Zeile>> = {
     5: spalten({ A: "Regalstahlbau", X: "Regalstahlbau" }),
     6: spalten({ A: "Lieferumfang/ Angebotsnummer", C: "Lieferant", N: "Lieferzeit\n(nach techn. Klärung)", O: "Montagezeit", Q: "Angebotspreis" }),
     7: spalten({ A: "Regal Gasse 1-2", C: "Beispiel-Stahlbau", N: 10, O: 3, Q: 98765 }),
+    // Lieferant mit „Fördertechnik“ im Namen: darf die Installation der Fördertechnik nicht an das RBG hängen
+    9: spalten({ A: "Paletten-Regalbediengerät", X: "Paletten-Regalbediengerät" }),
+    10: spalten({ A: "Lieferumfang/ Angebotsnummer", C: "Lieferant", N: "Lieferzeit", O: "Montagezeit" }),
+    11: spalten({ A: "RBG Gasse 1-2", C: "Beispiel Fördertechnik AG", N: 4, O: 1 }),
   },
 };
 
@@ -72,7 +76,11 @@ test("GU-Kalkulation: Leser findet Stunden und Zukaufzeiten, keine Preise; Termi
     const e = { projektstart: "2027-01-04", stundenProTag: 8 };
     const plan = tp.planen(k.arbeitspakete.map((p) => ({ ...p, personen: p.vorgang.startsWith("Installation") ? 2 : 1 })), e);
     const md = tp.alsMarkdown("Terminplan (intern)", plan, e, tp.ANNAHMEN);
-    return { ist: gk.istGuKalk(sheets), k, ohne, text: gk.guKalkText(k), kurz: gk.abgleichKurz(k), plan, extern: tp.zusammenfassen(plan), vorgaenge: ms.vorgaengeAus(md).length };
+    const ferien = tp.planen(k.arbeitspakete.map((p) => ({ ...p, personen: 1 })), { ...e, betriebsferien: "11.01.2027" });
+    const bw = tp.feiertageBW(2027);
+    return { ist: gk.istGuKalk(sheets), k, ohne, text: gk.guKalkText(k), kurz: gk.abgleichKurz(k), plan, md, extern: tp.zusammenfassen(plan), vorgaenge: ms.vorgaengeAus(md).length,
+      kette: tp.bestimmendeKette(plan).map((v) => v.nr), ferien: ferien.find((v) => v.name.startsWith("Elektrokonstruktion"))!.ende,
+      feiertage: [bw.get("2027-03-26"), bw.get("2027-05-27"), bw.get("2027-01-06"), bw.get("2027-12-24")], unklar: tp.betriebsferienAus("24.12.2026–06.01.2027; irgendwann").unklar };
   }, BLAETTER);
   expect(r.ist).toBe(true);
   expect(r.k.kopf).toMatchObject({ kunde: "Beispielkunde GmbH", projekt: "Retrofit Halle 3", angebotsnummer: "4711", bearbeiter: "Beispielplaner" });
@@ -96,18 +104,30 @@ test("GU-Kalkulation: Leser findet Stunden und Zukaufzeiten, keine Preise; Termi
     "Engineering|IT-SW|40", "Inbetriebnahme|IT-IBN|16", "Engineering|Softwareentwicklung|24",
     "Lieferung|Lieferung Regal Gasse 1-2 (Beispiel-Stahlbau)|10", "Montage|Montage Regal Gasse 1-2 (Beispiel-Stahlbau)|3",
   ]));
-  expect(r.k.arbeitspakete).toHaveLength(14);                                         // Summen, Zusammenfassung, Fahrzeit, WE nicht
+  expect(r.k.arbeitspakete).toHaveLength(16);                                         // Summen, Zusammenfassung, Fahrzeit, WE nicht
   expect(r.k.hinweise.join(" ")).toMatch(/Fahrzeiten: 10 h.*Wochenendarbeiten: 8 h|Wochenendarbeiten: 8 h.*Fahrzeiten: 10 h/);
   expect(r.text).not.toContain("98765");                                               // kein Preis im Text für die KI
 
   const v = (name: string) => r.plan.find((x) => x.name.startsWith(name))!;
   const werktag = (d: string) => ![0, 6].includes(new Date(`${d}T00:00:00Z`).getUTCDay());
   expect(r.plan.every((x) => werktag(x.anfang) && werktag(x.ende))).toBe(true);
-  expect(v("Elektrokonstruktion")).toMatchObject({ anfang: "2027-01-04", ende: "2027-01-08", dauer: 5 });
-  expect(v("Werkstatt")).toMatchObject({ anfang: "2027-01-11", ende: "2027-01-12", vorgaenger: [v("Elektrokonstruktion").nr] });
+  // 06.01.2027 ist in Baden-Württemberg Feiertag (Heilige Drei Könige): 5 Arbeitstage enden am Montag
+  expect(r.feiertage).toEqual(["Karfreitag", "Fronleichnam", "Heilige Drei Könige", undefined]);
+  expect(v("Elektrokonstruktion")).toMatchObject({ anfang: "2027-01-04", ende: "2027-01-11", dauer: 5 });
+  expect(r.ferien).toBe("2027-01-12");                                                 // ein Tag Betriebsferien dazwischen
+  expect(r.unklar).toEqual(["irgendwann"]);
+  expect(r.md).toContain("excludes weekends 2027-01-06");
+  expect(v("Werkstatt")).toMatchObject({ anfang: "2027-01-12", ende: "2027-01-13", vorgaenger: [v("Elektrokonstruktion").nr] });
   expect(v("CAD")).toMatchObject({ anfang: "2027-01-04", ende: "2027-01-05" });
-  expect(v("Lieferung")).toMatchObject({ anfang: "2027-01-06", dauer: 50, vorgaenger: [v("CAD").nr] });
+  expect(v("Lieferung")).toMatchObject({ anfang: "2027-01-07", dauer: 50, vorgaenger: [v("CAD").nr] });
   expect(v("Montage").anfang > v("Lieferung").ende).toBe(true);
+  // Regalbediengerät erst nach dem Regal; die Fördertechnik wartet nicht auf das RBG, obwohl der Lieferant so heißt
+  expect(v("Montage RBG").vorgaenger).toEqual(expect.arrayContaining([v("Montage Regal").nr, v("Lieferung RBG").nr]));
+  expect(v("Installation").vorgaenger).toContain(v("Montage Regal").nr);
+  expect(v("Installation").vorgaenger).not.toContain(v("Montage RBG").nr);
+  // Installation braucht die Software nicht, die Inbetriebnahme schon
+  expect(v("Installation").vorgaenger).not.toContain(v("Automatisierung (SW)").nr);
+  expect(v("Inbetriebnahme (AUT)").vorgaenger).toEqual(expect.arrayContaining([v("Installation").nr, v("Automatisierung (SW)").nr]));
   expect(v("Installation").dauer).toBe(5);                                             // 80 h ÷ (8 h × 2 Personen)
   expect(v("Installation").anfang > v("Montage").ende).toBe(true);
   expect(v("Inbetriebnahme (AUT)").anfang > v("Installation").ende).toBe(true);
@@ -119,6 +139,9 @@ test("GU-Kalkulation: Leser findet Stunden und Zukaufzeiten, keine Preise; Termi
   // Baustellenleitung von der ersten Arbeit vor Ort (hier die Zukauf-Montage) bis zum Werktag vor der Übergabe
   expect(v("Baustellenleitung")).toMatchObject({ anfang: v("Montage").anfang, ende: v("Projektmanagement").ende });
   expect(ue.vorgaenger).not.toContain(v("Baustellenleitung").nr);
+  // Kette bis zur Übergabe: endet mit ihrem Vorgänger, jeder Schritt hängt am vorigen
+  expect(ue.vorgaenger).toContain(r.kette.at(-1));
+  r.kette.slice(1).forEach((nr, i) => expect(r.plan.find((x) => x.nr === nr)!.vorgaenger).toContain(r.kette[i]));
   expect(r.vorgaenge).toBe(r.plan.length);                                             // MS-Project-Export liest jeden Vorgang
   expect(r.extern.map((x) => x.name)).toEqual(["Projektleitung", "Baustellenleitung vor Ort", "Engineering und Software", "Fertigung Schaltschränke (Werkstatt)", "Lieferung Zukaufgewerke", "Montage Zukaufgewerke", "Installation vor Ort", "Inbetriebnahme", "Übergabe"]);
 });
@@ -156,10 +179,10 @@ test("Funktionsschritte überstehen Speichern und Laden (sanitize)", async ({ pa
     const geladen = loadApp(JSON.parse(JSON.stringify(retrofitApp())));
     return geladen?.steps.map((s) => `${s.art}:${s.funktion}`);
   });
-  expect(funktionen).toEqual(["funktion:gu-kalk-lesen", "funktion:gu-terminplan-intern", "funktion:gu-terminplan-extern"]);
+  expect(funktionen).toEqual(["funktion:gu-kalk-lesen", "funktion:gu-terminplan-intern", "funktion:gu-terminplan-extern", "prompt:"]);   // zuletzt die Planprüfung (Copilot)
 });
 
-test("Retrofit-Terminplan: Kalkulation hochladen, prüfen, Terminpläne ohne KI", async ({ page }, info) => {
+test("Retrofit-Terminplan: Kalkulation hochladen, prüfen, Terminpläne ohne KI, Planprüfung mit Copilot", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Prüfseite mit Tabelle: einmal auf dem Desktop reicht");
   const kiAufrufe: string[] = [];
   await page.route("https://api.anthropic.com/**", (route) => { kiAufrufe.push(route.request().url()); return route.abort(); });
@@ -186,17 +209,22 @@ test("Retrofit-Terminplan: Kalkulation hochladen, prüfen, Terminpläne ohne KI"
   // Zwei Personen bei der Installation: 80 h werden 5 statt 10 Tage
   await page.getByRole("row", { name: /^AUT .*Installation \(durch/ }).getByRole("textbox", { name: /^Personen/ }).fill("2");
   await weiter();
-  // Beide Pläne stehen als Kacheln in der Ergebnisübersicht, ohne KI in unter einer Sekunde
+  // Beide Pläne und die Planprüfung stehen als Kacheln in der Ergebnisübersicht; die Pläne ohne KI in unter einer Sekunde
   const ergebnisse = page.getByRole("region", { name: "Ergebnisse" });
-  await expect(ergebnisse.getByText("2 von 2 fertig")).toBeVisible({ timeout: 15_000 });
+  await expect(ergebnisse.getByText("3 von 3 fertig")).toBeVisible({ timeout: 15_000 });
+  // Planprüfung: Im Test läuft die KI-Simulation – die Anfrage zeigt, dass Kopfdaten und der gerechnete Plan ankommen
+  await ergebnisse.getByRole("button", { name: /^Planprüfung/ }).click();
+  await expect(page.getByText(/Kunde: Beispielkunde GmbH/).first()).toBeVisible();
+  await expect(page.getByText(/Terminplan \(intern\)/).first()).toBeVisible();
+  await page.getByRole("button", { name: "Alle Ergebnisse" }).first().click();
   await ergebnisse.getByRole("button", { name: /^Terminplan intern/ }).click();
-  await expect(page.getByRole("row", { name: /Elektrokonstruktion \(HW\) 5 2027-01-04 2027-01-08/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Elektrokonstruktion \(HW\) 5 2027-01-04 2027-01-11/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /Installation \(durch KSCA Leingarten Mitarbeiter\) 5 / })).toBeVisible();
   await expect(page.getByText(/Nicht eingeplant – 110- FT- Paletten: Fahrzeiten: 10 h/)).toBeVisible();
   await expect(page.getByRole("row", { name: /^Werkstatt 20 16 / })).toBeVisible();                    // Stundenabgleich unter dem Plan
   await expect(page.getByRole("row", { name: /Eigenleistung gesamt 596 592 .*Azubi-Faktor/ })).toBeVisible();
   await page.getByRole("button", { name: "Alle Ergebnisse" }).click();
   await ergebnisse.getByRole("button", { name: /^Terminplan extern/ }).click();
-  await expect(page.getByRole("row", { name: /Lieferung Zukaufgewerke 50 2027-01-06/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Lieferung Zukaufgewerke 50 2027-01-07/ })).toBeVisible();
   expect(kiAufrufe).toEqual([]);
 });

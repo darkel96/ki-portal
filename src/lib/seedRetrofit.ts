@@ -6,7 +6,9 @@
  * für MS Project.
  * Die Tabelle steht allein auf ihrer Seite: Der Hub gibt ihr dann die volle Höhe (Füll-Modus). Kopffelder oder ein
  * Textfeld daneben drücken sie auf wenige Zeilen zusammen – Hinweise stehen deshalb unter den Terminplänen.
- * Keine KI-Schritte: Die Kalkulation enthält Preise und Kostensätze; sie bleiben im Browser bzw. im Dienst.
+ * Gerechnet wird ohne KI. Danach prüft Copilot den internen Plan („Planprüfung“): Befunde, Vorschläge für die
+ * Tabelle, Rückfragen – er rechnet keine Termine. An ihn gehen Kopfdaten, Arbeitspakete und der Plan, keine Preise
+ * (die liest gukalk.ts gar nicht); die Weitergabe an Copilot ist intern freigegeben (01.12.2026).
  */
 import { AppSchema, type App, type Block } from "./schema";
 import { PHASEN } from "./gukalk";
@@ -16,6 +18,35 @@ const id = () => `rt-b${++n}`;
 const feld = (type: Block["type"], props: Record<string, unknown>): Block => ({ id: id(), type, props: { keyAuto: false, ...props } } as unknown as Block);
 const block = (type: Block["type"], props: Record<string, unknown>, children?: Block[]): Block => ({ id: id(), type, props, ...(children ? { children } : {}) } as unknown as Block);
 const seite = (titel: string, children: Block[]): Block => ({ id: id(), type: "seite", props: { titel }, children } as Block);
+
+const PRUEFER_ROLLE = "Du bist erfahrener Projektleiter für Retrofit-Projekte in der Intralogistik (Regalanlagen, Regalbediengeräte, Shuttle, Fördertechnik, Automatisierung, IT). Du prüfst Terminpläne kritisch, konkret und knapp. Termine rechnest du nicht neu – das macht der Hub; du bewertest sie. Du erfindest keine Zahlen: Was weder in den Arbeitspaketen noch im Plan steht, nennst du als offen.";
+
+const PRUEFER_PROMPT = `Prüfe den internen Terminplan.
+
+Kunde: {{kunde}}
+Projekt: {{projekt}}
+Angebotsnummer: {{angebotsnummer}}
+Projektdurchlaufzeit laut Kalkulation: {{durchlauf_wochen}} Wochen
+Projektstart: {{projektstart}}
+Betriebsferien: {{betriebsferien}}
+
+Arbeitspakete (so wie auf der Prüfseite bestätigt, mit Personen):
+{{arbeitspakete}}
+
+Terminplan mit Annahmen und Stundenabgleich:
+{{intern}}
+
+Aufbau der Antwort:
+## Gesamturteil
+Zwei bis drei Sätze: Ist der Plan realistisch, hält er die Durchlaufzeit, was ist das größte Risiko?
+## Auffälligkeiten
+Tabelle: Nr | Vorgang | Befund | Auswirkung | Vorschlag. Achte besonders auf unrealistische Dauern (z. B. Installation oder Inbetriebnahme mit nur einer Person), fehlende oder unnötige Abhängigkeiten, gleichzeitige Arbeiten verschiedener Gewerke am selben Ort, die Baustellenleitung im Verhältnis zu den kalkulierten Wochen vor Ort, und fehlende Vorgänge wie Probebetrieb, Abnahme, Schulung oder Dokumentation.
+## Vorschläge für die Tabelle „Arbeitspakete“
+Tabelle: Gewerk | Vorgang | Spalte | heute | Vorschlag | Begründung. Nur Personen, Stunden, Wochen oder Phase – das lässt sich dort ändern.
+## Rückfragen an Vertrieb und Projektleitung
+Höchstens fünf, jeweils mit dem Grund.
+
+Beziehe dich auf Vorgänge mit ihrer Nr aus dem Plan.`;
 
 export function retrofitApp(): App {
   n = 0;
@@ -37,6 +68,7 @@ export function retrofitApp(): App {
         feld("number", { label: "Projektdurchlaufzeit laut Kalkulation (Wochen)", key: "durchlauf_wochen", aus: "lesen.durchlauf_wochen", hilfe: "Aus „PM - BL“. Zum Vergleich mit dem gerechneten Plan." }),
         feld("date", { label: "Projektstart", key: "projektstart", pflicht: true, hilfe: "Ab diesem Tag wird vorwärts geplant (Montag bis Freitag)." }),
         feld("number", { label: "Stunden je Arbeitstag", key: "stunden_pro_tag", placeholder: "8", hilfe: "Leer = 8 Stunden." }),
+        feld("input", { label: "Betriebsferien", key: "betriebsferien", placeholder: "24.12.2026–06.01.2027; 02.08.2027–13.08.2027", hilfe: "Zeiträume ohne Arbeit, durch Semikolon getrennt. Feiertage in Baden-Württemberg rechnet der Hub selbst heraus." }),
       ]),
     ]),
     // Eigene Seite: Die Tabelle bekommt die volle Höhe (Füll-Modus), nur ihre Zeilen scrollen
@@ -59,19 +91,21 @@ export function retrofitApp(): App {
     ]),
     seite("Terminplan intern", [block("output", { titel: "Terminplan intern (je Gewerk und Tätigkeit)", quelle: "rt-intern", stil: "card" })]),
     seite("Terminplan extern", [block("output", { titel: "Terminplan extern (je Phase)", quelle: "rt-extern", stil: "card" })]),
+    seite("Planprüfung", [block("output", { titel: "Planprüfung (Copilot)", quelle: "rt-pruefen", stil: "card" })]),
   ];
   const funktion = (sid: string, name: string, key: string, f: string, format: "json" | "markdown", eingaben: string) =>
     ({ id: sid, name, key, art: "funktion", funktion: f, format, prompt: `Eingebaute Funktion, ohne KI. Eingaben: ${eingaben}` });
   return AppSchema.parse({
     id: "retrofit-gu", name: "Retrofit-Terminplan (GU-Kalkulation)", bereich: "Retrofit",
-    beschreibung: "Liest die GU-Kalkulation ohne KI, du prüfst Stunden sowie Liefer- und Montagezeiten, daraus entstehen ein interner und ein externer Terminplan mit Export für MS Project.",
+    beschreibung: "Liest die GU-Kalkulation ohne KI, du prüfst Stunden sowie Liefer- und Montagezeiten, daraus entstehen ein interner und ein externer Terminplan mit Export für MS Project; Copilot prüft den Plan.",
     theme: { accent: "#0060ff" }, status: "freigegeben", version: 1,
     wissen: { modus: "eingaben", text: "", quellen: [] },
     blocks,
     steps: [
       funktion("rt-lesen", "GU-Kalkulation lesen", "lesen", "gu-kalk-lesen", "json", "{{kalkulation}}"),
-      funktion("rt-intern", "Terminplan intern", "intern", "gu-terminplan-intern", "markdown", "{{arbeitspakete}} {{projektstart}} {{stunden_pro_tag}}"),
-      funktion("rt-extern", "Terminplan extern", "extern", "gu-terminplan-extern", "markdown", "{{arbeitspakete}} {{projektstart}} {{stunden_pro_tag}}"),
+      funktion("rt-intern", "Terminplan intern", "intern", "gu-terminplan-intern", "markdown", "{{arbeitspakete}} {{projektstart}} {{stunden_pro_tag}} {{betriebsferien}} {{durchlauf_wochen}}"),
+      funktion("rt-extern", "Terminplan extern", "extern", "gu-terminplan-extern", "markdown", "{{arbeitspakete}} {{projektstart}} {{stunden_pro_tag}} {{betriebsferien}}"),
+      { id: "rt-pruefen", name: "Planprüfung", key: "pruefung", modell: "complex", format: "markdown", rolle: PRUEFER_ROLLE, prompt: PRUEFER_PROMPT },
     ],
   });
 }
