@@ -90,6 +90,18 @@ test("GU-Kalkulation: Leser findet Stunden und Zukaufzeiten, keine Preise; Termi
   expect(r.extern.map((x) => x.name)).toEqual(["Projektleitung", "Engineering und Software", "Fertigung Schaltschränke (Werkstatt)", "Lieferung Zukaufgewerke", "Montage Zukaufgewerke", "Installation vor Ort", "Inbetriebnahme", "Übergabe"]);
 });
 
+test("Funktionsschritte überstehen Speichern und Laden (sanitize)", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "reine Logik: einmal reicht");
+  await page.goto("/");
+  const funktionen = await page.evaluate(async () => {
+    const { retrofitApp } = await import("/src/lib/seedRetrofit.ts");
+    const { loadApp } = await import("/src/lib/sanitize.ts");
+    const geladen = loadApp(JSON.parse(JSON.stringify(retrofitApp())));
+    return geladen?.steps.map((s) => `${s.art}:${s.funktion}`);
+  });
+  expect(funktionen).toEqual(["funktion:gu-kalk-lesen", "funktion:gu-terminplan-intern", "funktion:gu-terminplan-extern"]);
+});
+
 test("Retrofit-Terminplan: Kalkulation hochladen, prüfen, Terminpläne ohne KI", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Prüfseite mit Tabelle: einmal auf dem Desktop reicht");
   const kiAufrufe: string[] = [];
