@@ -115,13 +115,18 @@ test("Retrofit-Terminplan: Kalkulation hochladen, prüfen, Terminpläne ohne KI"
   await weiter();
   await expect(page.getByRole("heading", { name: "Gelesene Werte prüfen" })).toBeVisible();
   await expect(page.getByLabel("Kunde", { exact: true })).toHaveValue("Beispielkunde GmbH");
+  await page.getByLabel("Projektstart").fill("2027-01-04");
+  await weiter();
+  await expect(page.getByRole("heading", { name: "Arbeitspakete prüfen" })).toBeVisible();
   // Die Tabelle ist bearbeitbar: Werte stehen in Eingabefeldern
   await expect(page.getByRole("row", { name: /Elektrokonstruktion \(HW\) 40/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /Lieferung Regal Gasse 1-2 \(Beispiel-Stahlbau\)/ })).toBeVisible();
   expect(await page.content()).not.toContain("98765");
+  // Die Tabelle steht allein auf der Seite und bekommt deren Höhe (Füll-Modus)
+  await page.setViewportSize({ width: 1920, height: 911 });
+  expect((await page.locator(".o-tab-rahmen").boundingBox())!.height).toBeGreaterThan(350);
   // Zwei Personen bei der Installation: 80 h werden 5 statt 10 Tage
   await page.getByRole("row", { name: /^AUT .*Installation \(durch/ }).getByRole("textbox", { name: /^Personen/ }).fill("2");
-  await page.getByLabel("Projektstart").fill("2027-01-04");
   await weiter();
   // Beide Pläne stehen als Kacheln in der Ergebnisübersicht, ohne KI in unter einer Sekunde
   const ergebnisse = page.getByRole("region", { name: "Ergebnisse" });
@@ -129,6 +134,7 @@ test("Retrofit-Terminplan: Kalkulation hochladen, prüfen, Terminpläne ohne KI"
   await ergebnisse.getByRole("button", { name: /^Terminplan intern/ }).click();
   await expect(page.getByRole("row", { name: /Elektrokonstruktion \(HW\) 5 2027-01-04 2027-01-08/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /Installation \(durch KSCA Leingarten Mitarbeiter\) 5 / })).toBeVisible();
+  await expect(page.getByText(/Nicht eingeplant – 110- FT- Paletten: Fahrzeiten: 10 h/)).toBeVisible();
   await page.getByRole("button", { name: "Alle Ergebnisse" }).click();
   await ergebnisse.getByRole("button", { name: /^Terminplan extern/ }).click();
   await expect(page.getByRole("row", { name: /Lieferung Zukaufgewerke 50 2027-01-06/ })).toBeVisible();

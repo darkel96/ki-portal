@@ -19,7 +19,7 @@ import { tabelleLesen, zahlAus } from "./tabelle";
 const KEINE_KALK = "In der hochgeladenen Datei wurde keine GU-Kalkulation erkannt. Erwartet wird die Excel-Datei der GU-Kalkulation (.xlsm oder .xlsx) mit den Reitern „PM - BL“, „Automatisierung“ und „GU-Zukauf“.";
 
 function guKalkLesen(files: Record<string, FileInfo>): string {
-  const k = Object.values(files).map((f) => f.struktur).find((x): x is GuKalk & FileInfo["struktur"] => x?.art === "gu-kalk");
+  const k = guKalkAus(files);
   if (!k) throw new Error(KEINE_KALK);
   return JSON.stringify({
     kunde: k.kopf.kunde, projekt: k.kopf.projekt, angebotsnummer: k.kopf.angebotsnummer, bearbeiter: k.kopf.bearbeiter, version: k.version,
@@ -32,7 +32,11 @@ function guKalkLesen(files: Record<string, FileInfo>): string {
 /** Phase aus einer Tabellenzelle; unbekannte Angaben zählen als Engineering (steht im Hinweis unter dem Plan) */
 const phaseAus = (s: string): Phase | null => PHASEN.find((p) => p.toLowerCase() === s.trim().toLowerCase()) ?? null;
 
-function terminplan(werte: Werte, extern: boolean): string {
+/** GU-Kalkulation unter den hochgeladenen Dateien, sonst undefined */
+const guKalkAus = (files: Record<string, FileInfo>) =>
+  Object.values(files).map((f) => f.struktur).find((x): x is GuKalk & FileInfo["struktur"] => x?.art === "gu-kalk");
+
+function terminplan(werte: Werte, files: Record<string, FileInfo>, extern: boolean): string {
   const tab = tabelleLesen(werte.arbeitspakete);
   const unbekannt: string[] = [];
   const pakete: Paket[] = tab.zeilen.map((z) => {
@@ -48,6 +52,7 @@ function terminplan(werte: Werte, extern: boolean): string {
   if (!e.projektstart.trim()) annahmen.unshift("Kein Projektstart angegeben: Start eine Woche nach heute.");
   if (unbekannt.length) annahmen.push(`Unbekannte Phase, als Engineering eingeplant: ${unbekannt.join("; ")}. Erlaubt: ${PHASEN.join(", ")}.`);
   if (pakete.some((p) => p.personen > 1)) annahmen.push("Bei mehreren Personen verkürzt sich die Dauer entsprechend.");
+  for (const h of guKalkAus(files)?.hinweise ?? []) annahmen.push(`Nicht eingeplant – ${h.replace(/ – nicht im Terminplan.*$/, "")}`);
   const intern = planen(pakete, e);
   return extern ? alsMarkdown("Terminplan (extern)", zusammenfassen(intern), e, annahmen) : alsMarkdown("Terminplan (intern)", intern, e, annahmen);
 }
@@ -55,8 +60,8 @@ function terminplan(werte: Werte, extern: boolean): string {
 export function funktionAusfuehren(s: Step, werte: Werte, files: Record<string, FileInfo>): string {
   switch (s.funktion) {
     case "gu-kalk-lesen": return guKalkLesen(files);
-    case "gu-terminplan-intern": return terminplan(werte, false);
-    case "gu-terminplan-extern": return terminplan(werte, true);
+    case "gu-terminplan-intern": return terminplan(werte, files, false);
+    case "gu-terminplan-extern": return terminplan(werte, files, true);
     default: throw new Error(`Der Schritt „${s.name}“ hat keine bekannte Funktion.`);
   }
 }
