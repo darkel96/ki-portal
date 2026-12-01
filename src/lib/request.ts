@@ -29,7 +29,9 @@ export const FORMAT_HINT: Record<Step["format"], string> = {
   dateien: 'Antworte nur mit gültigem JSON in dieser Form: {"hinweis": "ein Satz zum Paket", "dateien": [{"pfad": "Ordner/Unterordner/Datei.md", "inhalt": "vollständiger Dateiinhalt als Text oder Markdown"}]}. Pfade mit / trennen, ohne Umlaute, Leerzeichen und Sonderzeichen. Soll eine Datei ein PDF, Word-, Excel- oder PowerPoint-Dokument sein, gib ihr die Endung .pdf, .docx, .xlsx bzw. .pptx und schreibe den Inhalt als Markdown; der Hub wandelt sie automatisch um. Keine Erklärung vor oder nach dem JSON.',
 };
 
-export type FileInfo = { name: string; size: number; type: string; text: string; /** Änderungsdatum der Datei, ISO */ geaendert?: string };
+export type FileInfo = { name: string; size: number; type: string; text: string; /** Änderungsdatum der Datei, ISO */ geaendert?: string;
+  /** Inhalt einer erkannten Vorlage, ohne KI gelesen – z. B. die Arbeitspakete einer GU-Kalkulation (gukalk.ts) */
+  struktur?: { art: string } & Record<string, unknown> };
 
 /** Neutrale Anfrage: Das übergibt eine Applikation an die zentrale KI-Anbindung. */
 export type KiRequest = {

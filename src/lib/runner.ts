@@ -1,6 +1,7 @@
 import { tabellenReparieren } from "./tabellenreparatur";
 import type { App, Quelle, Step } from "./schema";
 import { fieldsOf, slug, stepsFor, stepsUsing, stepText, varsIn } from "./model";
+import { funktionAusfuehren } from "./funktionen";
 import { auszuegeZusammen, buildRequest, wissenFuer, type FileInfo, type KiRequest, type WissenAuszug } from "./request";
 import { KiSimulation, kiSenden } from "./ki";
 import { parsePaket, type Paket } from "./paket";
@@ -226,6 +227,18 @@ export async function ablaufStarten(opts: {
       return true;
     }
     const start = Date.now();
+    // Eingebaute Funktion: rechnet im Hub, ohne KI und ohne Wissensquellen
+    if (s.art === "funktion") {
+      try {
+        const text = funktionAusfuehren(s, opts.werte, files);
+        setOut(s.id, { status: "fertig", text, start, ende: Date.now() });
+        ergebnisse[s.key] = text; ctx[s.key.toLowerCase()] = text;
+        return true;
+      } catch (e) {
+        setOut(s.id, { status: "fehler", meldung: e instanceof Error ? e.message : String(e), start, ende: Date.now() });
+        return false;
+      }
+    }
     setOut(s.id, { status: "laeuft", req: buildRequest(app, s, ctx, files), team: s.art === "team" ? [] : undefined, start });
     // Jeder Abschluss bekommt das Ende der Zeitmessung
     const ende = (o: OutState): OutState => ({ ...o, start, ende: Date.now() });

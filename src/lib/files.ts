@@ -2,20 +2,26 @@ import type { FileInfo } from "./request";
 import { claudeDownloads } from "./ki/claudeTest";
 
 export const MAX_TEXT = 60_000;
-export const FILE_ACCEPT = ".txt,.csv,.md,.json,.xml,.html,.vtt,.xlsx,.docx,.pdf,text/*";
+export const FILE_ACCEPT = ".txt,.csv,.md,.json,.xml,.html,.vtt,.xlsx,.xlsm,.docx,.pdf,text/*";
 
 const TEXT_ENDUNGEN = /\.(txt|csv|md|markdown|json|xml|html?|vtt)$/;
 
 export class UnsupportedFormatError extends Error {}
 
+/** Excel lesen (.xlsx, .xlsm mit Makros – die Makros laufen nicht). Eine GU-Kalkulation wird erkannt und ohne KI
+    ausgewertet: Der Text ist dann ihre Kurzfassung ohne Preise, die Arbeitspakete stehen in „struktur“. */
+async function excelLesen(file: File): Promise<{ text: string; struktur?: FileInfo["struktur"] }> {
+  const { default: readXlsxFile } = await import("read-excel-file/browser");
+  const sheets = ((await readXlsxFile(file)) as { sheet: string; data?: unknown[][] }[]).filter((s): s is { sheet: string; data: unknown[][] } => Array.isArray(s.data));
+  const gk = await import("./gukalk");
+  if (gk.istGuKalk(sheets)) { const k = gk.guKalkLesen(sheets); return { text: gk.guKalkText(k), struktur: k }; }
+  return { text: sheets.map((s) => `## Tabellenblatt: ${s.sheet}\n` + s.data.map((row) => row.map((c) => (c == null ? "" : String(c))).join(";")).join("\n")).join("\n\n") };
+}
+
 /** Liest Word, Excel, PDF und Textdateien als Text. Bibliotheken werden erst bei Bedarf geladen. */
 export async function extractText(file: File): Promise<string> {
   const n = file.name.toLowerCase();
-  if (n.endsWith(".xlsx")) {
-    const { default: readXlsxFile } = await import("read-excel-file/browser");
-    const sheets = await readXlsxFile(file);
-    return sheets.map((s) => `## Tabellenblatt: ${s.sheet}\n` + s.data.map((row) => row.map((c) => (c == null ? "" : String(c))).join(";")).join("\n")).join("\n\n");
-  }
+  if (/\.xls[xm]$/.test(n)) return (await excelLesen(file)).text;
   if (n.endsWith(".docx")) {
     // Eigener Leser: behält Kästchen (☒/☐) und Tabellen von Formularen wie der Service-Checkliste; sonst mammoth
     const daten = await file.arrayBuffer();
@@ -46,8 +52,10 @@ export async function extractText(file: File): Promise<string> {
 }
 
 export async function readFileInfo(file: File): Promise<FileInfo> {
-  const text = await extractText(file);
-  return { name: file.name, size: file.size, type: file.type || file.name.split(".").pop() || "", text: text.slice(0, MAX_TEXT), geaendert: file.lastModified ? new Date(file.lastModified).toISOString() : undefined };
+  const excel = /\.xls[xm]$/i.test(file.name) ? await excelLesen(file) : null;
+  const text = excel ? excel.text : await extractText(file);
+  return { name: file.name, size: file.size, type: file.type || file.name.split(".").pop() || "", text: text.slice(0, MAX_TEXT), geaendert: file.lastModified ? new Date(file.lastModified).toISOString() : undefined,
+    ...(excel?.struktur ? { struktur: excel.struktur } : {}) };
 }
 
 /** Bild einlesen und auf höchstens 800 px Breite verkleinern (SVG bleibt unverändert). */

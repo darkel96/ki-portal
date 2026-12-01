@@ -2,6 +2,7 @@ import { AppSchema, type App, type HubApp } from "./schema";
 import { fromSimple, makeBlock, neueSeite, rid, walk, type LegacyApp } from "./model";
 import { fixRefs } from "./sanitize";
 import { serviceangebotApp } from "./seedServiceangebot";
+import { retrofitApp } from "./seedRetrofit";
 
 const VORLAGEN: LegacyApp[] = [
   { id: "mail-antwort", name: "E-Mail-Antwort", bereich: "Allgemein",
@@ -194,5 +195,6 @@ export const SEED_APPS: HubApp[] = [
   ...VORLAGEN.map((v) => ({ ...stabil(fromSimple(v)), _src: "vorlage" as const })),
   { ...stabil(agentenTeam()), _src: "vorlage" as const },
   { ...stabil(serviceangebotApp()), _src: "vorlage" as const },
+  { ...stabil(retrofitApp()), _src: "vorlage" as const },
   { ...stabil(fachexperteCra()), _src: "vorlage" as const },
 ];
