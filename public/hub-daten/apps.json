@@ -1107,5 +1107,430 @@
     "schutz": "intern",
     "version": 4,
     "geaendert": "2026-11-18T16:44:49.072Z"
+  },
+  "retrofit-gu": {
+    "id": "retrofit-gu",
+    "v": 2,
+    "typ": "baukasten",
+    "url": "",
+    "name": "Retrofit-Terminplan (GU-Kalkulation)",
+    "bereich": "Retrofit",
+    "beschreibung": "Liest die GU-Kalkulation ohne KI, du prüfst Stunden sowie Liefer- und Montagezeiten, daraus entstehen ein interner und ein externer Terminplan mit Export für MS Project.",
+    "theme": {
+      "accent": "#0060ff",
+      "bg": "",
+      "font": "sans",
+      "radius": "m",
+      "width": "m"
+    },
+    "wissen": {
+      "modus": "eingaben",
+      "text": "",
+      "quellen": []
+    },
+    "blocks": [
+      {
+        "id": "retrofit-gu-b1",
+        "type": "seite",
+        "props": {
+          "titel": "Kalkulation"
+        },
+        "children": [
+          {
+            "id": "retrofit-gu-b2",
+            "type": "heading",
+            "props": {
+              "text": "Retrofit-Terminplan aus der GU-Kalkulation",
+              "level": 1,
+              "align": "left",
+              "color": ""
+            }
+          },
+          {
+            "id": "retrofit-gu-b3",
+            "type": "text",
+            "props": {
+              "text": "Lade die GU-Kalkulation (Excel, ab Version 38.0) hoch. Der Hub liest Stunden, Liefer- und Montagezeiten aus den Reitern „PM - BL“ bis „GU-Zukauf“ – ohne KI; Preise und Kostensätze verlassen die Datei nicht.",
+              "size": "m",
+              "align": "left",
+              "color": ""
+            }
+          },
+          {
+            "id": "retrofit-gu-b4",
+            "type": "section",
+            "props": {
+              "bg": "",
+              "pad": "m",
+              "border": true
+            },
+            "children": [
+              {
+                "id": "retrofit-gu-b5",
+                "type": "file",
+                "props": {
+                  "label": "GU-Kalkulation",
+                  "key": "kalkulation",
+                  "keyAuto": false,
+                  "pflicht": true,
+                  "hilfe": "Die ausgefüllte GU-Kalkulation als .xlsm oder .xlsx. Makros laufen dabei nicht.",
+                  "beispiel": "",
+                  "placeholder": "",
+                  "aus": "",
+                  "uebergabe": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "retrofit-gu-b6",
+        "type": "seite",
+        "props": {
+          "titel": "Projekt"
+        },
+        "children": [
+          {
+            "id": "retrofit-gu-b7",
+            "type": "heading",
+            "props": {
+              "text": "Gelesene Werte prüfen",
+              "level": 2,
+              "align": "left",
+              "color": ""
+            }
+          },
+          {
+            "id": "retrofit-gu-b8",
+            "type": "text",
+            "props": {
+              "text": "Kopfdaten aus der Kalkulation. Trage den Projektstart ein; auf der nächsten Seite folgen die Arbeitspakete.",
+              "size": "s",
+              "align": "left",
+              "color": ""
+            }
+          },
+          {
+            "id": "retrofit-gu-b9",
+            "type": "section",
+            "props": {
+              "bg": "",
+              "pad": "s",
+              "border": true
+            },
+            "children": [
+              {
+                "id": "retrofit-gu-b10",
+                "type": "input",
+                "props": {
+                  "label": "Kunde",
+                  "key": "kunde",
+                  "keyAuto": false,
+                  "pflicht": false,
+                  "hilfe": "",
+                  "beispiel": "",
+                  "placeholder": "",
+                  "aus": "lesen.kunde"
+                }
+              },
+              {
+                "id": "retrofit-gu-b11",
+                "type": "input",
+                "props": {
+                  "label": "Projekt / Angebotsvariante",
+                  "key": "projekt",
+                  "keyAuto": false,
+                  "pflicht": false,
+                  "hilfe": "",
+                  "beispiel": "",
+                  "placeholder": "",
+                  "aus": "lesen.projekt"
+                }
+              },
+              {
+                "id": "retrofit-gu-b12",
+                "type": "input",
+                "props": {
+                  "label": "Angebotsnummer",
+                  "key": "angebotsnummer",
+                  "keyAuto": false,
+                  "pflicht": false,
+                  "hilfe": "",
+                  "beispiel": "",
+                  "placeholder": "",
+                  "aus": "lesen.angebotsnummer"
+                }
+              },
+              {
+                "id": "retrofit-gu-b13",
+                "type": "number",
+                "props": {
+                  "label": "Projektdurchlaufzeit laut Kalkulation (Wochen)",
+                  "key": "durchlauf_wochen",
+                  "keyAuto": false,
+                  "pflicht": false,
+                  "hilfe": "Aus „PM - BL“. Zum Vergleich mit dem gerechneten Plan.",
+                  "beispiel": "",
+                  "placeholder": "",
+                  "aus": "lesen.durchlauf_wochen"
+                }
+              },
+              {
+                "id": "retrofit-gu-b14",
+                "type": "date",
+                "props": {
+                  "label": "Projektstart",
+                  "key": "projektstart",
+                  "keyAuto": false,
+                  "pflicht": true,
+                  "hilfe": "Ab diesem Tag wird vorwärts geplant (Montag bis Freitag).",
+                  "beispiel": "",
+                  "placeholder": "",
+                  "aus": ""
+                }
+              },
+              {
+                "id": "retrofit-gu-b15",
+                "type": "number",
+                "props": {
+                  "label": "Stunden je Arbeitstag",
+                  "key": "stunden_pro_tag",
+                  "keyAuto": false,
+                  "pflicht": false,
+                  "hilfe": "Leer = 8 Stunden.",
+                  "beispiel": "",
+                  "placeholder": "8",
+                  "aus": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "retrofit-gu-b16",
+        "type": "seite",
+        "props": {
+          "titel": "Arbeitspakete"
+        },
+        "children": [
+          {
+            "id": "retrofit-gu-b17",
+            "type": "heading",
+            "props": {
+              "text": "Arbeitspakete prüfen",
+              "level": 2,
+              "align": "left",
+              "color": ""
+            }
+          },
+          {
+            "id": "retrofit-gu-b18",
+            "type": "text",
+            "props": {
+              "text": "Korrigiere Stunden und Wochen bei Bedarf und trage ein, wie viele Personen an einem Paket gleichzeitig arbeiten. „Weiter“ rechnet die Terminpläne.",
+              "size": "s",
+              "align": "left",
+              "color": ""
+            }
+          },
+          {
+            "id": "retrofit-gu-b19",
+            "type": "tabelle",
+            "props": {
+              "label": "Arbeitspakete",
+              "key": "arbeitspakete",
+              "keyAuto": false,
+              "pflicht": false,
+              "hilfe": "Phase steuert die Reihenfolge im Plan: Projektleitung, Engineering, Werkstatt, Lieferung, Montage, Installation, Inbetriebnahme, Dokumentation. Wochen gelten für Liefer- und Montagezeiten, sonst Stunden.",
+              "beispiel": "",
+              "placeholder": "",
+              "aus": "lesen.arbeitspakete",
+              "spalten": [
+                {
+                  "key": "gewerk",
+                  "titel": "Gewerk",
+                  "typ": "text",
+                  "art": "ki",
+                  "summe": false
+                },
+                {
+                  "key": "phase",
+                  "titel": "Phase",
+                  "typ": "text",
+                  "art": "ki",
+                  "summe": false
+                },
+                {
+                  "key": "vorgang",
+                  "titel": "Vorgang",
+                  "typ": "text",
+                  "art": "ki",
+                  "summe": false
+                },
+                {
+                  "key": "stunden",
+                  "titel": "Stunden",
+                  "typ": "zahl",
+                  "art": "ki",
+                  "summe": true
+                },
+                {
+                  "key": "wochen",
+                  "titel": "Wochen",
+                  "typ": "zahl",
+                  "art": "ki",
+                  "summe": false
+                },
+                {
+                  "key": "personen",
+                  "titel": "Personen",
+                  "typ": "zahl",
+                  "art": "eingabe",
+                  "summe": false
+                },
+                {
+                  "key": "quelle",
+                  "titel": "Fundstelle",
+                  "typ": "text",
+                  "art": "ki",
+                  "summe": false
+                }
+              ],
+              "kiBearbeitbar": true,
+              "zeilenHinzufuegen": true,
+              "spaltenHinzufuegen": false
+            }
+          }
+        ]
+      },
+      {
+        "id": "retrofit-gu-b20",
+        "type": "seite",
+        "props": {
+          "titel": "Terminplan intern"
+        },
+        "children": [
+          {
+            "id": "retrofit-gu-b21",
+            "type": "output",
+            "props": {
+              "titel": "Terminplan intern (je Gewerk und Tätigkeit)",
+              "quelle": "retrofit-gu-s2",
+              "stil": "card",
+              "pfad": ""
+            }
+          }
+        ]
+      },
+      {
+        "id": "retrofit-gu-b22",
+        "type": "seite",
+        "props": {
+          "titel": "Terminplan extern"
+        },
+        "children": [
+          {
+            "id": "retrofit-gu-b23",
+            "type": "output",
+            "props": {
+              "titel": "Terminplan extern (je Phase)",
+              "quelle": "retrofit-gu-s3",
+              "stil": "card",
+              "pfad": ""
+            }
+          }
+        ]
+      }
+    ],
+    "steps": [
+      {
+        "id": "retrofit-gu-s1",
+        "name": "GU-Kalkulation lesen",
+        "key": "lesen",
+        "art": "funktion",
+        "funktion": "gu-kalk-lesen",
+        "rolle": "",
+        "agent": "",
+        "wissen": "",
+        "prompt": "Eingebaute Funktion, ohne KI. Eingaben: {{kalkulation}}",
+        "modell": "default",
+        "format": "json",
+        "datei": "",
+        "autoAll": false,
+        "vorlage": null,
+        "wissenModus": "app",
+        "quellen": [],
+        "bedingung": null,
+        "hausregeln": {
+          "fassungen": []
+        },
+        "faq": {
+          "eintraege": []
+        }
+      },
+      {
+        "id": "retrofit-gu-s2",
+        "name": "Terminplan intern",
+        "key": "intern",
+        "art": "funktion",
+        "funktion": "gu-terminplan-intern",
+        "rolle": "",
+        "agent": "",
+        "wissen": "",
+        "prompt": "Eingebaute Funktion, ohne KI. Eingaben: {{arbeitspakete}} {{projektstart}} {{stunden_pro_tag}}",
+        "modell": "default",
+        "format": "markdown",
+        "datei": "",
+        "autoAll": false,
+        "vorlage": null,
+        "wissenModus": "app",
+        "quellen": [],
+        "bedingung": null,
+        "hausregeln": {
+          "fassungen": []
+        },
+        "faq": {
+          "eintraege": []
+        }
+      },
+      {
+        "id": "retrofit-gu-s3",
+        "name": "Terminplan extern",
+        "key": "extern",
+        "art": "funktion",
+        "funktion": "gu-terminplan-extern",
+        "rolle": "",
+        "agent": "",
+        "wissen": "",
+        "prompt": "Eingebaute Funktion, ohne KI. Eingaben: {{arbeitspakete}} {{projektstart}} {{stunden_pro_tag}}",
+        "modell": "default",
+        "format": "markdown",
+        "datei": "",
+        "autoAll": false,
+        "vorlage": null,
+        "wissenModus": "app",
+        "quellen": [],
+        "bedingung": null,
+        "hausregeln": {
+          "fassungen": []
+        },
+        "faq": {
+          "eintraege": []
+        }
+      }
+    ],
+    "status": "freigegeben",
+    "pflichtSperre": true,
+    "owner": "",
+    "erstelltVon": "dario.keller@koerber.com",
+    "rechte": {
+      "bearbeiten": [],
+      "nutzen": []
+    },
+    "schutz": "intern",
+    "version": 2,
+    "geaendert": "2026-12-01T13:23:05.405Z"
   }
 }
