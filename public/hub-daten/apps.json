@@ -1115,7 +1115,7 @@
     "url": "",
     "name": "Retrofit-Terminplan (GU-Kalkulation)",
     "bereich": "Retrofit",
-    "beschreibung": "Liest die GU-Kalkulation ohne KI, du prüfst Stunden sowie Liefer- und Montagezeiten, daraus entstehen ein interner und ein externer Terminplan mit Export für MS Project.",
+    "beschreibung": "Liest die GU-Kalkulation ohne KI, du prüfst Stunden, Liefer- und Montagezeiten und die Reihenfolge; daraus entstehen vorwärts oder rückwärts ein interner und ein externer Terminplan mit Export für MS Project; Copilot prüft den Plan.",
     "theme": {
       "accent": "#0060ff",
       "bg": "",
@@ -1205,7 +1205,7 @@
             "id": "retrofit-gu-b8",
             "type": "text",
             "props": {
-              "text": "Kopfdaten aus der Kalkulation. Trage den Projektstart ein; auf der nächsten Seite folgen die Arbeitspakete.",
+              "text": "Kopfdaten aus der Kalkulation. Wähle, ob vorwärts ab dem Projektstart oder rückwärts vom Liefertermin geplant wird; auf der nächsten Seite folgen die Arbeitspakete.",
               "size": "s",
               "align": "left",
               "color": ""
@@ -1278,20 +1278,52 @@
               },
               {
                 "id": "retrofit-gu-b14",
+                "type": "select",
+                "props": {
+                  "label": "Terminierung",
+                  "key": "terminierung",
+                  "keyAuto": false,
+                  "pflicht": false,
+                  "hilfe": "Vorwärts: Der Plan beginnt am Projektstart. Rückwärts: Die Übergabe liegt am Liefertermin, der Hub rechnet den spätesten Projektstart. Leer = vorwärts.",
+                  "beispiel": "",
+                  "placeholder": "",
+                  "aus": "",
+                  "optionen": [
+                    "Vorwärts ab Projektstart",
+                    "Rückwärts vom Liefertermin"
+                  ]
+                }
+              },
+              {
+                "id": "retrofit-gu-b15",
                 "type": "date",
                 "props": {
                   "label": "Projektstart",
                   "key": "projektstart",
                   "keyAuto": false,
-                  "pflicht": true,
-                  "hilfe": "Ab diesem Tag wird vorwärts geplant (Montag bis Freitag).",
+                  "pflicht": false,
+                  "hilfe": "Für „Vorwärts“: Ab diesem Tag wird geplant (Montag bis Freitag). Leer = eine Woche nach heute.",
                   "beispiel": "",
                   "placeholder": "",
                   "aus": ""
                 }
               },
               {
-                "id": "retrofit-gu-b15",
+                "id": "retrofit-gu-b16",
+                "type": "date",
+                "props": {
+                  "label": "Liefertermin",
+                  "key": "liefertermin",
+                  "keyAuto": false,
+                  "pflicht": false,
+                  "hilfe": "Für „Rückwärts“: An diesem Tag (oder dem Werktag davor) ist die Übergabe.",
+                  "beispiel": "",
+                  "placeholder": "",
+                  "aus": ""
+                }
+              },
+              {
+                "id": "retrofit-gu-b17",
                 "type": "number",
                 "props": {
                   "label": "Stunden je Arbeitstag",
@@ -1303,20 +1335,34 @@
                   "placeholder": "8",
                   "aus": ""
                 }
+              },
+              {
+                "id": "retrofit-gu-b18",
+                "type": "input",
+                "props": {
+                  "label": "Betriebsferien",
+                  "key": "betriebsferien",
+                  "keyAuto": false,
+                  "pflicht": false,
+                  "hilfe": "Zeiträume ohne Arbeit, durch Semikolon getrennt. Feiertage in Baden-Württemberg rechnet der Hub selbst heraus.",
+                  "beispiel": "",
+                  "placeholder": "24.12.2026–06.01.2027; 02.08.2027–13.08.2027",
+                  "aus": ""
+                }
               }
             ]
           }
         ]
       },
       {
-        "id": "retrofit-gu-b16",
+        "id": "retrofit-gu-b19",
         "type": "seite",
         "props": {
           "titel": "Arbeitspakete"
         },
         "children": [
           {
-            "id": "retrofit-gu-b17",
+            "id": "retrofit-gu-b20",
             "type": "heading",
             "props": {
               "text": "Arbeitspakete prüfen",
@@ -1326,28 +1372,35 @@
             }
           },
           {
-            "id": "retrofit-gu-b18",
+            "id": "retrofit-gu-b21",
             "type": "text",
             "props": {
-              "text": "Korrigiere Stunden und Wochen bei Bedarf und trage ein, wie viele Personen an einem Paket gleichzeitig arbeiten. „Weiter“ rechnet die Terminpläne.",
+              "text": "Korrigiere Stunden, Tage, Personen und „Nach Zeile“ bei Bedarf. „Weiter“ rechnet die Terminpläne.",
               "size": "s",
               "align": "left",
               "color": ""
             }
           },
           {
-            "id": "retrofit-gu-b19",
+            "id": "retrofit-gu-b22",
             "type": "tabelle",
             "props": {
               "label": "Arbeitspakete",
               "key": "arbeitspakete",
               "keyAuto": false,
               "pflicht": false,
-              "hilfe": "Phase steuert die Reihenfolge im Plan: Projektleitung, Engineering, Werkstatt, Lieferung, Montage, Installation, Inbetriebnahme, Dokumentation. Wochen gelten für Liefer- und Montagezeiten, sonst Stunden.",
+              "hilfe": "Phase steuert die Regel für die Reihenfolge: Projektleitung, Baustellenleitung, Engineering, Werkstatt, Lieferung, Montage, Installation, Inbetriebnahme, Dokumentation. Tage: Lieferung in Kalendertagen, Montage in Arbeitstagen, sonst Stunden ÷ (Stunden je Tag × Personen). „Nach Zeile“: leer = Regel, 0 = ab Projektstart, sonst die Zeilen, die vorher fertig sein müssen (z. B. 3; 5).",
               "beispiel": "",
               "placeholder": "",
               "aus": "lesen.arbeitspakete",
               "spalten": [
+                {
+                  "key": "zeile",
+                  "titel": "Zeile",
+                  "typ": "text",
+                  "art": "ki",
+                  "summe": false
+                },
                 {
                   "key": "gewerk",
                   "titel": "Gewerk",
@@ -1377,8 +1430,8 @@
                   "summe": true
                 },
                 {
-                  "key": "wochen",
-                  "titel": "Wochen",
+                  "key": "tage",
+                  "titel": "Tage",
                   "typ": "zahl",
                   "art": "ki",
                   "summe": false
@@ -1387,6 +1440,13 @@
                   "key": "personen",
                   "titel": "Personen",
                   "typ": "zahl",
+                  "art": "ki",
+                  "summe": false
+                },
+                {
+                  "key": "nach",
+                  "titel": "Nach Zeile",
+                  "typ": "text",
                   "art": "eingabe",
                   "summe": false
                 },
@@ -1406,14 +1466,14 @@
         ]
       },
       {
-        "id": "retrofit-gu-b20",
+        "id": "retrofit-gu-b23",
         "type": "seite",
         "props": {
           "titel": "Terminplan intern"
         },
         "children": [
           {
-            "id": "retrofit-gu-b21",
+            "id": "retrofit-gu-b24",
             "type": "output",
             "props": {
               "titel": "Terminplan intern (je Gewerk und Tätigkeit)",
@@ -1425,18 +1485,37 @@
         ]
       },
       {
-        "id": "retrofit-gu-b22",
+        "id": "retrofit-gu-b25",
         "type": "seite",
         "props": {
           "titel": "Terminplan extern"
         },
         "children": [
           {
-            "id": "retrofit-gu-b23",
+            "id": "retrofit-gu-b26",
             "type": "output",
             "props": {
               "titel": "Terminplan extern (je Phase)",
               "quelle": "retrofit-gu-s3",
+              "stil": "card",
+              "pfad": ""
+            }
+          }
+        ]
+      },
+      {
+        "id": "retrofit-gu-b27",
+        "type": "seite",
+        "props": {
+          "titel": "Planprüfung"
+        },
+        "children": [
+          {
+            "id": "retrofit-gu-b28",
+            "type": "output",
+            "props": {
+              "titel": "Planprüfung (Copilot)",
+              "quelle": "retrofit-gu-s4",
               "stil": "card",
               "pfad": ""
             }
@@ -1479,7 +1558,7 @@
         "rolle": "",
         "agent": "",
         "wissen": "",
-        "prompt": "Eingebaute Funktion, ohne KI. Eingaben: {{arbeitspakete}} {{projektstart}} {{stunden_pro_tag}}",
+        "prompt": "Eingebaute Funktion, ohne KI. Eingaben: {{arbeitspakete}} {{terminierung}} {{projektstart}} {{liefertermin}} {{stunden_pro_tag}} {{betriebsferien}} {{durchlauf_wochen}}",
         "modell": "default",
         "format": "markdown",
         "datei": "",
@@ -1504,8 +1583,33 @@
         "rolle": "",
         "agent": "",
         "wissen": "",
-        "prompt": "Eingebaute Funktion, ohne KI. Eingaben: {{arbeitspakete}} {{projektstart}} {{stunden_pro_tag}}",
+        "prompt": "Eingebaute Funktion, ohne KI. Eingaben: {{arbeitspakete}} {{terminierung}} {{projektstart}} {{liefertermin}} {{stunden_pro_tag}} {{betriebsferien}}",
         "modell": "default",
+        "format": "markdown",
+        "datei": "",
+        "autoAll": false,
+        "vorlage": null,
+        "wissenModus": "app",
+        "quellen": [],
+        "bedingung": null,
+        "hausregeln": {
+          "fassungen": []
+        },
+        "faq": {
+          "eintraege": []
+        }
+      },
+      {
+        "id": "retrofit-gu-s4",
+        "name": "Planprüfung",
+        "key": "pruefung",
+        "art": "prompt",
+        "funktion": "",
+        "rolle": "Du bist erfahrener Projektleiter für Retrofit-Projekte in der Intralogistik (Regalanlagen, Regalbediengeräte, Shuttle, Fördertechnik, Automatisierung, IT). Du prüfst Terminpläne kritisch, konkret und knapp. Termine rechnest du nicht neu – das macht der Hub; du bewertest sie. Du erfindest keine Zahlen: Was weder in den Arbeitspaketen noch im Plan steht, nennst du als offen.",
+        "agent": "",
+        "wissen": "",
+        "prompt": "Prüfe den internen Terminplan.\n\nKunde: {{kunde}}\nProjekt: {{projekt}}\nAngebotsnummer: {{angebotsnummer}}\nProjektdurchlaufzeit laut Kalkulation: {{durchlauf_wochen}} Wochen\nTerminierung: {{terminierung}}\nProjektstart: {{projektstart}}\nLiefertermin: {{liefertermin}}\nBetriebsferien: {{betriebsferien}}\n\nArbeitspakete (so wie auf der Prüfseite bestätigt, mit Personen):\n{{arbeitspakete}}\n\nTerminplan mit Annahmen und Stundenabgleich:\n{{intern}}\n\nAufbau der Antwort:\n## Gesamturteil\nZwei bis drei Sätze: Ist der Plan realistisch, hält er die Durchlaufzeit, was ist das größte Risiko?\n## Auffälligkeiten\nTabelle: Nr | Vorgang | Befund | Auswirkung | Vorschlag. Achte besonders auf unrealistische Dauern (z. B. Installation oder Inbetriebnahme mit nur einer Person), fehlende oder unnötige Abhängigkeiten, gleichzeitige Arbeiten verschiedener Gewerke am selben Ort, die Baustellenleitung im Verhältnis zu den kalkulierten Wochen vor Ort, und fehlende Vorgänge wie Probebetrieb, Abnahme, Schulung oder Dokumentation.\n## Vorschläge für die Tabelle „Arbeitspakete“\nTabelle: Zeile | Vorgang | Spalte | heute | Vorschlag | Begründung. Nur Personen, Stunden, Tage, Phase oder „Nach Zeile“ (Zeilen, die vorher fertig sein müssen; 0 = ab Projektstart) – das lässt sich dort ändern.\n## Rückfragen an Vertrieb und Projektleitung\nHöchstens fünf, jeweils mit dem Grund.\n\nBeziehe dich auf Vorgänge mit ihrer Nr aus dem Plan.",
+        "modell": "complex",
         "format": "markdown",
         "datei": "",
         "autoAll": false,
@@ -1530,7 +1634,7 @@
       "nutzen": []
     },
     "schutz": "intern",
-    "version": 2,
-    "geaendert": "2026-12-01T13:23:05.405Z"
+    "version": 3,
+    "geaendert": "2026-12-07T12:40:12.937Z"
   }
 }

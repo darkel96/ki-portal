@@ -177,7 +177,7 @@ Datei → Öffnen → Dateityp „XML-Format“.
 
 ## Retrofit-Terminplan aus der GU-Kalkulation
 
-Vorlage „Retrofit-Terminplan (GU-Kalkulation)“ (`src/lib/seedRetrofit.ts`, Adresse `/app/retrofit-gu`), ganz ohne KI:
+Vorlage „Retrofit-Terminplan (GU-Kalkulation)“ (`src/lib/seedRetrofit.ts`, Adresse `/app/retrofit-gu`); gerechnet wird ohne KI, Copilot prüft nur:
 
 - Hochladen der GU-Kalkulation (`.xlsm` oder `.xlsx`, ab Version 38.0; Makros laufen nicht). `src/lib/gukalk.ts`
   erkennt sie an den Reitern und liest die Eingaben aus „PM - BL“, „Automatisierung“, „Software“, „Visualisierung“
@@ -188,14 +188,35 @@ Vorlage „Retrofit-Terminplan (GU-Kalkulation)“ (`src/lib/seedRetrofit.ts`, A
 - Stundenabgleich: Jeder Posten in „Angebotskalk“ wird gegen die gelesenen Stunden geprüft, dazu die Summe der
   Eigenleistung. Die Werkstatt weicht ab, weil die Kalkulation Ausbildungsstunden mit dem Azubi-Faktor umrechnet; alles
   andere ist „bitte prüfen“. Kurzfassung unter der Tabelle auf der Prüfseite, die Tabelle unter dem internen Plan.
-- Keine stillen Nullen: Ohne Stunden und Zeiten bricht das Lesen mit einer Meldung ab; Pakete ohne Stunden und Wochen
+- Keine stillen Nullen: Ohne Stunden und Zeiten bricht das Lesen mit einer Meldung ab; Pakete ohne Stunden und Tage
   stehen als Hinweis unter dem Plan.
-- Prüfseite: Arbeitspakete mit Gewerk, Phase, Stunden bzw. Wochen und Personen, Projektstart, Stunden je Tag.
+- Abgestimmt mit der Fachseite (07.12.2026): Lieferzeiten im GU-Zukauf sind Kalendertage (die Lieferung läuft auch am
+  Wochenende und in den Betriebsferien), Montagezeiten Arbeitstage; steht „Wochen“ in der Zelle, zählt eine Woche 7
+  bzw. 5 Tage. Installation und „Werkstatt inkl. Ausbildung IBN-Unterstützung auf Baustelle“ (Reiter „Automatisierung“)
+  sind mit 2 Personen vorbelegt, sonst 1 Person zu 8 Stunden. Eine feste Reihenfolge gibt es nicht: Die Regel unten
+  ist ein Vorschlag, die Spalte „Nach Zeile“ überschreibt sie je Paket (leer = Regel, 0 = ab Projektstart, sonst die
+  Zeilen, die vorher fertig sein müssen; ein Kreis wird gemeldet).
+- Prüfseite: Seite „Projekt“ mit Terminierung (vorwärts ab Projektstart oder rückwärts vom Liefertermin), Projektstart,
+  Liefertermin, Stunden je Tag und Betriebsferien; Seite „Arbeitspakete“ mit Zeile, Gewerk, Phase, Vorgang, Stunden,
+  Tage, Personen und „Nach Zeile“. Rückwärts sucht der Hub den spätesten Start, bei dem die Übergabe am Liefertermin
+  (bzw. am Werktag davor) liegt, und meldet, wenn dieser Start schon vorbei ist.
+- Live läuft eine übernommene Kopie der Vorlage aus `public/hub-daten/apps.json` (`retrofit-gu`, Adresse
+  `/retrofit-terminplan-gu-kalkulation`). Ändert sich die Vorlage, die Kopie im selben Pull Request nachziehen –
+  sonst bleibt live der alte Aufbau. Ältere Tabellen mit der Spalte „Wochen“ rechnet die Funktion in Tage um.
 - `src/lib/guterminplan.ts` rechnet den internen Plan (je Gewerk und Tätigkeit) und den externen (je Phase) auf
   Werktage; beide mit Gantt und Vorgangstabelle für den MS-Project-Export. Die Annahmen stehen unter jedem Plan.
   Projektleitung läuft über das ganze Projekt, die Baustellenleitung von der ersten Arbeit vor Ort bis zur Übergabe;
   weicht diese Zeit um eine Woche oder mehr von den Wochen vor Ort der Kalkulation ab, steht es unter dem Plan.
-- Dafür gibt es die Schrittart `funktion` (`src/lib/funktionen.ts`): eingebaute Funktionen, die im Browser und im
+- Kalender: Montag bis Freitag ohne Feiertage in Baden-Württemberg (mit Ostern gerechnet) und ohne die Betriebsferien
+  von der Seite „Projekt“. MS Project rechnet mit seinem eigenen Kalender nach – der Hinweis steht unter dem Plan.
+- Regel für die Abhängigkeiten: Geräte (Regalbediengerät, Shuttle, Fördertechnik, EBB, Sorter) werden nach Regal und Stahlbau
+  montiert; eine Installation wartet auf Elektrokonstruktion, Werkstatt und die Zukauf-Montagen ihres Gewerks (erkannt
+  am Abschnittsnamen, nicht am Lieferanten), nicht auf die Software; die Inbetriebnahme wartet auf beides.
+- Durchlaufzeit: Ist der interne Plan länger als „Projektdurchlaufzeit“, steht darunter die Kette von Vorgängen, die
+  die Übergabe bestimmt.
+- Planprüfung: Ein KI-Schritt (Copilot) bewertet den internen Plan – Befunde, Vorschläge für die Tabelle
+  „Arbeitspakete“, Rückfragen. Er rechnet keine Termine. Die Weitergabe der Projektdaten ist intern freigegeben.
+- Die Rechnung läuft über die Schrittart `funktion` (`src/lib/funktionen.ts`): eingebaute Funktionen, die im Browser und im
   Dienst ohne KI laufen. Der Baukasten zeigt sie an, bietet sie aber nicht zum Anlegen an.
 - Test: `e2e/retrofit.spec.ts` mit einer nachgebauten Kalkulation. Die echte Vorlage enthält Kostensätze und gehört
   nicht ins Repository.
