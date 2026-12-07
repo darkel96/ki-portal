@@ -15,7 +15,7 @@ import type { Step } from "./schema";
 import type { FileInfo } from "./request";
 import type { Werte } from "./runner";
 import { PHASEN, abgleichKurz, stundenabgleich, type GuKalk, type Phase } from "./gukalk";
-import { ANNAHMEN, BEGLEITEND, alsMarkdown, bestimmendeKette, betriebsferienAus, planWochen, planen, zusammenfassen, type Einstellungen, type Paket } from "./guterminplan";
+import { ANNAHMEN, BEGLEITEND, TAG, alsMarkdown, bestimmendeKette, betriebsferienAus, datumAus, iso, kalender, planWochen, planen, zusammenfassen, type Einstellungen, type Paket } from "./guterminplan";
 import { tabelleLesen, zahlAus } from "./tabelle";
 
 const KEINE_KALK = "In der hochgeladenen Datei wurde keine GU-Kalkulation erkannt. Erwartet wird die Excel-Datei der GU-Kalkulation (.xlsm oder .xlsx) mit den Reitern „PM - BL“, „Automatisierung“ und „GU-Zukauf“.";
@@ -63,7 +63,10 @@ function terminplan(werte: Werte, files: Record<string, FileInfo>, extern: boole
   if (leer.length === pakete.length) throw new Error("Kein Arbeitspaket hat Stunden oder Tage – bitte die Tabelle „Arbeitspakete“ ergänzen.");
   const reihenfolge = nachLesen(pakete, nachText);
   const std = zahlAus(String(werte.stunden_pro_tag ?? ""));
-  const rueckwaerts = /^r[üu]ckw/i.test(String(werte.terminierung ?? "").trim());
+  // Richtung: wie gewählt; ohne Wahl rückwärts, wenn nur ein Liefertermin da ist (sonst bliebe er ungenutzt)
+  const wahl = String(werte.terminierung ?? "").trim(), termin = datumAus(String(werte.liefertermin ?? ""));
+  const automatisch = !wahl && !String(werte.projektstart ?? "").trim() && termin !== null;
+  const rueckwaerts = /^r[üu]ckw/i.test(wahl) || automatisch;
   const e: Einstellungen = { projektstart: String(werte.projektstart ?? ""), stundenProTag: Number.isNaN(std) || std <= 0 ? 8 : std, betriebsferien: String(werte.betriebsferien ?? ""),
     richtung: rueckwaerts ? "rückwärts" : "vorwärts", liefertermin: String(werte.liefertermin ?? "") };
   const annahmen = [...ANNAHMEN];
@@ -77,18 +80,24 @@ function terminplan(werte: Werte, files: Record<string, FileInfo>, extern: boole
   const k = guKalkAus(files);
   for (const h of k?.hinweise ?? []) annahmen.push(`Nicht eingeplant – ${h.replace(/ – nicht im Terminplan.*$/, "")}`);
   const intern = planen(pakete, e);
+  const start = intern.map((v) => v.anfang).sort()[0], ende = intern.find((v) => v.phase === "Meilenstein")!.anfang;
   if (rueckwaerts) {
-    const start = intern.map((v) => v.anfang).sort()[0], ende = intern.find((v) => v.phase === "Meilenstein")!.anfang;
-    const heute = new Date().toISOString().slice(0, 10);
+    const heute = new Date().toISOString().slice(0, 10), warum = automatisch ? " (automatisch rückwärts, weil nur ein Liefertermin und kein Projektstart angegeben ist)" : "";
     annahmen.unshift(start < heute
-      ? `**Liefertermin so nicht zu halten:** Rückwärts vom Liefertermin ${e.liefertermin} gerechnet, müsste das Projekt am ${start} begonnen haben.`
-      : `Rückwärts geplant: Übergabe ${ende} (Liefertermin ${e.liefertermin}), spätester Projektstart ${start}.`);
+      ? `**Liefertermin so nicht zu halten:** Rückwärts vom Liefertermin ${iso(termin!)} gerechnet, müsste das Projekt am ${start} begonnen haben${warum}.`
+      : `Rückwärts geplant: Übergabe ${ende} (Liefertermin ${iso(termin!)}), spätester Projektstart ${start}${warum}.`);
+  } else if (termin !== null) {
+    // Vorwärts mit Liefertermin: hält die Übergabe ihn?
+    const kal = kalender(e), ziel = kal.werktagBis(termin), ue = Date.parse(ende);
+    annahmen.unshift(ue > ziel
+      ? `**Liefertermin überschritten:** Vorwärts ab ${start} gerechnet, liegt die Übergabe am ${ende} – ${kal.werktage(ziel + TAG, ue)} Werktage nach dem Liefertermin ${iso(termin)}.`
+      : `Vorwärts geplant: Übergabe ${ende}, ${kal.werktage(ue + TAG, ziel)} Werktage vor dem Liefertermin ${iso(termin)}.`);
   }
   // Baustellenleitung: Zeit vor Ort laut Kalkulation (Tage = Wochen × 5) gegen die Zeit vor Ort im Plan
   for (const p of pakete.filter((x) => x.phase === "Baustellenleitung" && x.tage > 0)) {
     const v = intern.find((x) => x.phase === "Baustellenleitung" && x.name.startsWith(p.vorgang));
     const imPlan = v ? Math.round((v.dauer / 5) * 10) / 10 : 0, soll = Math.round((p.tage / 5) * 10) / 10;
-    if (v && Math.abs(imPlan - soll) >= 1) annahmen.push(`Baustellenleitung: laut Kalkulation ${soll.toLocaleString("de-DE")} Wochen vor Ort, im Plan ${imPlan.toLocaleString("de-DE")} Wochen von der ersten Arbeit vor Ort bis zur Übergabe – Einsatz prüfen.`);
+    if (v && Math.abs(imPlan - soll) >= 1) annahmen.push(`Baustellenleitung: laut Kalkulation ${soll.toLocaleString("de-DE")} Wochen vor Ort, im Plan ${imPlan.toLocaleString("de-DE")} Wochen von der ersten Arbeit vor Ort bis zum letzten Arbeitstag vor der Übergabe – Einsatz prüfen.`);
   }
   if (extern) return alsMarkdown("Terminplan (extern)", zusammenfassen(intern, e), e, annahmen);
   // Durchlaufzeit laut Kalkulation gegen den Plan; ist er länger, die Kette nennen, die die Übergabe bestimmt

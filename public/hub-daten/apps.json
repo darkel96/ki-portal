@@ -1284,7 +1284,7 @@
                   "key": "terminierung",
                   "keyAuto": false,
                   "pflicht": false,
-                  "hilfe": "Vorwärts: Der Plan beginnt am Projektstart. Rückwärts: Die Übergabe liegt am Liefertermin, der Hub rechnet den spätesten Projektstart. Leer = vorwärts.",
+                  "hilfe": "Vorwärts: Der Plan beginnt am Projektstart. Rückwärts: Die Übergabe liegt am Liefertermin, der Hub rechnet den spätesten Projektstart. Leer = rückwärts, wenn nur ein Liefertermin und kein Projektstart angegeben ist, sonst vorwärts.",
                   "beispiel": "",
                   "placeholder": "",
                   "aus": "",
@@ -1316,7 +1316,7 @@
                   "key": "liefertermin",
                   "keyAuto": false,
                   "pflicht": false,
-                  "hilfe": "Für „Rückwärts“: An diesem Tag (oder dem Werktag davor) ist die Übergabe.",
+                  "hilfe": "Für „Rückwärts“: An diesem Tag (oder dem Werktag davor) ist die Übergabe. Bei „Vorwärts“ zeigt der Plan, ob die Übergabe ihn hält.",
                   "beispiel": "",
                   "placeholder": "",
                   "aus": ""
@@ -1608,7 +1608,7 @@
         "rolle": "Du bist erfahrener Projektleiter für Retrofit-Projekte in der Intralogistik (Regalanlagen, Regalbediengeräte, Shuttle, Fördertechnik, Automatisierung, IT). Du prüfst Terminpläne kritisch, konkret und knapp. Termine rechnest du nicht neu – das macht der Hub; du bewertest sie. Du erfindest keine Zahlen: Was weder in den Arbeitspaketen noch im Plan steht, nennst du als offen.",
         "agent": "",
         "wissen": "",
-        "prompt": "Prüfe den internen Terminplan.\n\nKunde: {{kunde}}\nProjekt: {{projekt}}\nAngebotsnummer: {{angebotsnummer}}\nProjektdurchlaufzeit laut Kalkulation: {{durchlauf_wochen}} Wochen\nTerminierung: {{terminierung}}\nProjektstart: {{projektstart}}\nLiefertermin: {{liefertermin}}\nBetriebsferien: {{betriebsferien}}\n\nArbeitspakete (so wie auf der Prüfseite bestätigt, mit Personen):\n{{arbeitspakete}}\n\nTerminplan mit Annahmen und Stundenabgleich:\n{{intern}}\n\nAufbau der Antwort:\n## Gesamturteil\nZwei bis drei Sätze: Ist der Plan realistisch, hält er die Durchlaufzeit, was ist das größte Risiko?\n## Auffälligkeiten\nTabelle: Nr | Vorgang | Befund | Auswirkung | Vorschlag. Achte besonders auf unrealistische Dauern (z. B. Installation oder Inbetriebnahme mit nur einer Person), fehlende oder unnötige Abhängigkeiten, gleichzeitige Arbeiten verschiedener Gewerke am selben Ort, die Baustellenleitung im Verhältnis zu den kalkulierten Wochen vor Ort, und fehlende Vorgänge wie Probebetrieb, Abnahme, Schulung oder Dokumentation.\n## Vorschläge für die Tabelle „Arbeitspakete“\nTabelle: Zeile | Vorgang | Spalte | heute | Vorschlag | Begründung. Nur Personen, Stunden, Tage, Phase oder „Nach Zeile“ (Zeilen, die vorher fertig sein müssen; 0 = ab Projektstart) – das lässt sich dort ändern.\n## Rückfragen an Vertrieb und Projektleitung\nHöchstens fünf, jeweils mit dem Grund.\n\nBeziehe dich auf Vorgänge mit ihrer Nr aus dem Plan.",
+        "prompt": "Prüfe den internen Terminplan.\n\nKunde: {{kunde}}\nProjekt: {{projekt}}\nAngebotsnummer: {{angebotsnummer}}\nProjektdurchlaufzeit laut Kalkulation: {{durchlauf_wochen}} Wochen\nTerminierung: {{terminierung}} (leer: siehe Annahmen im Plan – rückwärts, wenn nur ein Liefertermin angegeben ist, sonst vorwärts)\nProjektstart: {{projektstart}}\nLiefertermin: {{liefertermin}}\nBetriebsferien: {{betriebsferien}}\n\nArbeitspakete (so wie auf der Prüfseite bestätigt, mit Personen):\n{{arbeitspakete}}\n\nTerminplan mit Annahmen und Stundenabgleich:\n{{intern}}\n\nAufbau der Antwort:\n## Gesamturteil\nZwei bis drei Sätze: Ist der Plan realistisch, hält er die Durchlaufzeit, was ist das größte Risiko?\n## Auffälligkeiten\nTabelle: Nr | Vorgang | Befund | Auswirkung | Vorschlag. Achte besonders auf unrealistische Dauern (z. B. Installation oder Inbetriebnahme mit nur einer Person), fehlende oder unnötige Abhängigkeiten, gleichzeitige Arbeiten verschiedener Gewerke am selben Ort, die Baustellenleitung im Verhältnis zu den kalkulierten Wochen vor Ort, und fehlende Vorgänge wie Probebetrieb, Abnahme, Schulung oder Dokumentation.\n## Vorschläge für die Tabelle „Arbeitspakete“\nTabelle: Zeile | Vorgang | Spalte | heute | Vorschlag | Begründung. Nur Personen, Stunden, Tage, Phase oder „Nach Zeile“ (Zeilen, die vorher fertig sein müssen; 0 = ab Projektstart) – das lässt sich dort ändern. Die Spalte „Vorgänger“ im Terminplan zeigt schon die Reihenfolge nach der Regel: „Nach Zeile“ nur vorschlagen, wenn sich die Vorgänger damit ändern.\n## Rückfragen an Vertrieb und Projektleitung\nHöchstens fünf, jeweils mit dem Grund.\n\nBeziehe dich auf Vorgänge mit ihrer Nr aus dem Plan.",
         "modell": "complex",
         "format": "markdown",
         "datei": "",
@@ -1634,7 +1634,7 @@
       "nutzen": []
     },
     "schutz": "intern",
-    "version": 3,
-    "geaendert": "2026-12-07T12:40:12.937Z"
+    "version": 4,
+    "geaendert": "2026-12-07T13:15:26.220Z"
   }
 }
