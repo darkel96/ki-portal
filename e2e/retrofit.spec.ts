@@ -137,7 +137,7 @@ test("GU-Kalkulation: Leser findet Stunden und Zukaufzeiten, keine Preise; Termi
   // Installation braucht die Software nicht, die Inbetriebnahme schon
   expect(v("Installation").vorgaenger).not.toContain(v("Automatisierung (SW)").nr);
   expect(v("Inbetriebnahme (AUT)").vorgaenger).toEqual(expect.arrayContaining([v("Installation").nr, v("Automatisierung (SW)").nr]));
-  expect(v("Installation").dauer).toBe(5);                                             // 80 h ÷ (8 h × 2 Personen)
+  expect(v("Installation").dauer).toBe(4);                                             // 80 h ÷ (10 h auf der Baustelle × 2 Personen)
   expect(v("Installation").anfang > v("Montage").ende).toBe(true);
   expect(v("Inbetriebnahme (AUT)").anfang > v("Installation").ende).toBe(true);
   expect(v("IT-IBN").anfang > v("Installation").ende).toBe(true);
@@ -259,6 +259,56 @@ test("Abgestimmt mit der Fachseite: Lieferzeit in Kalendertagen, Reihenfolge je 
   expect(r.alt["Lieferung Regal"]).toMatchObject({ anfang: "2027-01-04", ende: "2027-01-18" });
 });
 
+test("Kalender: Feiertage am Einsatzort, Stunden im Haus und auf der Baustelle, höchstens 10", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "reine Logik: einmal reicht");
+  await page.goto("/");
+  const r = await page.evaluate(async () => {
+    const { funktionAusfuehren } = await import("/src/lib/funktionen.ts");
+    const { feiertage } = await import("/src/lib/feiertage.ts");
+    const schritt = { id: "s", name: "Schritt", key: "s", art: "funktion", funktion: "gu-terminplan-intern", format: "markdown", prompt: "" } as never;
+    // Mo 06.12.2027: Elektrokonstruktion im Haus, danach Installation vor Ort über Mi 08.12. (Mariä Empfängnis in Österreich)
+    const zeilen = [
+      { zeile: "1", gewerk: "AUT FT", phase: "Engineering", vorgang: "Elektrokonstruktion", stunden: "16", personen: "1", nach: "" },
+      { zeile: "2", gewerk: "AUT FT", phase: "Installation", vorgang: "Installation", stunden: "30", personen: "1", nach: "" },
+    ];
+    const plan = (werte: Record<string, string>) => funktionAusfuehren(schritt, { projektstart: "2027-12-06", ...werte, arbeitspakete: JSON.stringify({ zeilen, zusatz: [] }) }, {}) as string;
+    const tabelle = (md: string) => Object.fromEntries(md.split("\n").filter((l) => /^\| \d+ \|/.test(l)).map((l) => l.split("|").map((x) => x.trim())).map((c) => [c[2], { dauer: c[3], anfang: c[4], ende: c[5] }]));
+    const tage = (ort: string, j: number) => Object.fromEntries(feiertage(ort, j)!);
+    const bw = plan({}), at = plan({ einsatzort: "Österreich" }), frei = plan({ frei_vor_ort: "09.12.2027" }), viel = plan({ stunden_pro_tag: "12", stunden_vor_ort: "15" });
+    return {
+      bw: tabelle(bw), at: tabelle(at), atText: at, frei: tabelle(frei), viel: tabelle(viel), vielText: viel, bwText: bw,
+      unbekannt: plan({ einsatzort: "Atlantis" }),
+      sachsen: tage("Deutschland – Sachsen", 2027), uk: tage("Großbritannien (England und Wales)", 2027), us: tage("USA (Bundesfeiertage)", 2027), bwTage: tage("Deutschland – Baden-Württemberg", 2027),
+    };
+  });
+  // Im Haus 8 h: 16 h = 2 Tage (Mo, Di); vor Ort 10 h: 30 h = 3 Tage ab Mi
+  expect(r.bw["Elektrokonstruktion"]).toMatchObject({ anfang: "2027-12-06", ende: "2027-12-07", dauer: "2" });
+  expect(r.bw["Installation"]).toMatchObject({ anfang: "2027-12-08", ende: "2027-12-10", dauer: "3" });
+  expect(r.bwText).toContain("8 Stunden im Haus, 10 auf der Baustelle");
+  expect(r.bwText).toContain("ohne Feiertage in Baden-Württemberg und Betriebsferien");
+  // Österreich: 08.12. ist vor Ort frei – die Installation beginnt am 09.12.; im Haus gilt er nicht
+  expect(r.at["Elektrokonstruktion"]).toMatchObject({ ende: "2027-12-07" });
+  expect(r.at["Installation"]).toMatchObject({ anfang: "2027-12-09", ende: "2027-12-13", dauer: "3" });
+  expect(r.atText).toContain("ohne Feiertage am Einsatzort Österreich (im Zeitraum: 08.12. Mariä Empfängnis)");
+  // Weitere freie Tage vor Ort: Do 09.12. fällt aus
+  expect(r.frei["Installation"]).toMatchObject({ anfang: "2027-12-08", ende: "2027-12-13" });
+  // Über 10 Stunden wird auf 10 begrenzt und gemeldet: 16 h im Haus = 2 Tage, 30 h vor Ort = 3 Tage
+  expect(r.viel["Elektrokonstruktion"]).toMatchObject({ dauer: "2" });
+  expect(r.viel["Installation"]).toMatchObject({ dauer: "3" });
+  expect(r.vielText).toContain("**Stunden je Arbeitstag auf 10 begrenzt:** eingetragen im Haus 12, auf der Baustelle 15");
+  expect(r.unbekannt).toContain("**Einsatzort „Atlantis“ unbekannt:**");
+  // Feiertage: Buß- und Bettag in Sachsen, Ersatztage in Großbritannien und den USA, Baden-Württemberg wie bisher
+  expect(r.sachsen["2027-11-17"]).toBe("Buß- und Bettag");
+  expect(r.uk["2027-12-27"]).toBe("Christmas Day (Ersatztag)");
+  expect(r.uk["2027-12-28"]).toBe("Boxing Day (Ersatztag)");
+  expect(r.uk["2027-05-31"]).toBe("Spring Bank Holiday");
+  expect(r.us["2027-07-05"]).toBe("Independence Day (Ersatztag)");
+  expect(r.us["2027-12-24"]).toBe("Christmas Day (Ersatztag)");
+  expect(r.us["2027-11-25"]).toBe("Thanksgiving");
+  expect(Object.keys(r.bwTage).length).toBe(12);
+  expect(r.bwTage["2027-05-27"]).toBe("Fronleichnam");
+});
+
 test("Funktionsschritte überstehen Speichern und Laden (sanitize)", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "reine Logik: einmal reicht");
   await page.goto("/");
@@ -340,7 +390,7 @@ test("Retrofit-Terminplan: Kalkulation hochladen, prüfen, Terminpläne ohne KI,
   await page.getByRole("button", { name: "Alle Ergebnisse" }).first().click();
   await ergebnisse.getByRole("button", { name: /^Terminplan intern/ }).click();
   await expect(page.getByRole("row", { name: /Elektrokonstruktion \(HW\) 5 2027-01-04 2027-01-11/ })).toBeVisible();
-  await expect(page.getByRole("row", { name: /Installation \(durch KSCA Leingarten Mitarbeiter\) 5 / })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Installation \(durch KSCA Leingarten Mitarbeiter\) 4 / })).toBeVisible();   // 80 h ÷ (10 h auf der Baustelle × 2)
   await expect(page.getByText(/Nicht eingeplant – 110- FT- Paletten: Fahrzeiten: 10 h/)).toBeVisible();
   await expect(page.getByRole("row", { name: /^Werkstatt 20 16 / })).toBeVisible();                    // Stundenabgleich unter dem Plan
   await expect(page.getByRole("row", { name: /Eigenleistung gesamt 604 600 .*Azubi-Faktor/ })).toBeVisible();

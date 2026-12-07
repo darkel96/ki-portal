@@ -1327,11 +1327,11 @@
                 "id": "retrofit-gu-b17",
                 "type": "number",
                 "props": {
-                  "label": "Stunden je Arbeitstag",
+                  "label": "Stunden je Arbeitstag im Haus",
                   "key": "stunden_pro_tag",
                   "keyAuto": false,
                   "pflicht": false,
-                  "hilfe": "Leer = 8 Stunden.",
+                  "hilfe": "Büro und Werkstatt: reine Arbeitszeit je Person, höchstens 10 (Arbeitszeitgesetz), Pausen kommen dazu. Leer = 8 Stunden.",
                   "beispiel": "",
                   "placeholder": "8",
                   "aus": ""
@@ -1339,15 +1339,88 @@
               },
               {
                 "id": "retrofit-gu-b18",
+                "type": "number",
+                "props": {
+                  "label": "Stunden je Arbeitstag auf der Baustelle",
+                  "key": "stunden_vor_ort",
+                  "keyAuto": false,
+                  "pflicht": false,
+                  "hilfe": "Montage, Installation, Inbetriebnahme, Baustellenleitung: reine Arbeitszeit je Person, höchstens 10 (Arbeitszeitgesetz), Pausen kommen dazu. Leer = 10 Stunden.",
+                  "beispiel": "",
+                  "placeholder": "10",
+                  "aus": ""
+                }
+              },
+              {
+                "id": "retrofit-gu-b19",
                 "type": "input",
                 "props": {
                   "label": "Betriebsferien",
                   "key": "betriebsferien",
                   "keyAuto": false,
                   "pflicht": false,
-                  "hilfe": "Zeiträume ohne Arbeit, durch Semikolon getrennt. Feiertage in Baden-Württemberg rechnet der Hub selbst heraus.",
+                  "hilfe": "Zeiträume, in denen KSCA nicht arbeitet – im Büro und vor Ort. Durch Semikolon getrennt. Feiertage rechnet der Hub selbst heraus.",
                   "beispiel": "",
                   "placeholder": "24.12.2026–06.01.2027; 02.08.2027–13.08.2027",
+                  "aus": ""
+                }
+              },
+              {
+                "id": "retrofit-gu-b20",
+                "type": "select",
+                "props": {
+                  "label": "Einsatzort",
+                  "key": "einsatzort",
+                  "keyAuto": false,
+                  "pflicht": false,
+                  "hilfe": "Land bzw. Bundesland der Baustelle. Vor Ort – Lieferung, Montage, Installation, Inbetriebnahme, Baustellenleitung, Übergabe – gelten seine Feiertage, im Büro und in der Werkstatt die in Baden-Württemberg. Leer = Baden-Württemberg.",
+                  "beispiel": "",
+                  "placeholder": "",
+                  "aus": "",
+                  "optionen": [
+                    "Deutschland – Baden-Württemberg",
+                    "Deutschland – Bayern",
+                    "Deutschland – Berlin",
+                    "Deutschland – Brandenburg",
+                    "Deutschland – Bremen",
+                    "Deutschland – Hamburg",
+                    "Deutschland – Hessen",
+                    "Deutschland – Mecklenburg-Vorpommern",
+                    "Deutschland – Niedersachsen",
+                    "Deutschland – Nordrhein-Westfalen",
+                    "Deutschland – Rheinland-Pfalz",
+                    "Deutschland – Saarland",
+                    "Deutschland – Sachsen",
+                    "Deutschland – Sachsen-Anhalt",
+                    "Deutschland – Schleswig-Holstein",
+                    "Deutschland – Thüringen",
+                    "Österreich",
+                    "Schweiz (in den meisten Kantonen)",
+                    "Frankreich",
+                    "Italien",
+                    "Niederlande",
+                    "Belgien",
+                    "Luxemburg",
+                    "Polen",
+                    "Tschechien",
+                    "Spanien (landesweite Feiertage)",
+                    "Großbritannien (England und Wales)",
+                    "USA (Bundesfeiertage)",
+                    "Anderes Land (Feiertage selbst eintragen)"
+                  ]
+                }
+              },
+              {
+                "id": "retrofit-gu-b21",
+                "type": "input",
+                "props": {
+                  "label": "Weitere freie Tage vor Ort",
+                  "key": "frei_vor_ort",
+                  "keyAuto": false,
+                  "pflicht": false,
+                  "hilfe": "Tage, an denen beim Kunden nicht gearbeitet werden kann: regionale oder kantonale Feiertage, die die Liste nicht kennt, Werksferien oder Stillstände des Kunden. Durch Semikolon getrennt.",
+                  "beispiel": "",
+                  "placeholder": "15.08.2027; 24.12.2027–31.12.2027",
                   "aus": ""
                 }
               }
@@ -1356,14 +1429,14 @@
         ]
       },
       {
-        "id": "retrofit-gu-b19",
+        "id": "retrofit-gu-b22",
         "type": "seite",
         "props": {
           "titel": "Arbeitspakete"
         },
         "children": [
           {
-            "id": "retrofit-gu-b20",
+            "id": "retrofit-gu-b23",
             "type": "heading",
             "props": {
               "text": "Arbeitspakete prüfen",
@@ -1373,7 +1446,7 @@
             }
           },
           {
-            "id": "retrofit-gu-b21",
+            "id": "retrofit-gu-b24",
             "type": "text",
             "props": {
               "text": "„Beginnt nach“ zeigt, auf welche Vorgänge ein Vorgang wartet. Vorbelegt – zum Ändern in die Zelle klicken.",
@@ -1383,7 +1456,7 @@
             }
           },
           {
-            "id": "retrofit-gu-b22",
+            "id": "retrofit-gu-b25",
             "type": "tabelle",
             "props": {
               "label": "Arbeitspakete",
@@ -1476,14 +1549,14 @@
         ]
       },
       {
-        "id": "retrofit-gu-b23",
+        "id": "retrofit-gu-b26",
         "type": "seite",
         "props": {
           "titel": "Terminplan intern"
         },
         "children": [
           {
-            "id": "retrofit-gu-b24",
+            "id": "retrofit-gu-b27",
             "type": "output",
             "props": {
               "titel": "Terminplan intern (je Gewerk und Tätigkeit)",
@@ -1495,14 +1568,14 @@
         ]
       },
       {
-        "id": "retrofit-gu-b25",
+        "id": "retrofit-gu-b28",
         "type": "seite",
         "props": {
           "titel": "Terminplan extern"
         },
         "children": [
           {
-            "id": "retrofit-gu-b26",
+            "id": "retrofit-gu-b29",
             "type": "output",
             "props": {
               "titel": "Terminplan extern (je Phase)",
@@ -1514,14 +1587,14 @@
         ]
       },
       {
-        "id": "retrofit-gu-b27",
+        "id": "retrofit-gu-b30",
         "type": "seite",
         "props": {
           "titel": "Planprüfung"
         },
         "children": [
           {
-            "id": "retrofit-gu-b28",
+            "id": "retrofit-gu-b31",
             "type": "output",
             "props": {
               "titel": "Planprüfung (Copilot)",
@@ -1644,7 +1717,7 @@
       "nutzen": []
     },
     "schutz": "intern",
-    "version": 7,
-    "geaendert": "2026-12-07T13:57:35.872Z"
+    "version": 8,
+    "geaendert": "2026-12-07T14:54:07.721Z"
   }
 }

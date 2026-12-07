@@ -3,8 +3,9 @@
  * Markdown: ein Gantt-Diagramm (Mermaid) und die Vorgangstabelle, die der MS-Project-Export liest (msproject.ts).
  *
  * Annahmen (stehen auch unter dem Plan und lassen sich auf der Prüfseite ändern):
- * - Arbeitstage Montag bis Freitag ohne Feiertage in Baden-Württemberg und ohne Betriebsferien; Stunden ÷ (Stunden je
- *   Tag × Personen), aufgerundet, mindestens 1 Tag.
+ * - Arbeitstage Montag bis Freitag ohne Feiertage und ohne Betriebsferien; Stunden ÷ (Stunden je Tag × Personen),
+ *   aufgerundet, mindestens 1 Tag. Zwei Kalender: Büro und Werkstatt mit den Feiertagen in Baden-Württemberg, vor Ort
+ *   (VOR_ORT) mit denen des Einsatzorts (feiertage.ts) und den weiteren freien Tagen vor Ort.
  * - Lieferzeiten im GU-Zukauf sind Kalendertage (auch Wochenende, Feiertage und Betriebsferien), die Lieferung ist am
  *   nächsten Werktag da; Montagezeiten sind Arbeitstage.
  * - Terminierung vorwärts ab Projektstart oder rückwärts: Übergabe am Liefertermin, der Hub sucht den spätesten Start.
@@ -18,6 +19,7 @@
  *   die Baustellenleitung von der ersten Arbeit vor Ort (Montage, Installation, Inbetriebnahme) bis zur Übergabe.
  */
 import { PHASEN, type Phase } from "./gukalk";
+import { STANDARD_ORT, feiertage, ostern } from "./feiertage";
 
 /**
  * tage: Lieferzeit (Kalendertage), Montagezeit (Arbeitstage), Baustellenleitung (Arbeitstage vor Ort).
@@ -31,30 +33,16 @@ export type PlanVorgang = { nr: number; name: string; gewerk: string; phase: Pha
  * betriebsferien: Freitext, z. B. „24.12.2026–06.01.2027; 02.08.2027–13.08.2027“.
  * richtung „rückwärts“: Die Übergabe liegt am liefertermin (bzw. dem Werktag davor), der Projektstart ergibt sich.
  */
-export type Einstellungen = { projektstart: string; stundenProTag: number; betriebsferien?: string; richtung?: "vorwärts" | "rückwärts"; liefertermin?: string };
+/** stundenProTag: im Haus (Büro, Werkstatt); stundenVorOrt: auf der Baustelle (Phasen in VOR_ORT) */
+export type Einstellungen = { projektstart: string; stundenProTag: number; stundenVorOrt?: number; betriebsferien?: string; richtung?: "vorwärts" | "rückwärts"; liefertermin?: string; einsatzort?: string; freiVorOrt?: string };
 
 export const TAG = 86_400_000;
 export const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
 const utc = (j: number, m: number, d: number) => Date.UTC(j, m - 1, d);
 
-/** Ostersonntag (gregorianisch, Anonymer Algorithmus) */
-function ostern(j: number): number {
-  const a = j % 19, b = Math.floor(j / 100), c = j % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
-  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
-  const monat = Math.floor((h + l - 7 * m + 114) / 31), tag = ((h + l - 7 * m + 114) % 31) + 1;
-  return utc(j, monat, tag);
-}
-
 /** Gesetzliche Feiertage in Baden-Württemberg: Datum → Name */
-export function feiertageBW(j: number): Map<string, string> {
-  const o = ostern(j);
-  const liste: [number, string][] = [
-    [utc(j, 1, 1), "Neujahr"], [utc(j, 1, 6), "Heilige Drei Könige"], [o - 2 * TAG, "Karfreitag"], [o + TAG, "Ostermontag"],
-    [utc(j, 5, 1), "Tag der Arbeit"], [o + 39 * TAG, "Christi Himmelfahrt"], [o + 50 * TAG, "Pfingstmontag"], [o + 60 * TAG, "Fronleichnam"],
-    [utc(j, 10, 3), "Tag der Deutschen Einheit"], [utc(j, 11, 1), "Allerheiligen"], [utc(j, 12, 25), "1. Weihnachtstag"], [utc(j, 12, 26), "2. Weihnachtstag"],
-  ];
-  return new Map(liste.map(([t, n]) => [iso(t), n]));
-}
+export const feiertageBW = (j: number): Map<string, string> => feiertage(STANDARD_ORT, j)!;
+export { ostern };
 
 const DATUM = /(\d{4})-(\d{1,2})-(\d{1,2})|(\d{1,2})\.(\d{1,2})\.(\d{2,4})/g;
 const datumZahl = (m: RegExpMatchArray) => (m[1] ? utc(+m[1], +m[2], +m[3]) : utc(m[6].length === 2 ? 2000 + +m[6] : +m[6], +m[5], +m[4]));
@@ -70,12 +58,18 @@ export function betriebsferienAus(s: string): { tage: Set<string>; unklar: strin
   return { tage, unklar };
 }
 
-/** Arbeitskalender: Montag bis Freitag ohne Feiertage (BW) und Betriebsferien */
-export function kalender(e: Pick<Einstellungen, "betriebsferien">) {
-  const ferien = betriebsferienAus(e.betriebsferien ?? "").tage;
+/**
+ * Arbeitskalender: Montag bis Freitag ohne Feiertage und Betriebsferien. Ohne ort der Kalender im Büro (Baden-Württemberg),
+ * mit ort der vor Ort: Feiertage des Einsatzorts (unbekannt = keine) und die weiteren freien Tage vor Ort.
+ */
+export function kalender(e: Pick<Einstellungen, "betriebsferien">, ort?: Pick<Einstellungen, "einsatzort" | "freiVorOrt">) {
+  const ferien = betriebsferienAus(e.betriebsferien ?? "").tage, extra = betriebsferienAus(ort?.freiVorOrt ?? "").tage;
+  const name = ort?.einsatzort?.trim() || STANDARD_ORT;
   const jahre = new Map<number, Map<string, string>>();
-  const feiertag = (t: number) => { const j = new Date(t).getUTCFullYear(); if (!jahre.has(j)) jahre.set(j, feiertageBW(j)); return jahre.get(j)!.get(iso(t)); };
-  const frei = (t: number): string | undefined => feiertag(t) ?? (ferien.has(iso(t)) ? "Betriebsferien" : undefined);
+  const jahr = (j: number) => { if (!jahre.has(j)) jahre.set(j, feiertage(name, j) ?? new Map()); return jahre.get(j)!; };
+  // Ersatztage können ins Vorjahr fallen (USA: Neujahr am Samstag → 31.12.)
+  const feiertag = (t: number) => { const j = new Date(t).getUTCFullYear(); return jahr(j).get(iso(t)) ?? jahr(j + 1).get(iso(t)); };
+  const frei = (t: number): string | undefined => feiertag(t) ?? (ferien.has(iso(t)) ? "Betriebsferien" : extra.has(iso(t)) ? "frei vor Ort" : undefined);
   const istWerktag = (t: number) => { const d = new Date(t).getUTCDay(); return d !== 0 && d !== 6 && !frei(t); };
   /** Nächster Werktag ab t (t selbst, wenn es einer ist) */
   const werktagAb = (t: number) => { while (!istWerktag(t)) t += TAG; return t; };
@@ -90,6 +84,17 @@ export function kalender(e: Pick<Einstellungen, "betriebsferien">) {
   const plus = (t: number, n: number) => { for (let i = 0; i < Math.abs(n); i++) { do t += Math.sign(n) * TAG; while (!istWerktag(t)); } return t; };
   return { istWerktag, werktagAb, werktagBis, endeNach, naechster: (t: number) => werktagAb(t + TAG), werktage, freieTage, plus };
 }
+type Kalender = ReturnType<typeof kalender>;
+
+/** Phasen, die beim Kunden stattfinden: Sie rechnen mit dem Kalender des Einsatzorts (Lieferung: Ankunft vor Ort) */
+export const VOR_ORT: (Phase | "Meilenstein")[] = ["Lieferung", "Montage", "Installation", "Inbetriebnahme", "Baustellenleitung", "Meilenstein"];
+
+/** Beide Kalender und welcher für eine Phase gilt */
+export function kalenderFuer(e: Pick<Einstellungen, "betriebsferien" | "einsatzort" | "freiVorOrt">) {
+  const buero = kalender(e), ort = kalender(e, e);
+  return { buero, ort, von: (ph: Phase | "Meilenstein"): Kalender => (VOR_ORT.includes(ph) ? ort : buero) };
+}
+type Kalender2 = ReturnType<typeof kalenderFuer>;
 
 /** Datum aus „2027-01-04“ oder „04.01.2027“; null, wenn keins darin steht */
 export function datumAus(s: string): number | null {
@@ -174,18 +179,18 @@ function regel(arbeit: Paket[]): Map<Paket, Paket[]> {
  * Übergabe am Liefertermin liegt (bzw. am Werktag davor) – gesucht wird der späteste Start, der das schafft.
  */
 export function planen(pakete: Paket[], e: Einstellungen): PlanVorgang[] {
-  const k = kalender(e);
-  if (e.richtung !== "rückwärts") return planAb(pakete, e, k, k.werktagAb(startDatum(e.projektstart)));
+  const kk = kalenderFuer(e), k = kk.buero;
+  if (e.richtung !== "rückwärts") return planAb(pakete, e, kk, k.werktagAb(startDatum(e.projektstart)));
   const termin = datumAus(e.liefertermin ?? "");
   if (termin === null) throw new Error("Für die Rückwärtsterminierung fehlt der Liefertermin – bitte auf der Seite „Projekt“ eintragen.");
-  const ziel = k.werktagBis(termin);
+  const ziel = kk.ort.werktagBis(termin);   // Übergabe vor Ort
   const uebergabe = (plan: PlanVorgang[]) => Date.parse(plan.find((v) => v.phase === "Meilenstein")!.anfang);
   let start = ziel, bester: { plan: PlanVorgang[]; ende: number } | null = null, letzter: PlanVorgang[] = [];
   const versucht = new Set<number>();
   // Die Dauer hängt am Kalender (Feiertage, Betriebsferien, Lieferungen in Kalendertagen): schrittweise annähern
   for (let i = 0; i < 40 && !versucht.has(start); i++) {
     versucht.add(start);
-    letzter = planAb(pakete, e, k, start);
+    letzter = planAb(pakete, e, kk, start);
     const ende = uebergabe(letzter);
     if (ende <= ziel && (!bester || ende > bester.ende)) bester = { plan: letzter, ende };
     if (ende === ziel) break;
@@ -195,14 +200,15 @@ export function planen(pakete: Paket[], e: Einstellungen): PlanVorgang[] {
 }
 
 /** Plan ab dem Werktag t0 */
-function planAb(pakete: Paket[], e: Einstellungen, k: ReturnType<typeof kalender>, t0: number): PlanVorgang[] {
-  const std = e.stundenProTag > 0 ? e.stundenProTag : 8;
+function planAb(pakete: Paket[], e: Einstellungen, kk: Kalender2, t0: number): PlanVorgang[] {
+  const stdHaus = e.stundenProTag > 0 ? e.stundenProTag : 8, stdOrt = e.stundenVorOrt && e.stundenVorOrt > 0 ? e.stundenVorOrt : 10;
   const arbeit = pakete.filter((p) => (p.stunden > 0 || p.tage > 0) && PHASEN.includes(p.phase));
   const plan: (PlanVorgang & { t1: number; t2: number })[] = [];
   const termine = new Map<Paket, { nr: number; t2: number }>();
   const setze = (p: Paket, nachher: Paket[]) => {
     const vor = nachher.map((x) => termine.get(x)).filter((x): x is { nr: number; t2: number } => !!x);
-    const t1 = vor.length ? k.naechster(Math.max(...vor.map((x) => x.t2))) : t0;
+    const k = kk.von(p.phase), std = VOR_ORT.includes(p.phase) ? stdOrt : stdHaus;
+    const t1 = vor.length ? k.naechster(Math.max(...vor.map((x) => x.t2))) : k.werktagAb(t0);
     // Lieferung in Kalendertagen: am nächsten Werktag nach dem letzten Liefertag da
     const t2 = p.phase === "Lieferung" && p.tage > 0 ? k.werktagAb(t1 + (Math.ceil(p.tage) - 1) * TAG) : k.endeNach(t1, dauerTage(p, std));
     const d = p.phase === "Lieferung" && p.tage > 0 ? k.werktage(t1, t2) : dauerTage(p, std);
@@ -235,11 +241,13 @@ function planAb(pakete: Paket[], e: Einstellungen, k: ReturnType<typeof kalender
   for (const p of nachRegel.keys()) plane(p, []);
 
   // Meilenstein Übergabe nach allen Arbeiten (bis hier stehen Projekt- und Baustellenleitung noch nicht im Plan)
-  const tEnde = plan.length ? k.naechster(Math.max(...plan.map((v) => v.t2))) : t0;
-  let bisEnde = tEnde - TAG;
-  while (bisEnde > t0 && !k.istWerktag(bisEnde)) bisEnde -= TAG;
-  bisEnde = Math.max(t0, bisEnde);
+  const tEnde = plan.length ? kk.ort.naechster(Math.max(...plan.map((v) => v.t2))) : kk.ort.werktagAb(t0);
+  // Begleitend bis zum letzten Arbeitstag vor der Übergabe – im Kalender der Phase (Projektleitung Büro, Baustellenleitung vor Ort)
   const begleitend = (p: Paket, t1: number, zusatz: string) => {
+    const k = kk.von(p.phase);
+    t1 = k.werktagAb(t1);
+    let bisEnde = tEnde - TAG;
+    while (bisEnde > t1 && !k.istWerktag(bisEnde)) bisEnde -= TAG;
     const t2 = Math.max(t1, bisEnde);
     plan.push({ nr: 0, name: `${p.vorgang} (${zusatz})`, gewerk: p.gewerk, phase: p.phase, anfang: iso(t1), ende: iso(t2), dauer: Math.max(1, k.werktage(t1, t2)), vorgaenger: [], t1, t2 });
   };
@@ -289,8 +297,8 @@ export const planWochen = (plan: PlanVorgang[]) => {
 };
 
 /** Externer Plan: ein Vorgang je Phase, Anfang und Ende aus dem internen Plan */
-export function zusammenfassen(intern: PlanVorgang[], e: Pick<Einstellungen, "betriebsferien"> = {}): PlanVorgang[] {
-  const k = kalender(e);
+export function zusammenfassen(intern: PlanVorgang[], e: Pick<Einstellungen, "betriebsferien" | "einsatzort" | "freiVorOrt"> = {}): PlanVorgang[] {
+  const kk = kalenderFuer(e);
   const namen: Record<string, string> = {
     Projektleitung: "Projektleitung", Baustellenleitung: "Baustellenleitung vor Ort", Engineering: "Engineering und Software", Werkstatt: "Fertigung Schaltschränke (Werkstatt)",
     Lieferung: "Lieferung Zukaufgewerke", Montage: "Montage Zukaufgewerke", Installation: "Installation vor Ort",
@@ -302,7 +310,7 @@ export function zusammenfassen(intern: PlanVorgang[], e: Pick<Einstellungen, "be
     if (!v.length) continue;
     const anfang = v.map((x) => x.anfang).sort()[0], ende = v.map((x) => x.ende).sort().at(-1)!;
     out.push({ nr: out.length + 1, name: namen[ph], gewerk: ph === "Meilenstein" ? "Abschluss" : ph === "Projektleitung" || ph === "Baustellenleitung" ? "Projekt" : "Ausführung", phase: ph, anfang, ende,
-      dauer: ph === "Meilenstein" ? 0 : k.werktage(Date.parse(anfang), Date.parse(ende)), vorgaenger: [] });
+      dauer: ph === "Meilenstein" ? 0 : kk.von(ph).werktage(Date.parse(anfang), Date.parse(ende)), vorgaenger: [] });
   }
   // Vorgänger aus dem internen Plan: Phase A kommt vor Phase B, wenn ein Vorgang von B auf einen Vorgang von A wartet
   // (Regel und „Beginnt nach“ gelten so auch extern). Begleitende Phasen haben keine Vorgänger und sind keine.
@@ -342,7 +350,9 @@ const kurz = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
 export function alsMarkdown(titel: string, plan: PlanVorgang[], e: Einstellungen, annahmen: string[]): string {
   if (!plan.length) return `## ${titel}\n\nKeine Arbeitspakete mit Stunden oder Wochen – bitte die Tabelle auf der Prüfseite ergänzen.`;
   const start = plan.map((v) => v.anfang).sort()[0], ende = plan.map((v) => v.ende).sort().at(-1)!;
-  const frei = kalender(e).freieTage(Date.parse(start), Date.parse(ende));
+  const kk = kalenderFuer(e), ort = e.einsatzort?.trim() || STANDARD_ORT;
+  const freiBuero = kk.buero.freieTage(Date.parse(start), Date.parse(ende)), freiOrt = kk.ort.freieTage(Date.parse(start), Date.parse(ende));
+  const frei = [...new Map([...freiBuero, ...freiOrt]).entries()].sort();   // im Gantt grau: Büro und vor Ort
   // Abschnittsnamen (Gewerke) stehen links neben den Balken: Platz nach dem längsten, damit sie nicht hineinlaufen
   const abschnitt = (g: string) => { const t = mermaidText(g); return t.length > 36 ? `${t.slice(0, 35)}…` : t; };
   const links = Math.min(260, Math.max(75, Math.ceil(Math.max(...plan.map((v) => abschnitt(v.gewerk).length)) * 6.8) + 16));
@@ -363,12 +373,18 @@ export function alsMarkdown(titel: string, plan: PlanVorgang[], e: Einstellungen
     ...plan.map((v) => `| ${v.nr} | ${zelle(v.name)} | ${v.dauer} | ${v.anfang} | ${v.ende} | ${[...v.vorgaenger.map(String), ...(v.aa ?? []).map((n) => `${n}AA`)].sort((a, b) => parseInt(a) - parseInt(b)).join(";")} | ${zelle(v.gewerk)} |`),
   ];
   // Freie Tage zusammengefasst: Feiertage einzeln, Betriebsferien als Zeitraum
-  const feiertage = frei.filter(([, g]) => g !== "Betriebsferien").map(([d, g]) => `${kurz(d)} ${g}`);
+  const tage = (f: [string, string][]) => f.filter(([, g]) => g !== "Betriebsferien").map(([d, g]) => `${kurz(d)} ${g}`).join(", ");
   const ferien = frei.filter(([, g]) => g === "Betriebsferien").map(([d]) => d);
   const ferienText = ferien.length ? `; Betriebsferien ${ferien.length} Arbeitstage (${kurz(ferien[0])}–${kurz(ferien.at(-1)!)})` : "";
+  const z = (n: number) => n.toLocaleString("de-DE", { maximumFractionDigits: 1 });
+  const std = `Reine Arbeitszeit je Arbeitstag und Person: ${z(e.stundenProTag || 8)} Stunden im Haus, ${z(e.stundenVorOrt || 10)} auf der Baustelle (höchstens 10 nach Arbeitszeitgesetz; Pausen – 30 Minuten ab 6 Stunden, 45 ab 9 – kommen dazu), Montag bis Freitag`;
+  const gleich = ort === STANDARD_ORT && !e.freiVorOrt?.trim();
+  const kalenderText = gleich
+    ? `- ${std}, ohne Feiertage in Baden-Württemberg und Betriebsferien${tage(freiBuero) ? ` – im Zeitraum: ${tage(freiBuero)}` : ""}${ferienText}.`
+    : `- ${std}. Büro und Werkstatt ohne Feiertage in Baden-Württemberg${tage(freiBuero) ? ` (im Zeitraum: ${tage(freiBuero)})` : ""}; vor Ort – Lieferung, Montage, Installation, Inbetriebnahme, Baustellenleitung, Übergabe – ohne Feiertage am Einsatzort ${ort}${e.freiVorOrt?.trim() ? " und die weiteren freien Tage vor Ort" : ""}${tage(freiOrt) ? ` (im Zeitraum: ${tage(freiOrt)})` : ""}; Betriebsferien gelten überall${ferienText}.`;
   return [`## ${titel}`, "", `Projektstart ${start}, Übergabe ${ende}.`, "", ...gantt, "", ...tabelle, "",
     "**Annahmen**", ...annahmen.map((a) => (a.startsWith("  ") ? `  - ${a.trim()}` : `- ${a}`)),
-    `- ${e.stundenProTag || 8} Stunden je Arbeitstag, Montag bis Freitag, ohne Feiertage in Baden-Württemberg und Betriebsferien${feiertage.length ? ` – im Zeitraum: ${feiertage.join(", ")}` : ""}${ferienText}.`,
+    kalenderText,
     "- MS Project rechnet mit seinem eigenen Kalender nach: Feiertage und Betriebsferien dort im Projektkalender eintragen, sonst enden Vorgänge, die über sie laufen, früher."].join("\n");
 }
 

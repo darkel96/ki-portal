@@ -45,7 +45,7 @@ export const PropsSchemas = {
   image: z.object({ src: z.union([z.literal(""), z.string().regex(/^data:image\/(png|jpeg|webp|gif|svg\+xml);base64,/).max(400_000)]).default("").describe("nie selbst setzen"), alt: z.string().max(300).default(""), size: z.enum(["s", "m", "l", "full"]).default("m"), align: Align.default("left") }),
   input: z.object({ ...fieldBase, label: fieldBase.label.default("Textzeile") }),
   textarea: z.object({ ...fieldBase, label: fieldBase.label.default("Textfeld"), rows: z.union([z.literal(3), z.literal(5), z.literal(9)]).default(5) }),
-  select: z.object({ ...fieldBase, label: fieldBase.label.default("Auswahlliste"), optionen: z.array(z.string().min(1).max(120)).max(20).default(["Option A", "Option B"]) }),
+  select: z.object({ ...fieldBase, label: fieldBase.label.default("Auswahlliste"), optionen: z.array(z.string().min(1).max(120)).max(40).default(["Option A", "Option B"]) }),
   radio: z.object({ ...fieldBase, label: fieldBase.label.default("Auswahlknöpfe"), optionen: z.array(z.string().min(1).max(120)).max(20).default(["Option A", "Option B"]) }),
   checkbox: z.object({ ...fieldBase, label: fieldBase.label.default("Bestätigung") }),
   number: z.object({ ...fieldBase, label: fieldBase.label.default("Zahl") }),
