@@ -199,7 +199,10 @@ Vorlage „Retrofit-Terminplan (GU-Kalkulation)“ (`src/lib/seedRetrofit.ts`, A
 - Prüfseite: Seite „Projekt“ mit Terminierung (vorwärts ab Projektstart oder rückwärts vom Liefertermin), Projektstart,
   Liefertermin, Stunden je Tag und Betriebsferien; Seite „Arbeitspakete“ mit Zeile, Gewerk, Phase, Vorgang, Stunden,
   Tage, Personen und „Nach Zeile“. Rückwärts sucht der Hub den spätesten Start, bei dem die Übergabe am Liefertermin
-  (bzw. am Werktag davor) liegt, und meldet, wenn dieser Start schon vorbei ist.
+  (bzw. am Werktag davor) liegt, und meldet, wenn dieser Start schon vorbei ist. Ohne Wahl rechnet er rückwärts, wenn
+  nur ein Liefertermin und kein Projektstart angegeben ist, sonst vorwärts; vorwärts mit Liefertermin steht unter dem
+  Plan, ob die Übergabe ihn hält. Der externe Plan übernimmt die Reihenfolge aus dem internen, überlappende Phasen
+  als Anfang-Anfang („3AA“).
 - Live läuft eine übernommene Kopie der Vorlage aus `public/hub-daten/apps.json` (`retrofit-gu`, Adresse
   `/retrofit-terminplan-gu-kalkulation`). Ändert sich die Vorlage, die Kopie im selben Pull Request nachziehen –
   sonst bleibt live der alte Aufbau. Ältere Tabellen mit der Spalte „Wochen“ rechnet die Funktion in Tage um.

@@ -25,15 +25,16 @@ import { PHASEN, type Phase } from "./gukalk";
  * eine leere Liste heißt „ab Projektstart“.
  */
 export type Paket = { gewerk: string; vorgang: string; phase: Phase; stunden: number; tage: number; personen: number; zeile?: string; nach?: string[] };
-export type PlanVorgang = { nr: number; name: string; gewerk: string; phase: Phase | "Meilenstein"; anfang: string; ende: string; dauer: number; vorgaenger: number[] };
+/** vorgaenger: Ende-Anfang; aa: Anfang-Anfang (nur im externen Plan, wenn Phasen sich überlappen) */
+export type PlanVorgang = { nr: number; name: string; gewerk: string; phase: Phase | "Meilenstein"; anfang: string; ende: string; dauer: number; vorgaenger: number[]; aa?: number[] };
 /**
  * betriebsferien: Freitext, z. B. „24.12.2026–06.01.2027; 02.08.2027–13.08.2027“.
  * richtung „rückwärts“: Die Übergabe liegt am liefertermin (bzw. dem Werktag davor), der Projektstart ergibt sich.
  */
 export type Einstellungen = { projektstart: string; stundenProTag: number; betriebsferien?: string; richtung?: "vorwärts" | "rückwärts"; liefertermin?: string };
 
-const TAG = 86_400_000;
-const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+export const TAG = 86_400_000;
+export const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
 const utc = (j: number, m: number, d: number) => Date.UTC(j, m - 1, d);
 
 /** Ostersonntag (gregorianisch, Anonymer Algorithmus) */
@@ -294,11 +295,34 @@ export function zusammenfassen(intern: PlanVorgang[], e: Pick<Einstellungen, "be
     out.push({ nr: out.length + 1, name: namen[ph], gewerk: ph === "Meilenstein" ? "Abschluss" : ph === "Projektleitung" || ph === "Baustellenleitung" ? "Projekt" : "Ausführung", phase: ph, anfang, ende,
       dauer: ph === "Meilenstein" ? 0 : k.werktage(Date.parse(anfang), Date.parse(ende)), vorgaenger: [] });
   }
-  // Vorgänger nach der fachlichen Reihenfolge – nur, wenn die Phase davor wirklich vorher endet (Phasen überlappen
-  // zwischen Gewerken; eine Ende-Anfang-Verknüpfung würde MS Project sonst verschieben)
-  const vorher: Partial<Record<string, string[]>> = { Werkstatt: ["Engineering"], Montage: ["Lieferung"], Installation: ["Montage", "Werkstatt"],
-    Inbetriebnahme: ["Installation"], Dokumentation: ["Inbetriebnahme"], Meilenstein: ["Inbetriebnahme", "Dokumentation"] };
-  for (const v of out) v.vorgaenger = out.filter((x) => (vorher[v.phase] ?? []).includes(x.phase) && x.ende < v.anfang).map((x) => x.nr);
+  // Vorgänger aus dem internen Plan: Phase A kommt vor Phase B, wenn ein Vorgang von B auf einen Vorgang von A wartet
+  // (Regel und „Nach Zeile“ gelten so auch extern). Begleitende Phasen haben keine Vorgänger und sind keine.
+  const phaseVon = new Map(intern.map((v) => [v.nr, v.phase]));
+  const vorPhasen = new Map<string, Set<string>>();
+  for (const v of intern) for (const n of v.vorgaenger) {
+    const ph = phaseVon.get(n);
+    if (!ph || ph === v.phase || BEGLEITEND.includes(ph as Phase) || BEGLEITEND.includes(v.phase as Phase)) continue;
+    if (!vorPhasen.has(v.phase)) vorPhasen.set(v.phase, new Set());
+    vorPhasen.get(v.phase)!.add(ph);
+  }
+  const erreicht = (von: string, ziel: string, gesehen = new Set<string>()): boolean => {
+    for (const x of vorPhasen.get(von) ?? []) {
+      if (x === ziel) return true;
+      if (!gesehen.has(x)) { gesehen.add(x); if (erreicht(x, ziel, gesehen)) return true; }
+    }
+    return false;
+  };
+  for (const v of out) {
+    const alle = [...(vorPhasen.get(v.phase) ?? [])];
+    // Doppeltes weglassen: A → C entfällt, wenn schon A → B → C (nicht bei Kreisen zwischen A und B)
+    const direkt = alle.filter((a) => !alle.some((b) => b !== a && erreicht(b, a) && !erreicht(a, b)));
+    const vor = out.filter((x) => direkt.includes(x.phase));
+    // Ende-Anfang nur, wenn die Phase davor wirklich vorher endet (Phasen überlappen zwischen Gewerken, MS Project würde
+    // sonst verschieben); sonst Anfang-Anfang, wenn sie vorher beginnt
+    v.vorgaenger = vor.filter((x) => x.ende < v.anfang).map((x) => x.nr);
+    const aa = vor.filter((x) => !(x.ende < v.anfang) && x.anfang < v.anfang).map((x) => x.nr);
+    if (aa.length) v.aa = aa;
+  }
   return out;
 }
 
@@ -320,14 +344,14 @@ export function alsMarkdown(titel: string, plan: PlanVorgang[], e: Einstellungen
   const tabelle = [
     "| Nr | Vorgangsname | Dauer (Tage) | Anfang | Ende | Vorgänger | Gewerk |",
     "| ---: | --- | ---: | --- | --- | --- | --- |",
-    ...plan.map((v) => `| ${v.nr} | ${zelle(v.name)} | ${v.dauer} | ${v.anfang} | ${v.ende} | ${v.vorgaenger.join(";")} | ${zelle(v.gewerk)} |`),
+    ...plan.map((v) => `| ${v.nr} | ${zelle(v.name)} | ${v.dauer} | ${v.anfang} | ${v.ende} | ${[...v.vorgaenger.map(String), ...(v.aa ?? []).map((n) => `${n}AA`)].sort((a, b) => parseInt(a) - parseInt(b)).join(";")} | ${zelle(v.gewerk)} |`),
   ];
   // Freie Tage zusammengefasst: Feiertage einzeln, Betriebsferien als Zeitraum
   const feiertage = frei.filter(([, g]) => g !== "Betriebsferien").map(([d, g]) => `${kurz(d)} ${g}`);
   const ferien = frei.filter(([, g]) => g === "Betriebsferien").map(([d]) => d);
   const ferienText = ferien.length ? `; Betriebsferien ${ferien.length} Arbeitstage (${kurz(ferien[0])}–${kurz(ferien.at(-1)!)})` : "";
   return [`## ${titel}`, "", `Projektstart ${start}, Übergabe ${ende}.`, "", ...gantt, "", ...tabelle, "",
-    "**Annahmen**", ...annahmen.map((a) => `- ${a}`),
+    "**Annahmen**", ...annahmen.map((a) => (a.startsWith("  ") ? `  - ${a.trim()}` : `- ${a}`)),
     `- ${e.stundenProTag || 8} Stunden je Arbeitstag, Montag bis Freitag, ohne Feiertage in Baden-Württemberg und Betriebsferien${feiertage.length ? ` – im Zeitraum: ${feiertage.join(", ")}` : ""}${ferienText}.`,
     "- MS Project rechnet mit seinem eigenen Kalender nach: Feiertage und Betriebsferien dort im Projektkalender eintragen, sonst enden Vorgänge, die über sie laufen, früher."].join("\n");
 }
@@ -336,10 +360,10 @@ export const ANNAHMEN = [
   "Lieferzeiten aus dem GU-Zukauf sind Kalendertage – die Lieferung läuft auch am Wochenende, an Feiertagen und in den Betriebsferien und ist am nächsten Werktag da. Montagezeiten sind Arbeitstage.",
   "Installation und IBN-Unterstützung der Werkstatt (Reiter „Automatisierung“) sind mit 2 Personen vorbelegt, alles andere mit 1 Person – auf der Prüfseite änderbar.",
   "Reihenfolge nach der folgenden Regel, solange in der Spalte „Nach Zeile“ nichts anderes steht:",
-  "Engineering startet zum Projektstart; Lieferungen nach der technischen Klärung (CAD/Layout).",
-  "Werkstatt nach der Elektrokonstruktion des Gewerks. Geräte (z. B. Regalbediengeräte, Shuttle) werden erst nach Regal und Stahlbau montiert.",
-  "Installation nach Elektrokonstruktion und Werkstatt des Gewerks und nach den Zukauf-Montagen, die es betreffen (erkannt am Namen; Regal und Stahlbau betreffen alle, ohne Treffer alle Montagen).",
-  "Inbetriebnahme nach Installation und Software des Gewerks; IT und Visualisierung nach allen Installationen.",
-  "Projektleitung begleitet das ganze Projekt, die Baustellenleitung die Arbeit vor Ort bis zur Übergabe.",
+  "  Engineering startet zum Projektstart; Lieferungen nach der technischen Klärung (CAD/Layout).",
+  "  Werkstatt nach der Elektrokonstruktion des Gewerks. Geräte (z. B. Regalbediengeräte, Shuttle) werden erst nach Regal und Stahlbau montiert.",
+  "  Installation nach Elektrokonstruktion und Werkstatt des Gewerks und nach den Zukauf-Montagen, die es betreffen (erkannt am Namen; Regal und Stahlbau betreffen alle, ohne Treffer alle Montagen).",
+  "  Inbetriebnahme nach Installation und Software des Gewerks; IT und Visualisierung nach allen Installationen.",
+  "Projektleitung begleitet das ganze Projekt, die Baustellenleitung die Arbeit vor Ort – jeweils bis zum letzten Arbeitstag vor der Übergabe.",
   "Fahrzeiten, Wochenend- und Nachtarbeit sind nicht eingeplant.",
 ];

@@ -153,6 +153,14 @@ test("GU-Kalkulation: Leser findet Stunden und Zukaufzeiten, keine Preise; Termi
   r.kette.slice(1).forEach((nr, i) => expect(r.plan.find((x) => x.nr === nr)!.vorgaenger).toContain(r.kette[i]));
   expect(r.vorgaenge).toBe(r.plan.length);                                             // MS-Project-Export liest jeden Vorgang
   expect(r.extern.map((x) => x.name)).toEqual(["Projektleitung", "Baustellenleitung vor Ort", "Engineering und Software", "Fertigung Schaltschränke (Werkstatt)", "Lieferung Zukaufgewerke", "Montage Zukaufgewerke", "Installation vor Ort", "Inbetriebnahme", "Übergabe"]);
+  // Extern gilt die Reihenfolge des internen Plans: jede Ausführungsphase nach der ersten hat einen Vorgänger,
+  // Ende-Anfang nur, wenn der Vorgänger wirklich vorher endet, sonst Anfang-Anfang
+  for (const v of r.extern.filter((x) => !["Projektleitung", "Baustellenleitung vor Ort", "Engineering und Software"].includes(x.name)))
+    expect([...v.vorgaenger, ...(v.aa ?? [])].length, v.name).toBeGreaterThan(0);
+  for (const v of r.extern) {
+    for (const n of v.vorgaenger) expect(r.extern.find((x) => x.nr === n)!.ende < v.anfang, `${v.name} nach ${n}`).toBe(true);
+    for (const n of v.aa ?? []) expect(r.extern.find((x) => x.nr === n)!.anfang < v.anfang, `${v.name} AA ${n}`).toBe(true);
+  }
 });
 
 test("Keine stillen Nullen: leere Kalkulation und Pakete ohne Stunden werden gemeldet", async ({ page }, info) => {
@@ -203,6 +211,8 @@ test("Abgestimmt mit der Fachseite: Lieferzeit in Kalendertagen, Reihenfolge je 
     return {
       regel: tabelle(regel), ferien: tabelle(ferien), geaendert: tabelle(geaendert), geaendertText: geaendert, rueck, rueckTab: tabelle(rueck),
       zuSpaet: plan({ terminierung: "Rückwärts vom Liefertermin", liefertermin: "2020-01-10" }),
+      nurTermin: plan({ projektstart: "", liefertermin: "2027-03-06" }),
+      vorLuft: plan({ liefertermin: "2027-03-06" }), vorUeber: plan({ liefertermin: "2027-01-20" }),
       ohneTermin: fehler(() => plan({ terminierung: "Rückwärts vom Liefertermin" })),
       kreis: fehler(() => plan({}, { "4": "5", "5": "4" })),
       alt: tabelle(funktionAusfuehren(schritt, { projektstart: "2027-01-04", arbeitspakete: JSON.stringify({ zeilen: [{ gewerk: "Zukauf Regal", phase: "Lieferung", vorgang: "Lieferung Regal", wochen: "2" }], zusatz: [] }) }, {}) as string),
@@ -224,6 +234,12 @@ test("Abgestimmt mit der Fachseite: Lieferzeit in Kalendertagen, Reihenfolge je 
   // nie an einem Dienstag an, eine Übergabe am Freitag ist so nicht erreichbar: der späteste erreichbare Tag ist Donnerstag 04.03.
   expect(r.rueckTab["Übergabe"]).toMatchObject({ anfang: "2027-03-04" });
   expect(r.rueck).toMatch(/Rückwärts geplant: Übergabe 2027-03-04 \(Liefertermin 2027-03-06\), spätester Projektstart 2027-0[12]-\d\d\./);
+  // Ohne Wahl: nur Liefertermin → rückwärts (mit Begründung); mit Projektstart → vorwärts, geprüft gegen den Liefertermin
+  expect(r.nurTermin).toMatch(/Rückwärts geplant: Übergabe 2027-03-04 .*automatisch rückwärts, weil nur ein Liefertermin/);
+  expect(r.vorLuft).toMatch(/Vorwärts geplant: Übergabe 2027-01-\d\d, \d+ Werktage vor dem Liefertermin 2027-03-06\./);
+  expect(r.vorUeber).toMatch(/\*\*Liefertermin überschritten:\*\* Vorwärts ab 2027-01-04 gerechnet, liegt die Übergabe am 2027-01-\d\d – \d+ Werktage nach dem Liefertermin 2027-01-20\./);
+  // Regel als Unterpunkte unter „Reihenfolge nach der folgenden Regel“
+  expect(r.vorLuft).toMatch(/Regel, solange .*:\n  - Engineering startet zum Projektstart/);
   const start = Object.values(r.rueckTab).map((v) => v.anfang).sort()[0];
   expect(start > "2027-01-04").toBe(true);
   expect(r.zuSpaet).toContain("Liefertermin so nicht zu halten");
