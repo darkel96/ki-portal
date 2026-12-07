@@ -338,7 +338,7 @@ export function alsMarkdown(titel: string, plan: PlanVorgang[], e: Einstellungen
   let gruppe = "";
   for (const v of plan) {
     if (v.gewerk !== gruppe) { gruppe = v.gewerk; gantt.push(`  section ${mermaidText(gruppe)}`); }
-    gantt.push(v.dauer === 0 ? `  ${mermaidText(v.name)} :milestone, v${v.nr}, ${v.anfang}, 0d` : `  ${mermaidText(v.name)} :v${v.nr}, ${v.anfang}, ${v.ende}`);
+    gantt.push(v.dauer === 0 ? `  ${mermaidText(v.name)} :milestone, v${v.nr}, ${v.anfang}, 0d` : `  ${mermaidText(v.name)} :v${v.nr}, ${v.anfang}, ${iso(Date.parse(v.ende) + TAG)}`);   // Mermaid zählt das Ende nicht mit
   }
   gantt.push("```");
   const tabelle = [

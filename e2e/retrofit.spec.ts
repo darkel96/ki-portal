@@ -153,6 +153,9 @@ test("GU-Kalkulation: Leser findet Stunden und Zukaufzeiten, keine Preise; Termi
   r.kette.slice(1).forEach((nr, i) => expect(r.plan.find((x) => x.nr === nr)!.vorgaenger).toContain(r.kette[i]));
   expect(r.vorgaenge).toBe(r.plan.length);                                             // MS-Project-Export liest jeden Vorgang
   expect(r.extern.map((x) => x.name)).toEqual(["Projektleitung", "Baustellenleitung vor Ort", "Engineering und Software", "Fertigung Schaltschränke (Werkstatt)", "Lieferung Zukaufgewerke", "Montage Zukaufgewerke", "Installation vor Ort", "Inbetriebnahme", "Übergabe"]);
+  // Gantt: Mermaid zählt das Enddatum nicht mit – das Ende steht einen Tag später, sonst hat ein 1-Tages-Vorgang keinen Balken
+  const nachTag = (d: string) => new Date(Date.parse(d) + 86_400_000).toISOString().slice(0, 10);
+  for (const v of r.plan.filter((x) => x.dauer > 0)) expect(r.md).toContain(`:v${v.nr}, ${v.anfang}, ${nachTag(v.ende)}`);
   // Extern gilt die Reihenfolge des internen Plans: jede Ausführungsphase nach der ersten hat einen Vorgänger,
   // Ende-Anfang nur, wenn der Vorgänger wirklich vorher endet, sonst Anfang-Anfang
   for (const v of r.extern.filter((x) => !["Projektleitung", "Baustellenleitung vor Ort", "Engineering und Software"].includes(x.name)))
