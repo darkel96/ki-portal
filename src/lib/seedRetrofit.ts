@@ -2,7 +2,7 @@
  * Vorlage „Retrofit-Terminplan (GU-Kalkulation)“: GU-Kalkulation hochladen → der Hub liest die Eingaben der Reiter
  * PM - BL, Automatisierung, Software, Visualisierung und GU-Zukauf ohne KI (gukalk.ts) → Seite „Projekt“ mit den
  * Kopfdaten, vorwärts ab Projektstart oder rückwärts vom Liefertermin → Seite „Arbeitspakete“ (Stunden, Liefer- und
- * Montagezeiten in Tagen, Personen, Reihenfolge je Paket über „Nach Zeile“) →
+ * Montagezeiten in Tagen, Personen, Reihenfolge je Paket über „Beginnt nach“, vorbelegt nach der Regel) →
  * interner Terminplan je Gewerk und Tätigkeit und externer je Phase, gerechnet (guterminplan.ts), beide mit Export
  * für MS Project.
  * Die Tabelle steht allein auf ihrer Seite: Der Hub gibt ihr dann die volle Höhe (Füll-Modus). Kopffelder oder ein
@@ -45,7 +45,7 @@ Zwei bis drei Sätze: Ist der Plan realistisch, hält er die Durchlaufzeit, was 
 ## Auffälligkeiten
 Tabelle: Nr | Vorgang | Befund | Auswirkung | Vorschlag. Achte besonders auf unrealistische Dauern (z. B. Installation oder Inbetriebnahme mit nur einer Person), fehlende oder unnötige Abhängigkeiten, gleichzeitige Arbeiten verschiedener Gewerke am selben Ort, die Baustellenleitung im Verhältnis zu den kalkulierten Wochen vor Ort, und fehlende Vorgänge wie Probebetrieb, Abnahme, Schulung oder Dokumentation.
 ## Vorschläge für die Tabelle „Arbeitspakete“
-Tabelle: Zeile | Vorgang | Spalte | heute | Vorschlag | Begründung. Nur Personen, Stunden, Tage, Phase oder „Nach Zeile“ (Zeilen, die vorher fertig sein müssen; 0 = ab Projektstart) – das lässt sich dort ändern. Die Spalte „Vorgänger“ im Terminplan zeigt schon die Reihenfolge nach der Regel: „Nach Zeile“ nur vorschlagen, wenn sich die Vorgänger damit ändern.
+Tabelle: Zeile | Vorgang | Spalte | heute | Vorschlag | Begründung. Nur Personen, Stunden, Tage, Phase oder „Beginnt nach“ (Zeilen, die vorher fertig sein müssen; „Start“ = ab Projektstart) – das lässt sich dort ändern. „Beginnt nach“ ist nach der Regel vorbelegt: nur vorschlagen, wenn sich die Vorgänger damit ändern.
 ## Rückfragen an Vertrieb und Projektleitung
 Höchstens fünf, jeweils mit dem Grund.
 
@@ -79,10 +79,10 @@ export function retrofitApp(): App {
     // Eigene Seite: Die Tabelle bekommt die volle Höhe (Füll-Modus), nur ihre Zeilen scrollen
     seite("Arbeitspakete", [
       block("heading", { text: "Arbeitspakete prüfen", level: 2 }),
-      block("text", { text: "Korrigiere Stunden, Tage, Personen und „Nach Zeile“ bei Bedarf. „Weiter“ rechnet die Terminpläne.", size: "s" }),
+      block("text", { text: "„Beginnt nach“ zeigt, auf welche Zeilen ein Vorgang wartet. Vorbelegt – nur ändern, was für dieses Projekt nicht stimmt.", size: "s" }),
       feld("tabelle", {
         label: "Arbeitspakete", key: "arbeitspakete", aus: "lesen.arbeitspakete", kiBearbeitbar: true, zeilenHinzufuegen: true,
-        hilfe: `Phase steuert die Regel für die Reihenfolge: ${PHASEN.join(", ")}. Tage: Lieferung in Kalendertagen, Montage in Arbeitstagen, sonst Stunden ÷ (Stunden je Tag × Personen). „Nach Zeile“: leer = Regel, 0 = ab Projektstart, sonst die Zeilen, die vorher fertig sein müssen (z. B. 3; 5).`,
+        hilfe: `Phase steuert die Regel für die Reihenfolge: ${PHASEN.join(", ")}. Tage: Lieferung in Kalendertagen, Montage in Arbeitstagen, sonst Stunden ÷ (Stunden je Tag × Personen). „Beginnt nach“: die Zeilen, die vorher fertig sein müssen (z. B. 2, 3); „Start“ = ab Projektstart; leer = Regel.`,
         spalten: [
           { key: "zeile", titel: "Zeile", typ: "text", art: "ki", summe: false },
           { key: "gewerk", titel: "Gewerk", typ: "text", art: "ki", summe: false },
@@ -91,7 +91,7 @@ export function retrofitApp(): App {
           { key: "stunden", titel: "Stunden", typ: "zahl", art: "ki", summe: true },
           { key: "tage", titel: "Tage", typ: "zahl", art: "ki", summe: false },
           { key: "personen", titel: "Personen", typ: "zahl", art: "ki", summe: false },
-          { key: "nach", titel: "Nach Zeile", typ: "text", art: "eingabe", summe: false },
+          { key: "nach", titel: "Beginnt nach", typ: "text", art: "ki", summe: false },
           { key: "quelle", titel: "Fundstelle", typ: "text", art: "ki", summe: false },
         ],
       }),
