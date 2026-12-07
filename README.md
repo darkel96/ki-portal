@@ -194,7 +194,8 @@ Vorlage „Retrofit-Terminplan (GU-Kalkulation)“ (`src/lib/seedRetrofit.ts`, A
   Wochenende und in den Betriebsferien), Montagezeiten Arbeitstage; steht „Wochen“ in der Zelle, zählt eine Woche 7
   bzw. 5 Tage. Installation und „Werkstatt inkl. Ausbildung IBN-Unterstützung auf Baustelle“ (Reiter „Automatisierung“)
   sind mit 2 Personen vorbelegt, sonst 1 Person zu 8 Stunden. Eine feste Reihenfolge gibt es nicht: Die Regel unten
-  ist ein Vorschlag: Die Spalte „Beginnt nach“ ist damit vorbelegt und lässt sich je Paket ändern (Start = ab Projektstart, sonst die
+  ist ein Vorschlag: Die Spalte „Beginnt nach“ ist damit vorbelegt und lässt sich je Paket ändern – Klick in die Zelle
+  öffnet eine Liste der Vorgänge zum Ankreuzen (Tabellenspalte vom Typ „zeilen“) (Start = ab Projektstart, sonst die
   Zeilen, die vorher fertig sein müssen; ein Kreis wird gemeldet).
 - Prüfseite: Seite „Projekt“ mit Terminierung (vorwärts ab Projektstart oder rückwärts vom Liefertermin), Projektstart,
   Liefertermin, Stunden je Tag und Betriebsferien; Seite „Arbeitspakete“ mit Zeile, Gewerk, Phase, Vorgang, Stunden,

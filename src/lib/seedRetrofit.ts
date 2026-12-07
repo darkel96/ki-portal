@@ -79,10 +79,10 @@ export function retrofitApp(): App {
     // Eigene Seite: Die Tabelle bekommt die volle Höhe (Füll-Modus), nur ihre Zeilen scrollen
     seite("Arbeitspakete", [
       block("heading", { text: "Arbeitspakete prüfen", level: 2 }),
-      block("text", { text: "„Beginnt nach“ zeigt, auf welche Zeilen ein Vorgang wartet. Vorbelegt – nur ändern, was für dieses Projekt nicht stimmt.", size: "s" }),
+      block("text", { text: "„Beginnt nach“ zeigt, auf welche Vorgänge ein Vorgang wartet. Vorbelegt – zum Ändern in die Zelle klicken.", size: "s" }),
       feld("tabelle", {
         label: "Arbeitspakete", key: "arbeitspakete", aus: "lesen.arbeitspakete", kiBearbeitbar: true, zeilenHinzufuegen: true,
-        hilfe: `Phase steuert die Regel für die Reihenfolge: ${PHASEN.join(", ")}. Tage: Lieferung in Kalendertagen, Montage in Arbeitstagen, sonst Stunden ÷ (Stunden je Tag × Personen). „Beginnt nach“: die Zeilen, die vorher fertig sein müssen (z. B. 2, 3); „Start“ = ab Projektstart; leer = Regel.`,
+        hilfe: `Phase steuert die Regel für die Reihenfolge: ${PHASEN.join(", ")}. Tage: Lieferung in Kalendertagen, Montage in Arbeitstagen, sonst Stunden ÷ (Stunden je Tag × Personen). „Beginnt nach“: anklicken und die Vorgänge ankreuzen, die vorher fertig sein müssen; „Start“ = ab Projektstart; leer = Regel.`,
         spalten: [
           { key: "zeile", titel: "Zeile", typ: "text", art: "ki", summe: false },
           { key: "gewerk", titel: "Gewerk", typ: "text", art: "ki", summe: false },
@@ -91,7 +91,7 @@ export function retrofitApp(): App {
           { key: "stunden", titel: "Stunden", typ: "zahl", art: "ki", summe: true },
           { key: "tage", titel: "Tage", typ: "zahl", art: "ki", summe: false },
           { key: "personen", titel: "Personen", typ: "zahl", art: "ki", summe: false },
-          { key: "nach", titel: "Beginnt nach", typ: "text", art: "ki", summe: false },
+          { key: "nach", titel: "Beginnt nach", typ: "zeilen", art: "ki", summe: false, optionen: ["Start", "begleitend"], ohne: ["begleitend"], zeilenNr: "zeile", zeilenText: "vorgang" },
           { key: "quelle", titel: "Fundstelle", typ: "text", art: "ki", summe: false },
         ],
       }),

@@ -61,9 +61,13 @@ export const PropsSchemas = {
     spalten: z.array(z.object({
       key: Key.describe("Schlüssel im JSON der Zeile"),
       titel: z.string().min(1).max(60),
-      typ: z.enum(["text", "zahl", "datum"]).default("text"),
+      typ: z.enum(["text", "zahl", "datum", "zeilen"]).default("text").describe('"zeilen" = andere Zeilen der Tabelle zum Ankreuzen (z. B. Vorgänger); Wert „2, 3“ oder eine der festen Optionen'),
       art: z.enum(["ki", "eingabe"]).default("eingabe").describe('"ki" = aus dem KI-Ergebnis, "eingabe" = trägt die Person ein'),
       summe: z.boolean().default(false).describe("Summenzeile unter Zahlenspalten"),
+      optionen: z.array(z.string().min(1).max(40)).max(6).optional().describe('bei typ "zeilen": feste Auswahl neben den Zeilen, z. B. ["Start"]'),
+      zeilenNr: z.union([z.literal(""), Key]).optional().describe('bei typ "zeilen": Spalte mit der Zeilennummer; "" = Position in der Tabelle'),
+      ohne: z.array(z.string().min(1).max(40)).max(6).optional().describe('bei typ "zeilen": Zeilen mit diesem Wert in der Spalte stehen nicht zur Auswahl, z. B. ["begleitend"]'),
+      zeilenText: z.union([z.literal(""), Key]).optional().describe('bei typ "zeilen": Spalte mit dem Namen der Zeile; "" = erste Textspalte'),
     })).min(1).max(20).default([
       { key: "bezeichnung", titel: "Bezeichnung", typ: "text", art: "ki", summe: false },
       { key: "menge", titel: "Menge", typ: "zahl", art: "ki", summe: false },

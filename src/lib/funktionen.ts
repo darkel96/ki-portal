@@ -30,7 +30,7 @@ function guKalkLesen(files: Record<string, FileInfo>): string {
   // „Beginnt nach“ vorbelegt nach der Regel: man sieht die Reihenfolge und ändert nur, was nicht stimmt
   const mitZeile = k.arbeitspakete.map((p, i) => ({ ...p, zeile: String(i + 1) }));
   const vorRegel = regelZeilen(mitZeile);
-  const beginntNach = (p: Paket) => (BEGLEITEND.includes(p.phase) ? "begleitend" : !vorRegel.has(p) ? "" : vorRegel.get(p)!.length ? vorRegel.get(p)!.join(", ") : "Start");
+  const beginntNach = (p: Paket) => (BEGLEITEND.includes(p.phase) ? "begleitend" : !vorRegel.has(p) ? "" : vorRegel.get(p)!.length ? [...vorRegel.get(p)!].sort((a, b) => Number(a) - Number(b)).join(", ") : "Start");
   const pakete = mitZeile.map((p) => ({ zeile: p.zeile, gewerk: p.gewerk, phase: p.phase, vorgang: p.vorgang, stunden: p.stunden || "", tage: p.tage || "", personen: p.personen, nach: beginntNach(p), quelle: p.quelle }));
   return JSON.stringify({
     kunde: k.kopf.kunde, projekt: k.kopf.projekt, angebotsnummer: k.kopf.angebotsnummer, bearbeiter: k.kopf.bearbeiter, version: k.version,
@@ -134,6 +134,7 @@ function nachLesen(pakete: Paket[], texte: string[], vorRegel: Map<Paket, string
     if (!t) return;
     const wer = p.zeile ? `Zeile ${p.zeile}` : p.vorgang;
     if (BEGLEITEND.includes(p.phase)) { if (!/^begleitend$/i.test(t)) fehler.push(`${wer}: ${p.phase} begleitet das Projekt und hat keine Vorgänger`); return; }
+    if (/^begleitend$/i.test(t)) { fehler.push(`${wer}: „begleitend“ gilt nur für die Phasen Projektleitung und Baustellenleitung – dafür die Phase ändern`); return; }
     if (/^(0|start|-)$/i.test(t)) { if (!gleich([], vorRegel.get(p) ?? [""])) { p.nach = []; geaendert.push(`${wer} ab Projektstart`); } return; }
     const ok: string[] = [];
     for (const z of t.split(/[\s,;]+/).filter(Boolean)) {
