@@ -1375,7 +1375,7 @@
             "id": "retrofit-gu-b21",
             "type": "text",
             "props": {
-              "text": "Korrigiere Stunden, Tage, Personen und „Nach Zeile“ bei Bedarf. „Weiter“ rechnet die Terminpläne.",
+              "text": "„Beginnt nach“ zeigt, auf welche Zeilen ein Vorgang wartet. Vorbelegt – nur ändern, was für dieses Projekt nicht stimmt.",
               "size": "s",
               "align": "left",
               "color": ""
@@ -1389,7 +1389,7 @@
               "key": "arbeitspakete",
               "keyAuto": false,
               "pflicht": false,
-              "hilfe": "Phase steuert die Regel für die Reihenfolge: Projektleitung, Baustellenleitung, Engineering, Werkstatt, Lieferung, Montage, Installation, Inbetriebnahme, Dokumentation. Tage: Lieferung in Kalendertagen, Montage in Arbeitstagen, sonst Stunden ÷ (Stunden je Tag × Personen). „Nach Zeile“: leer = Regel, 0 = ab Projektstart, sonst die Zeilen, die vorher fertig sein müssen (z. B. 3; 5).",
+              "hilfe": "Phase steuert die Regel für die Reihenfolge: Projektleitung, Baustellenleitung, Engineering, Werkstatt, Lieferung, Montage, Installation, Inbetriebnahme, Dokumentation. Tage: Lieferung in Kalendertagen, Montage in Arbeitstagen, sonst Stunden ÷ (Stunden je Tag × Personen). „Beginnt nach“: die Zeilen, die vorher fertig sein müssen (z. B. 2, 3); „Start“ = ab Projektstart; leer = Regel.",
               "beispiel": "",
               "placeholder": "",
               "aus": "lesen.arbeitspakete",
@@ -1445,9 +1445,9 @@
                 },
                 {
                   "key": "nach",
-                  "titel": "Nach Zeile",
+                  "titel": "Beginnt nach",
                   "typ": "text",
-                  "art": "eingabe",
+                  "art": "ki",
                   "summe": false
                 },
                 {
@@ -1608,7 +1608,7 @@
         "rolle": "Du bist erfahrener Projektleiter für Retrofit-Projekte in der Intralogistik (Regalanlagen, Regalbediengeräte, Shuttle, Fördertechnik, Automatisierung, IT). Du prüfst Terminpläne kritisch, konkret und knapp. Termine rechnest du nicht neu – das macht der Hub; du bewertest sie. Du erfindest keine Zahlen: Was weder in den Arbeitspaketen noch im Plan steht, nennst du als offen.",
         "agent": "",
         "wissen": "",
-        "prompt": "Prüfe den internen Terminplan.\n\nKunde: {{kunde}}\nProjekt: {{projekt}}\nAngebotsnummer: {{angebotsnummer}}\nProjektdurchlaufzeit laut Kalkulation: {{durchlauf_wochen}} Wochen\nTerminierung: {{terminierung}} (leer: siehe Annahmen im Plan – rückwärts, wenn nur ein Liefertermin angegeben ist, sonst vorwärts)\nProjektstart: {{projektstart}}\nLiefertermin: {{liefertermin}}\nBetriebsferien: {{betriebsferien}}\n\nArbeitspakete (so wie auf der Prüfseite bestätigt, mit Personen):\n{{arbeitspakete}}\n\nTerminplan mit Annahmen und Stundenabgleich:\n{{intern}}\n\nAufbau der Antwort:\n## Gesamturteil\nZwei bis drei Sätze: Ist der Plan realistisch, hält er die Durchlaufzeit, was ist das größte Risiko?\n## Auffälligkeiten\nTabelle: Nr | Vorgang | Befund | Auswirkung | Vorschlag. Achte besonders auf unrealistische Dauern (z. B. Installation oder Inbetriebnahme mit nur einer Person), fehlende oder unnötige Abhängigkeiten, gleichzeitige Arbeiten verschiedener Gewerke am selben Ort, die Baustellenleitung im Verhältnis zu den kalkulierten Wochen vor Ort, und fehlende Vorgänge wie Probebetrieb, Abnahme, Schulung oder Dokumentation.\n## Vorschläge für die Tabelle „Arbeitspakete“\nTabelle: Zeile | Vorgang | Spalte | heute | Vorschlag | Begründung. Nur Personen, Stunden, Tage, Phase oder „Nach Zeile“ (Zeilen, die vorher fertig sein müssen; 0 = ab Projektstart) – das lässt sich dort ändern. Die Spalte „Vorgänger“ im Terminplan zeigt schon die Reihenfolge nach der Regel: „Nach Zeile“ nur vorschlagen, wenn sich die Vorgänger damit ändern.\n## Rückfragen an Vertrieb und Projektleitung\nHöchstens fünf, jeweils mit dem Grund.\n\nBeziehe dich auf Vorgänge mit ihrer Nr aus dem Plan.",
+        "prompt": "Prüfe den internen Terminplan.\n\nKunde: {{kunde}}\nProjekt: {{projekt}}\nAngebotsnummer: {{angebotsnummer}}\nProjektdurchlaufzeit laut Kalkulation: {{durchlauf_wochen}} Wochen\nTerminierung: {{terminierung}} (leer: siehe Annahmen im Plan – rückwärts, wenn nur ein Liefertermin angegeben ist, sonst vorwärts)\nProjektstart: {{projektstart}}\nLiefertermin: {{liefertermin}}\nBetriebsferien: {{betriebsferien}}\n\nArbeitspakete (so wie auf der Prüfseite bestätigt, mit Personen):\n{{arbeitspakete}}\n\nTerminplan mit Annahmen und Stundenabgleich:\n{{intern}}\n\nAufbau der Antwort:\n## Gesamturteil\nZwei bis drei Sätze: Ist der Plan realistisch, hält er die Durchlaufzeit, was ist das größte Risiko?\n## Auffälligkeiten\nTabelle: Nr | Vorgang | Befund | Auswirkung | Vorschlag. Achte besonders auf unrealistische Dauern (z. B. Installation oder Inbetriebnahme mit nur einer Person), fehlende oder unnötige Abhängigkeiten, gleichzeitige Arbeiten verschiedener Gewerke am selben Ort, die Baustellenleitung im Verhältnis zu den kalkulierten Wochen vor Ort, und fehlende Vorgänge wie Probebetrieb, Abnahme, Schulung oder Dokumentation.\n## Vorschläge für die Tabelle „Arbeitspakete“\nTabelle: Zeile | Vorgang | Spalte | heute | Vorschlag | Begründung. Nur Personen, Stunden, Tage, Phase oder „Beginnt nach“ (Zeilen, die vorher fertig sein müssen; „Start“ = ab Projektstart) – das lässt sich dort ändern. „Beginnt nach“ ist nach der Regel vorbelegt: nur vorschlagen, wenn sich die Vorgänger damit ändern.\n## Rückfragen an Vertrieb und Projektleitung\nHöchstens fünf, jeweils mit dem Grund.\n\nBeziehe dich auf Vorgänge mit ihrer Nr aus dem Plan.",
         "modell": "complex",
         "format": "markdown",
         "datei": "",
@@ -1634,7 +1634,7 @@
       "nutzen": []
     },
     "schutz": "intern",
-    "version": 4,
-    "geaendert": "2026-12-07T13:15:26.220Z"
+    "version": 5,
+    "geaendert": "2026-12-07T13:39:03.228Z"
   }
 }

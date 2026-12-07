@@ -127,6 +127,12 @@ export const istGrundlage = (p: Pick<Paket, "gewerk">) => {
 /** Phasen, die das ganze Projekt bzw. die Arbeit vor Ort begleiten: keine Vorgänger, keine Nachfolger */
 export const BEGLEITEND: Phase[] = ["Projektleitung", "Baustellenleitung"];
 
+/** Vorgänger nach der Regel als Zeilennummern – zum Vorbelegen der Spalte „Beginnt nach“ (nur Pakete mit Zeile, Stunden oder Tagen) */
+export function regelZeilen(pakete: Paket[]): Map<Paket, string[]> {
+  const arbeit = pakete.filter((p) => (p.stunden > 0 || p.tage > 0) && PHASEN.includes(p.phase) && !BEGLEITEND.includes(p.phase));
+  return new Map([...regel(arbeit)].map(([p, vor]) => [p, vor.map((x) => x.zeile ?? "").filter(Boolean)]));
+}
+
 /** Vorgänger je Paket nach der fachlichen Regel; die Reihenfolge der Map ist eine gültige Planungsreihenfolge */
 function regel(arbeit: Paket[]): Map<Paket, Paket[]> {
   const vor = new Map<Paket, Paket[]>();
@@ -207,7 +213,7 @@ function planAb(pakete: Paket[], e: Einstellungen, k: ReturnType<typeof kalender
   };
   const von = (phase: Phase) => arbeit.filter((p) => p.phase === phase);
 
-  // Vorgänger: je Paket überschrieben (Spalte „Nach Zeile“) oder nach der Regel; begleitende Phasen planen sich unten
+  // Vorgänger: je Paket überschrieben (Spalte „Beginnt nach“) oder nach der Regel; begleitende Phasen planen sich unten
   const nachRegel = regel(arbeit.filter((p) => !BEGLEITEND.includes(p.phase)));
   const zeilen = new Map(arbeit.filter((p) => p.zeile).map((p) => [p.zeile!, p]));
   const vorgaenger = (p: Paket) => (p.nach ? p.nach.map((z) => zeilen.get(z)).filter((x): x is Paket => !!x && !BEGLEITEND.includes(x.phase) && x !== p) : nachRegel.get(p) ?? []);
@@ -216,7 +222,7 @@ function planAb(pakete: Paket[], e: Einstellungen, k: ReturnType<typeof kalender
     if (termine.has(p)) return;
     if (inArbeit.has(p)) {
       const kreis = [...pfad.slice(pfad.indexOf(p)), p].map((x) => (x.zeile ? `Zeile ${x.zeile}` : x.vorgang));
-      throw new Error(`Die Reihenfolge bildet einen Kreis: ${kreis.join(" → ")}. Bitte in der Spalte „Nach Zeile“ auflösen.`);
+      throw new Error(`Die Reihenfolge bildet einen Kreis: ${kreis.join(" → ")}. Bitte in der Spalte „Beginnt nach“ auflösen.`);
     }
     inArbeit.add(p);
     const vor = vorgaenger(p);
@@ -296,7 +302,7 @@ export function zusammenfassen(intern: PlanVorgang[], e: Pick<Einstellungen, "be
       dauer: ph === "Meilenstein" ? 0 : k.werktage(Date.parse(anfang), Date.parse(ende)), vorgaenger: [] });
   }
   // Vorgänger aus dem internen Plan: Phase A kommt vor Phase B, wenn ein Vorgang von B auf einen Vorgang von A wartet
-  // (Regel und „Nach Zeile“ gelten so auch extern). Begleitende Phasen haben keine Vorgänger und sind keine.
+  // (Regel und „Beginnt nach“ gelten so auch extern). Begleitende Phasen haben keine Vorgänger und sind keine.
   const phaseVon = new Map(intern.map((v) => [v.nr, v.phase]));
   const vorPhasen = new Map<string, Set<string>>();
   for (const v of intern) for (const n of v.vorgaenger) {
@@ -359,7 +365,7 @@ export function alsMarkdown(titel: string, plan: PlanVorgang[], e: Einstellungen
 export const ANNAHMEN = [
   "Lieferzeiten aus dem GU-Zukauf sind Kalendertage – die Lieferung läuft auch am Wochenende, an Feiertagen und in den Betriebsferien und ist am nächsten Werktag da. Montagezeiten sind Arbeitstage.",
   "Installation und IBN-Unterstützung der Werkstatt (Reiter „Automatisierung“) sind mit 2 Personen vorbelegt, alles andere mit 1 Person – auf der Prüfseite änderbar.",
-  "Reihenfolge nach der folgenden Regel, solange in der Spalte „Nach Zeile“ nichts anderes steht:",
+  "Reihenfolge laut Spalte „Beginnt nach“ auf der Prüfseite, vorbelegt nach dieser Regel:",
   "  Engineering startet zum Projektstart; Lieferungen nach der technischen Klärung (CAD/Layout).",
   "  Werkstatt nach der Elektrokonstruktion des Gewerks. Geräte (z. B. Regalbediengeräte, Shuttle) werden erst nach Regal und Stahlbau montiert.",
   "  Installation nach Elektrokonstruktion und Werkstatt des Gewerks und nach den Zukauf-Montagen, die es betreffen (erkannt am Namen; Regal und Stahlbau betreffen alle, ohne Treffer alle Montagen).",

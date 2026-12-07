@@ -227,12 +227,12 @@ test("Abgestimmt mit der Fachseite: Lieferzeit in Kalendertagen, Reihenfolge je 
   expect(r.regel["Montage Regal"]).toMatchObject({ anfang: "2027-01-14", ende: "2027-01-18", dauer: "3" });         // Arbeitstage
   expect(r.regel["Installation"]).toMatchObject({ anfang: "2027-01-19", dauer: "2" });                            // 32 h ÷ (8 h × 2)
   expect(r.regel["Installation"].vor.split(";")).toEqual(expect.arrayContaining([r.regel["Elektrokonstruktion"].nr, r.regel["Montage Regal"].nr]));
-  // „Nach Zeile“: Installation nur nach der Elektrokonstruktion, Inbetriebnahme ab Projektstart; unbekannte Zeile gemeldet
+  // „Beginnt nach“: Installation nur nach der Elektrokonstruktion, Inbetriebnahme ab Projektstart; unbekannte Zeile gemeldet
   expect(r.geaendert["Installation"]).toMatchObject({ anfang: "2027-01-12", vor: r.geaendert["Elektrokonstruktion"].nr });
   expect(r.geaendert["Inbetriebnahme"]).toMatchObject({ anfang: "2027-01-04", vor: "" });
-  expect(r.geaendertText).toContain("Reihenfolge auf der Prüfseite geändert: Zeile 4 nach Zeile 1; Zeile 5 ab Projektstart.");
+  expect(r.geaendertText).toContain("Reihenfolge auf der Prüfseite geändert: Zeile 4 beginnt nach Zeile 1; Zeile 5 ab Projektstart.");
   expect(r.geaendertText).toContain("Zeile 3: Zeile 9 gibt es nicht");
-  expect(r.kreis).toMatch(/Kreis: Zeile [45] → Zeile [45] → Zeile [45]\. Bitte in der Spalte „Nach Zeile“ auflösen/);
+  expect(r.kreis).toMatch(/Kreis: Zeile [45] → Zeile [45] → Zeile [45]\. Bitte in der Spalte „Beginnt nach“ auflösen/);
   // Rückwärts: Liefertermin Samstag 06.03. → spätestens Freitag 05.03. Mit 10 Kalendertagen Lieferzeit kommt die Lieferung
   // nie an einem Dienstag an, eine Übergabe am Freitag ist so nicht erreichbar: der späteste erreichbare Tag ist Donnerstag 04.03.
   expect(r.rueckTab["Übergabe"]).toMatchObject({ anfang: "2027-03-04" });
@@ -241,8 +241,8 @@ test("Abgestimmt mit der Fachseite: Lieferzeit in Kalendertagen, Reihenfolge je 
   expect(r.nurTermin).toMatch(/Rückwärts geplant: Übergabe 2027-03-04 .*automatisch rückwärts, weil nur ein Liefertermin/);
   expect(r.vorLuft).toMatch(/Vorwärts geplant: Übergabe 2027-01-\d\d, \d+ Werktage vor dem Liefertermin 2027-03-06\./);
   expect(r.vorUeber).toMatch(/\*\*Liefertermin überschritten:\*\* Vorwärts ab 2027-01-04 gerechnet, liegt die Übergabe am 2027-01-\d\d – \d+ Werktage nach dem Liefertermin 2027-01-20\./);
-  // Regel als Unterpunkte unter „Reihenfolge nach der folgenden Regel“
-  expect(r.vorLuft).toMatch(/Regel, solange .*:\n  - Engineering startet zum Projektstart/);
+  // Regel als Unterpunkte unter der Überschrift zur Reihenfolge
+  expect(r.vorLuft).toMatch(/vorbelegt nach dieser Regel:\n  - Engineering startet zum Projektstart/);
   const start = Object.values(r.rueckTab).map((v) => v.anfang).sort()[0];
   expect(start > "2027-01-04").toBe(true);
   expect(r.zuSpaet).toContain("Liefertermin so nicht zu halten");
@@ -287,10 +287,13 @@ test("Retrofit-Terminplan: Kalkulation hochladen, prüfen, Terminpläne ohne KI,
   // Die Tabelle steht allein auf der Seite und bekommt deren Höhe (Füll-Modus)
   await page.setViewportSize({ width: 1920, height: 911 });
   expect((await page.locator(".o-tab-rahmen").boundingBox())!.height).toBeGreaterThan(350);
-  // Zwei Personen bei der Installation sind vorbelegt (80 h werden 5 statt 10 Tage); „Nach Zeile“ ist leer = Regel
+  // Zwei Personen bei der Installation sind vorbelegt (80 h werden 5 statt 10 Tage); „Beginnt nach“ zeigt die Regel:
+  // Engineering ab Start, Installation nach Zeilennummern, Projektleitung begleitend
   const installation = page.getByRole("row", { name: /AUT .*Installation \(durch/ });
   await expect(installation.getByRole("textbox", { name: /^Personen/ })).toHaveValue("2");
-  await expect(installation.getByRole("textbox", { name: /^Nach Zeile/ })).toHaveValue("");
+  await expect(installation.getByRole("textbox", { name: /^Beginnt nach/ })).toHaveValue(/^\d+(, \d+)*$/);
+  await expect(page.getByRole("row", { name: /AUT .*Elektrokonstruktion \(HW\)/ }).getByRole("textbox", { name: /^Beginnt nach/ })).toHaveValue("Start");
+  await expect(page.getByRole("row", { name: /Projektmanagement/ }).getByRole("textbox", { name: /^Beginnt nach/ })).toHaveValue("begleitend");
   await weiter();
   // Beide Pläne und die Planprüfung stehen als Kacheln in der Ergebnisübersicht; die Pläne ohne KI in unter einer Sekunde
   const ergebnisse = page.getByRole("region", { name: "Ergebnisse" });
@@ -306,6 +309,8 @@ test("Retrofit-Terminplan: Kalkulation hochladen, prüfen, Terminpläne ohne KI,
   await expect(page.getByText(/Nicht eingeplant – 110- FT- Paletten: Fahrzeiten: 10 h/)).toBeVisible();
   await expect(page.getByRole("row", { name: /^Werkstatt 20 16 / })).toBeVisible();                    // Stundenabgleich unter dem Plan
   await expect(page.getByRole("row", { name: /Eigenleistung gesamt 604 600 .*Azubi-Faktor/ })).toBeVisible();
+  // Die Vorbelegung ist die Regel: keine Meldung „geändert“ oder „nicht übernommen“
+  await expect(page.getByText(/Reihenfolge auf der Prüfseite geändert|„Beginnt nach“ nicht übernommen/)).toHaveCount(0);
   await page.getByRole("button", { name: "Alle Ergebnisse" }).click();
   await ergebnisse.getByRole("button", { name: /^Terminplan extern/ }).click();
   await expect(page.getByRole("row", { name: /Lieferung Zukaufgewerke 8 2027-01-07/ })).toBeVisible();

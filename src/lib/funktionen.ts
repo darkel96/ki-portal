@@ -15,7 +15,7 @@ import type { Step } from "./schema";
 import type { FileInfo } from "./request";
 import type { Werte } from "./runner";
 import { PHASEN, abgleichKurz, stundenabgleich, type GuKalk, type Phase } from "./gukalk";
-import { ANNAHMEN, BEGLEITEND, TAG, alsMarkdown, bestimmendeKette, betriebsferienAus, datumAus, iso, kalender, planWochen, planen, zusammenfassen, type Einstellungen, type Paket } from "./guterminplan";
+import { ANNAHMEN, BEGLEITEND, TAG, regelZeilen, alsMarkdown, bestimmendeKette, betriebsferienAus, datumAus, iso, kalender, planWochen, planen, zusammenfassen, type Einstellungen, type Paket } from "./guterminplan";
 import { tabelleLesen, zahlAus } from "./tabelle";
 
 const KEINE_KALK = "In der hochgeladenen Datei wurde keine GU-Kalkulation erkannt. Erwartet wird die Excel-Datei der GU-Kalkulation (.xlsm oder .xlsx) mit den Reitern „PM - BL“, „Automatisierung“ und „GU-Zukauf“.";
@@ -27,7 +27,11 @@ function guKalkLesen(files: Record<string, FileInfo>): string {
   if (!k) throw new Error(KEINE_KALK);
   if (!k.arbeitspakete.length) throw new Error(LEER);
   const { hinweis, klaeren } = abgleichKurz(k);
-  const pakete = k.arbeitspakete.map((p, i) => ({ zeile: String(i + 1), gewerk: p.gewerk, phase: p.phase, vorgang: p.vorgang, stunden: p.stunden || "", tage: p.tage || "", personen: p.personen, quelle: p.quelle }));
+  // „Beginnt nach“ vorbelegt nach der Regel: man sieht die Reihenfolge und ändert nur, was nicht stimmt
+  const mitZeile = k.arbeitspakete.map((p, i) => ({ ...p, zeile: String(i + 1) }));
+  const vorRegel = regelZeilen(mitZeile);
+  const beginntNach = (p: Paket) => (BEGLEITEND.includes(p.phase) ? "begleitend" : !vorRegel.has(p) ? "" : vorRegel.get(p)!.length ? vorRegel.get(p)!.join(", ") : "Start");
+  const pakete = mitZeile.map((p) => ({ zeile: p.zeile, gewerk: p.gewerk, phase: p.phase, vorgang: p.vorgang, stunden: p.stunden || "", tage: p.tage || "", personen: p.personen, nach: beginntNach(p), quelle: p.quelle }));
   return JSON.stringify({
     kunde: k.kopf.kunde, projekt: k.kopf.projekt, angebotsnummer: k.kopf.angebotsnummer, bearbeiter: k.kopf.bearbeiter, version: k.version,
     durchlauf_wochen: k.rahmen.durchlauf_wochen || "", wochen_vor_ort: k.rahmen.wochen_vor_ort || "",
@@ -61,7 +65,7 @@ function terminplan(werte: Werte, files: Record<string, FileInfo>, extern: boole
   // Pakete ohne Stunden und Tage fallen aus dem Plan – nie still: ohne ein einziges gibt es keinen Plan, sonst einen Hinweis
   const leer = pakete.filter((p) => p.stunden <= 0 && p.tage <= 0);
   if (leer.length === pakete.length) throw new Error("Kein Arbeitspaket hat Stunden oder Tage – bitte die Tabelle „Arbeitspakete“ ergänzen.");
-  const reihenfolge = nachLesen(pakete, nachText);
+  const reihenfolge = nachLesen(pakete, nachText, regelZeilen(pakete));
   const std = zahlAus(String(werte.stunden_pro_tag ?? ""));
   // Richtung: wie gewählt; ohne Wahl rückwärts, wenn nur ein Liefertermin da ist (sonst bliebe er ungenutzt)
   const wahl = String(werte.terminierung ?? "").trim(), termin = datumAus(String(werte.liefertermin ?? ""));
@@ -117,18 +121,20 @@ function terminplan(werte: Werte, files: Record<string, FileInfo>, extern: boole
 }
 
 /**
- * Spalte „Nach Zeile“ lesen und in die Pakete schreiben: leer = Regel, „0“ oder „Start“ = ab Projektstart, sonst
- * Zeilennummern (durch Komma, Semikolon oder Leerzeichen getrennt). Gibt die Hinweise für unter den Plan zurück.
+ * Spalte „Beginnt nach“ lesen und in die Pakete schreiben: leer = Regel, „Start“ oder „0“ = ab Projektstart, sonst
+ * Zeilennummern (durch Komma, Semikolon oder Leerzeichen getrennt). Die Spalte ist nach der Regel vorbelegt: gemeldet
+ * wird nur, was davon abweicht. Gibt die Hinweise für unter den Plan zurück.
  */
-function nachLesen(pakete: Paket[], texte: string[]): string[] {
+function nachLesen(pakete: Paket[], texte: string[], vorRegel: Map<Paket, string[]>): string[] {
+  const gleich = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
   const zeilen = new Map(pakete.filter((p) => p.zeile).map((p) => [p.zeile!, p]));
   const geaendert: string[] = [], fehler: string[] = [];
   pakete.forEach((p, i) => {
     const t = texte[i];
     if (!t) return;
     const wer = p.zeile ? `Zeile ${p.zeile}` : p.vorgang;
-    if (BEGLEITEND.includes(p.phase)) { fehler.push(`${wer}: ${p.phase} begleitet das Projekt und hat keine Vorgänger`); return; }
-    if (/^(0|start|-)$/i.test(t)) { p.nach = []; geaendert.push(`${wer} ab Projektstart`); return; }
+    if (BEGLEITEND.includes(p.phase)) { if (!/^begleitend$/i.test(t)) fehler.push(`${wer}: ${p.phase} begleitet das Projekt und hat keine Vorgänger`); return; }
+    if (/^(0|start|-)$/i.test(t)) { if (!gleich([], vorRegel.get(p) ?? [""])) { p.nach = []; geaendert.push(`${wer} ab Projektstart`); } return; }
     const ok: string[] = [];
     for (const z of t.split(/[\s,;]+/).filter(Boolean)) {
       const ziel = zeilen.get(z);
@@ -138,10 +144,10 @@ function nachLesen(pakete: Paket[], texte: string[]): string[] {
       else if (ziel.stunden <= 0 && ziel.tage <= 0) fehler.push(`${wer}: Zeile ${z} hat keine Stunden oder Tage und steht nicht im Plan`);
       else ok.push(z);
     }
-    if (ok.length) { p.nach = ok; geaendert.push(`${wer} nach Zeile ${ok.join(", ")}`); }
+    if (ok.length && !gleich(ok, vorRegel.get(p) ?? [""])) { p.nach = ok; geaendert.push(`${wer} beginnt nach Zeile ${ok.join(", ")}`); }
   });
   return [
-    ...(fehler.length ? [`**„Nach Zeile“ nicht übernommen:** ${fehler.join("; ")}. Dort gilt die Regel.`] : []),
+    ...(fehler.length ? [`**„Beginnt nach“ nicht übernommen:** ${fehler.join("; ")}. Dort gilt die Regel.`] : []),
     ...(geaendert.length ? [`Reihenfolge auf der Prüfseite geändert: ${geaendert.join("; ")}.`] : []),
   ];
 }
