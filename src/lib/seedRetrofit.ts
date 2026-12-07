@@ -13,6 +13,7 @@
  */
 import { AppSchema, type App, type Block } from "./schema";
 import { PHASEN } from "./gukalk";
+import { EINSATZORTE } from "./feiertage";
 
 let n = 0;
 const id = () => `rt-b${++n}`;
@@ -72,8 +73,11 @@ export function retrofitApp(): App {
         feld("select", { label: "Terminierung", key: "terminierung", optionen: ["Vorwärts ab Projektstart", "Rückwärts vom Liefertermin"], hilfe: "Vorwärts: Der Plan beginnt am Projektstart. Rückwärts: Die Übergabe liegt am Liefertermin, der Hub rechnet den spätesten Projektstart. Leer = rückwärts, wenn nur ein Liefertermin und kein Projektstart angegeben ist, sonst vorwärts." }),
         feld("date", { label: "Projektstart", key: "projektstart", hilfe: "Für „Vorwärts“: Ab diesem Tag wird geplant (Montag bis Freitag). Leer = eine Woche nach heute." }),
         feld("date", { label: "Liefertermin", key: "liefertermin", pflichtWenn: "terminierung=Rückwärts vom Liefertermin", hilfe: "Für „Rückwärts“: An diesem Tag (oder dem Werktag davor) ist die Übergabe. Bei „Vorwärts“ zeigt der Plan, ob die Übergabe ihn hält." }),
-        feld("number", { label: "Stunden je Arbeitstag", key: "stunden_pro_tag", placeholder: "8", hilfe: "Leer = 8 Stunden." }),
-        feld("input", { label: "Betriebsferien", key: "betriebsferien", placeholder: "24.12.2026–06.01.2027; 02.08.2027–13.08.2027", hilfe: "Zeiträume ohne Arbeit, durch Semikolon getrennt. Feiertage in Baden-Württemberg rechnet der Hub selbst heraus." }),
+        feld("number", { label: "Stunden je Arbeitstag im Haus", key: "stunden_pro_tag", placeholder: "8", hilfe: "Büro und Werkstatt: reine Arbeitszeit je Person, höchstens 10 (Arbeitszeitgesetz), Pausen kommen dazu. Leer = 8 Stunden." }),
+        feld("number", { label: "Stunden je Arbeitstag auf der Baustelle", key: "stunden_vor_ort", placeholder: "10", hilfe: "Montage, Installation, Inbetriebnahme, Baustellenleitung: reine Arbeitszeit je Person, höchstens 10 (Arbeitszeitgesetz), Pausen kommen dazu. Leer = 10 Stunden." }),
+        feld("input", { label: "Betriebsferien", key: "betriebsferien", placeholder: "24.12.2026–06.01.2027; 02.08.2027–13.08.2027", hilfe: "Zeiträume, in denen KSCA nicht arbeitet – im Büro und vor Ort. Durch Semikolon getrennt. Feiertage rechnet der Hub selbst heraus." }),
+        feld("select", { label: "Einsatzort", key: "einsatzort", optionen: EINSATZORTE, hilfe: "Land bzw. Bundesland der Baustelle. Vor Ort – Lieferung, Montage, Installation, Inbetriebnahme, Baustellenleitung, Übergabe – gelten seine Feiertage, im Büro und in der Werkstatt die in Baden-Württemberg. Leer = Baden-Württemberg." }),
+        feld("input", { label: "Weitere freie Tage vor Ort", key: "frei_vor_ort", placeholder: "15.08.2027; 24.12.2027–31.12.2027", hilfe: "Tage, an denen beim Kunden nicht gearbeitet werden kann: regionale oder kantonale Feiertage, die die Liste nicht kennt, Werksferien oder Stillstände des Kunden. Durch Semikolon getrennt." }),
       ]),
     ]),
     // Eigene Seite: Die Tabelle bekommt die volle Höhe (Füll-Modus), nur ihre Zeilen scrollen

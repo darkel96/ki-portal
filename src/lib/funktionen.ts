@@ -8,14 +8,19 @@
  *   wochen_vor_ort, arbeitspakete (Liste), hinweise.
  * - "gu-terminplan-intern" / "-extern": rechnet den Terminplan aus den Feldern arbeitspakete (Tabelle mit zeile,
  *   gewerk, phase, vorgang, stunden, tage, personen, nach), terminierung (Auswahl vorwärts/rückwärts), projektstart
- *   bzw. liefertermin (Datum), stunden_pro_tag (Zahl) und betriebsferien (Text); der interne vergleicht mit
+ *   bzw. liefertermin (Datum), stunden_pro_tag und stunden_vor_ort (Zahl, im Haus bzw. auf der Baustelle, höchstens 10), betriebsferien (Text), einsatzort (Auswahl aus
+ *   feiertage.ts) und frei_vor_ort (Text); der interne vergleicht mit
  *   durchlauf_wochen. Alte Tabellen mit der Spalte „wochen“ statt „tage“ rechnet er um.
  */
 import type { Step } from "./schema";
 import type { FileInfo } from "./request";
 import type { Werte } from "./runner";
 import { PHASEN, abgleichKurz, stundenabgleich, type GuKalk, type Phase } from "./gukalk";
-import { ANNAHMEN, BEGLEITEND, TAG, regelZeilen, alsMarkdown, bestimmendeKette, betriebsferienAus, datumAus, iso, kalender, planWochen, planen, zusammenfassen, type Einstellungen, type Paket } from "./guterminplan";
+import { ANNAHMEN, BEGLEITEND, TAG, regelZeilen, alsMarkdown, bestimmendeKette, betriebsferienAus, datumAus, iso, kalenderFuer, planWochen, planen, zusammenfassen, type Einstellungen, type Paket } from "./guterminplan";
+import { EINSATZORTE } from "./feiertage";
+
+/** Höchstens 10 Stunden Arbeitszeit am Tag (Arbeitszeitgesetz § 3) */
+const MAX_STUNDEN = 10;
 import { tabelleLesen, zahlAus } from "./tabelle";
 
 const KEINE_KALK = "In der hochgeladenen Datei wurde keine GU-Kalkulation erkannt. Erwartet wird die Excel-Datei der GU-Kalkulation (.xlsm oder .xlsx) mit den Reitern „PM - BL“, „Automatisierung“ und „GU-Zukauf“.";
@@ -71,9 +76,16 @@ function terminplan(werte: Werte, files: Record<string, FileInfo>, extern: boole
   const wahl = String(werte.terminierung ?? "").trim(), termin = datumAus(String(werte.liefertermin ?? ""));
   const automatisch = !wahl && !String(werte.projektstart ?? "").trim() && termin !== null;
   const rueckwaerts = /^r[üu]ckw/i.test(wahl) || automatisch;
-  const e: Einstellungen = { projektstart: String(werte.projektstart ?? ""), stundenProTag: Number.isNaN(std) || std <= 0 ? 8 : std, betriebsferien: String(werte.betriebsferien ?? ""),
-    richtung: rueckwaerts ? "rückwärts" : "vorwärts", liefertermin: String(werte.liefertermin ?? "") };
+  const ort = String(werte.einsatzort ?? "").trim(), stdOrt = zahlAus(String(werte.stunden_vor_ort ?? ""));
+  const stunden = (n: number, leer: number) => (Number.isNaN(n) || n <= 0 ? leer : Math.min(n, MAX_STUNDEN));
+  const e: Einstellungen = { projektstart: String(werte.projektstart ?? ""), stundenProTag: stunden(std, 8), stundenVorOrt: stunden(stdOrt, 10), betriebsferien: String(werte.betriebsferien ?? ""),
+    richtung: rueckwaerts ? "rückwärts" : "vorwärts", liefertermin: String(werte.liefertermin ?? ""), einsatzort: ort, freiVorOrt: String(werte.frei_vor_ort ?? "") };
   const annahmen = [...ANNAHMEN];
+  const zuViel = [std > MAX_STUNDEN ? `im Haus ${std.toLocaleString("de-DE")}` : "", stdOrt > MAX_STUNDEN ? `auf der Baustelle ${stdOrt.toLocaleString("de-DE")}` : ""].filter(Boolean);
+  if (zuViel.length) annahmen.unshift(`**Stunden je Arbeitstag auf ${MAX_STUNDEN} begrenzt:** eingetragen ${zuViel.join(", ")} – mehr erlaubt das Arbeitszeitgesetz nicht.`);
+  if (ort && !EINSATZORTE.includes(ort)) annahmen.unshift(`**Einsatzort „${ort}“ unbekannt:** vor Ort ohne Feiertage gerechnet – bitte aus der Liste wählen oder die Feiertage unter „Weitere freie Tage vor Ort“ eintragen.`);
+  const freiUnklar = betriebsferienAus(e.freiVorOrt ?? "").unklar;
+  if (freiUnklar.length) annahmen.unshift(`**Freie Tage vor Ort nicht erkannt:** ${freiUnklar.join("; ")} – bitte als „15.08.2027“ oder „24.12.2027–31.12.2027“ eintragen, mehrere durch Semikolon getrennt.`);
   if (!rueckwaerts && !e.projektstart.trim()) annahmen.unshift("Kein Projektstart angegeben: Start eine Woche nach heute.");
   annahmen.unshift(...reihenfolge);
   const { unklar } = betriebsferienAus(e.betriebsferien ?? "");
@@ -92,7 +104,7 @@ function terminplan(werte: Werte, files: Record<string, FileInfo>, extern: boole
       : `Rückwärts geplant: Übergabe ${ende} (Liefertermin ${iso(termin!)}), spätester Projektstart ${start}${warum}.`);
   } else if (termin !== null) {
     // Vorwärts mit Liefertermin: hält die Übergabe ihn?
-    const kal = kalender(e), ziel = kal.werktagBis(termin), ue = Date.parse(ende);
+    const kal = kalenderFuer(e).ort, ziel = kal.werktagBis(termin), ue = Date.parse(ende);   // Übergabe vor Ort
     annahmen.unshift(ue > ziel
       ? `**Liefertermin überschritten:** Vorwärts ab ${start} gerechnet, liegt die Übergabe am ${ende} – ${kal.werktage(ziel + TAG, ue)} Werktage nach dem Liefertermin ${iso(termin)}.`
       : `Vorwärts geplant: Übergabe ${ende}, ${kal.werktage(ue + TAG, ziel)} Werktage vor dem Liefertermin ${iso(termin)}.`);

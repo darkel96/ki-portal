@@ -211,8 +211,14 @@ Vorlage „Retrofit-Terminplan (GU-Kalkulation)“ (`src/lib/seedRetrofit.ts`, A
   Werktage; beide mit Gantt und Vorgangstabelle für den MS-Project-Export. Die Annahmen stehen unter jedem Plan.
   Projektleitung läuft über das ganze Projekt, die Baustellenleitung von der ersten Arbeit vor Ort bis zur Übergabe;
   weicht diese Zeit um eine Woche oder mehr von den Wochen vor Ort der Kalkulation ab, steht es unter dem Plan.
-- Kalender: Montag bis Freitag ohne Feiertage in Baden-Württemberg (mit Ostern gerechnet) und ohne die Betriebsferien
-  von der Seite „Projekt“. MS Project rechnet mit seinem eigenen Kalender nach – der Hinweis steht unter dem Plan.
+- Kalender: Montag bis Freitag ohne Feiertage und ohne die Betriebsferien von der Seite „Projekt“, in zwei Kalendern.
+  Büro und Werkstatt: Feiertage in Baden-Württemberg. Vor Ort (Lieferung, Montage, Installation, Inbetriebnahme,
+  Baustellenleitung, Übergabe): Feiertage des Einsatzorts (`src/lib/feiertage.ts` – Bundesländer, Nachbarländer,
+  Großbritannien, USA, mit Ostern und Ersatztagen gerechnet) und die „Weiteren freien Tage vor Ort“. MS Project rechnet
+  mit seinem eigenen Kalender nach – der Hinweis steht unter dem Plan.
+- Stunden je Arbeitstag getrennt: im Haus (leer = 8) und auf der Baustelle (leer = 10), beide höchstens 10 nach
+  Arbeitszeitgesetz – mehr wird begrenzt und unter dem Plan gemeldet. Gemeint ist reine Arbeitszeit, Pausen kommen dazu.
+- Auswahllisten (`select`) haben bis zu 40 Optionen, Auswahlknöpfe (`radio`) bis zu 20.
 - Regel für die Abhängigkeiten: Geräte (Regalbediengerät, Shuttle, Fördertechnik, EBB, Sorter) werden nach Regal und Stahlbau
   montiert; eine Installation wartet auf Elektrokonstruktion, Werkstatt und die Zukauf-Montagen ihres Gewerks (erkannt
   am Abschnittsnamen, nicht am Lieferanten), nicht auf die Software; die Inbetriebnahme wartet auf beides.
