@@ -239,6 +239,19 @@ a.tile:hover .tile-go svg { transform: translateX(5px); }
 .o-field.err input, .o-field.err textarea, .o-field.err select { border-color: var(--danger); }
 /* Prüfseite: von der KI nicht eindeutig gelesen, bitte prüfen */
 .o-field.klaeren input, .o-field.klaeren textarea, .o-field.klaeren select { border-color: #d98c00; background: color-mix(in srgb, #f5a800 9%, var(--app-bg)); }
+/* Auswahllisten: aufgeklappt im Stil der App statt der Liste des Betriebssystems (Edge/Chrome ab 135; sonst bleibt die native Liste) */
+@supports (appearance: base-select) {
+  .o-field select, .o-field select::picker(select) { appearance: base-select; }
+  .o-field select { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; cursor: pointer; }
+  .o-field select::picker-icon { color: var(--app-muted); transition: rotate .15s; }
+  .o-field select:open::picker-icon { rotate: 180deg; }
+  .o-field select::picker(select) { margin-top: 4px; padding: 6px; max-height: min(360px, 60vh); border: 1px solid var(--app-line); border-radius: var(--app-radius); background: var(--app-bg); color: var(--app-ink); box-shadow: 0 10px 30px rgb(0 0 0 / 14%); }
+  .o-field select option { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 6px; font-size: 14px; cursor: pointer; }
+  .o-field select option:hover, .o-field select option:focus-visible { outline: none; background: var(--app-soft); }
+  .o-field select option:checked { font-weight: 600; color: var(--app-accent); background: color-mix(in srgb, var(--app-accent) 8%, transparent); }
+  .o-field select option::checkmark { order: 1; margin-left: auto; color: var(--app-accent); }
+  .o-field select option[value=""] { color: var(--app-muted); }
+}
 .o-ki-hinweis { color: var(--app-ink); }
 .o-ki-hinweis.klaeren { color: #7a4d00; }
 .o-klaeren-marke { display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: 999px; background: #f5a800; color: #1a1200; font-size: 11px; font-weight: 700; letter-spacing: .02em; vertical-align: 1px; }
