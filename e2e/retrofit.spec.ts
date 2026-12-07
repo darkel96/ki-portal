@@ -20,9 +20,9 @@ export const BLAETTER: Record<string, Record<number, Zeile>> = {
     17: spalten({ B: "Teilprojektleiter Automatisierung (TPL AUT)", E: 16 }), 18: spalten({ B: "Elektrokonstruktion (HW)", E: 40 }),
     19: spalten({ B: "Werkstatt - Ausbildung", E: 12 }), 20: spalten({ B: "Werkstatt ohne Ausbildung", E: 8 }), 21: spalten({ B: "Automatisierung (SW)", E: 80 }),
     22: spalten({ B: "Installation (durch KSCA Leingarten Mitarbeiter)", E: 80 }), 23: spalten({ B: "Fahrzeit Installation (durch KSCA Leingarten Mitarbeiter)", E: 10 }),
-    24: spalten({ B: "Inbetriebnahme (AUT)", E: 40 }), 33: spalten({ B: "Inbetriebnahme (AUT)", D: "Wochenendarbeiten", E: 8 }),
+    24: spalten({ B: "Inbetriebnahme (AUT)", E: 40 }), 25: spalten({ B: "Werkstatt inkl. Ausbildung IBN-Unterstützung auf Baustelle", E: 8 }), 33: spalten({ B: "Inbetriebnahme (AUT)", D: "Wochenendarbeiten", E: 8 }),
     53: spalten({ B: "Visualisierung - Software", E: 24 }), 54: spalten({ B: "Visualisierung - Inbetriebnahme", E: 6 }),
-    63: spalten({ B: "IT- Software", E: 40 }), 65: spalten({ B: "IT- Inbetriebnahme", E: 16 }), 74: spalten({ B: "Summe KSCA Leingarten Leistungen", E: 596 }),
+    63: spalten({ B: "IT- Software", E: 40 }), 65: spalten({ B: "IT- Inbetriebnahme", E: 16 }), 74: spalten({ B: "Summe KSCA Leingarten Leistungen", E: 604 }),
   },
   // „Anzahl Wochen vor Ort“ steht bei Baustellenleitung und SIM: die leere SIM-Zeile darf die 4 Wochen nicht überschreiben
   "PM - BL": {
@@ -39,6 +39,7 @@ export const BLAETTER: Record<string, Record<number, Zeile>> = {
     12: spalten({ D: "Installation (durch KSCA Leingarten Mitarbeiter)", H: "Lohn", I: 80 }),
     13: spalten({ D: "Fahrzeit Installation (durch KSCA Leingarten Mitarbeiter)", H: "Lohn", I: 10 }),
     14: spalten({ D: "Inbetriebnahme (AUT)", H: "Lohn", I: 40 }),
+    15: spalten({ D: "Werkstatt inkl. Ausbildung IBN-Unterstützung auf Baustelle", H: "Lohn", I: 8 }),
     19: spalten({ D: "Inbetriebnahme (AUT)", E: "Wochenendarbeiten", H: "Lohn", I: 8 }),
     27: spalten({ D: "Summe Lohn", H: "Lohn", I: 290 }),
   },
@@ -74,11 +75,13 @@ test("GU-Kalkulation: Leser findet Stunden und Zukaufzeiten, keine Preise; Termi
     // Ohne die Spalte „Stunden“ in „Angebotskalk“: Eingabefelder und Abschnittssummen von „PM - BL“
     const ohne = gk.guKalkLesen(sheets.map((s) => (s.sheet === "Angebotskalk" ? { ...s, data: s.data.map((z, i) => (i === 6 ? [] : z)) } : s)));
     const e = { projektstart: "2027-01-04", stundenProTag: 8 };
-    const plan = tp.planen(k.arbeitspakete.map((p) => ({ ...p, personen: p.vorgang.startsWith("Installation") ? 2 : 1 })), e);
+    const plan = tp.planen(k.arbeitspakete, e);                                       // Personen schlägt der Leser vor
     const md = tp.alsMarkdown("Terminplan (intern)", plan, e, tp.ANNAHMEN);
-    const ferien = tp.planen(k.arbeitspakete.map((p) => ({ ...p, personen: 1 })), { ...e, betriebsferien: "11.01.2027" });
+    const ferien = tp.planen(k.arbeitspakete, { ...e, betriebsferien: "11.01.2027" });
+    // „Wochen“ in der Zelle: Lieferzeit 7, Montagezeit 5 Tage je Woche
+    const wochen = gk.guKalkLesen(sheets.map((s) => (s.sheet === "GU-Zukauf" ? { ...s, data: s.data.map((z, i) => (i === 10 ? Object.assign([...z], { 13: "4 Wochen", 14: "1 Woche" }) : z)) } : s)));
     const bw = tp.feiertageBW(2027);
-    return { ist: gk.istGuKalk(sheets), k, ohne, text: gk.guKalkText(k), kurz: gk.abgleichKurz(k), plan, md, extern: tp.zusammenfassen(plan), vorgaenge: ms.vorgaengeAus(md).length,
+    return { ist: gk.istGuKalk(sheets), k, ohne, wochen: wochen.arbeitspakete.filter((p) => /RBG/.test(p.vorgang)).map((p) => `${p.phase}|${p.tage}`), text: gk.guKalkText(k), kurz: gk.abgleichKurz(k), plan, md, extern: tp.zusammenfassen(plan), vorgaenge: ms.vorgaengeAus(md).length,
       kette: tp.bestimmendeKette(plan).map((v) => v.nr), ferien: ferien.find((v) => v.name.startsWith("Elektrokonstruktion"))!.ende,
       feiertage: [bw.get("2027-03-26"), bw.get("2027-05-27"), bw.get("2027-01-06"), bw.get("2027-12-24")], unklar: tp.betriebsferienAus("24.12.2026–06.01.2027; irgendwann").unklar };
   }, BLAETTER);
@@ -86,7 +89,7 @@ test("GU-Kalkulation: Leser findet Stunden und Zukaufzeiten, keine Preise; Termi
   expect(r.k.kopf).toMatchObject({ kunde: "Beispielkunde GmbH", projekt: "Retrofit Halle 3", angebotsnummer: "4711", bearbeiter: "Beispielplaner" });
   expect(r.k.rahmen).toMatchObject({ durchlauf_wochen: 20, pm_stunden: 40, cad_stunden: 16, wochen_vor_ort: 4 });
   // Stundenabgleich: alles stimmt, nur die Werkstatt weicht durch den Azubi-Faktor ab; SIM mit 0 h wird kein Paket
-  expect(r.k.stunden).toEqual({ kalkulation: 596, gelesen: 592, werkstatt: 4 });
+  expect(r.k.stunden).toEqual({ kalkulation: 604, gelesen: 600, werkstatt: 4 });
   expect(r.k.abgleich.filter((a) => a.offen)).toEqual([]);
   expect(r.k.abgleich.find((a) => a.posten === "Werkstatt")).toMatchObject({ kalkulation: 20, gelesen: 16, hinweis: expect.stringContaining("Azubi-Faktor") });
   expect(r.k.abgleich.map((a) => a.posten)).toEqual(expect.arrayContaining(["Elektrokonstruktion (HW)", "Fahrzeit Installation (durch KSCA Leingarten Mitarbeiter)", "Visualisierung - Inbetriebnahme", "IT- Software", "IT- Inbetriebnahme"]));
@@ -96,7 +99,7 @@ test("GU-Kalkulation: Leser findet Stunden und Zukaufzeiten, keine Preise; Termi
   expect(r.ohne.arbeitspakete.filter((p) => p.gewerk === "Projekt").map((p) => `${p.vorgang}|${p.stunden}|${p.quelle}`))
     .toEqual(["CAD / Layout (technische Klärung)|16|PM - BL!I16", "Projektmanagement|40|PM - BL!I10", "Baustellenleitung vor Ort|160|PM - BL!I40"]);
   expect(r.ohne.abgleich).toEqual([]);
-  const pakete = r.k.arbeitspakete.map((p) => `${p.phase}|${p.vorgang}|${p.stunden || p.wochen}`);
+  const pakete = r.k.arbeitspakete.map((p) => `${p.phase}|${p.vorgang}|${p.stunden || p.tage}`);
   expect(pakete).toEqual(expect.arrayContaining([
     "Engineering|CAD / Layout (technische Klärung)|16", "Projektleitung|Projektmanagement|40", "Baustellenleitung|Baustellenleitung vor Ort|160",
     "Projektleitung|Teilprojektleiter Automatisierung (TPL AUT)|16", "Engineering|Elektrokonstruktion (HW)|40", "Werkstatt|Werkstatt inkl. Ausbildung|16",
@@ -104,7 +107,12 @@ test("GU-Kalkulation: Leser findet Stunden und Zukaufzeiten, keine Preise; Termi
     "Engineering|IT-SW|40", "Inbetriebnahme|IT-IBN|16", "Engineering|Softwareentwicklung|24",
     "Lieferung|Lieferung Regal Gasse 1-2 (Beispiel-Stahlbau)|10", "Montage|Montage Regal Gasse 1-2 (Beispiel-Stahlbau)|3",
   ]));
-  expect(r.k.arbeitspakete).toHaveLength(16);                                         // Summen, Zusammenfassung, Fahrzeit, WE nicht
+  expect(r.k.arbeitspakete).toHaveLength(17);
+  // Zwei Personen bei Installation und IBN-Unterstützung der Werkstatt (Fachseite, 07.12.2026), sonst eine
+  const personen = Object.fromEntries(r.k.arbeitspakete.map((p) => [p.vorgang, p.personen]));
+  expect(personen).toMatchObject({ "Installation (durch KSCA Leingarten Mitarbeiter)": 2, "Werkstatt inkl. Ausbildung IBN-Unterstützung auf Baustelle": 2, "Werkstatt inkl. Ausbildung": 1, "Elektrokonstruktion (HW)": 1, "IT-IBN": 1 });
+  expect(r.k.arbeitspakete.find((p) => p.phase === "Baustellenleitung")!.tage).toBe(20);   // 4 Wochen vor Ort
+  expect(r.wochen).toEqual(["Lieferung|28", "Montage|5"]);                                         // Summen, Zusammenfassung, Fahrzeit, WE nicht
   expect(r.k.hinweise.join(" ")).toMatch(/Fahrzeiten: 10 h.*Wochenendarbeiten: 8 h|Wochenendarbeiten: 8 h.*Fahrzeiten: 10 h/);
   expect(r.text).not.toContain("98765");                                               // kein Preis im Text für die KI
 
@@ -119,7 +127,8 @@ test("GU-Kalkulation: Leser findet Stunden und Zukaufzeiten, keine Preise; Termi
   expect(r.md).toContain("excludes weekends 2027-01-06");
   expect(v("Werkstatt")).toMatchObject({ anfang: "2027-01-12", ende: "2027-01-13", vorgaenger: [v("Elektrokonstruktion").nr] });
   expect(v("CAD")).toMatchObject({ anfang: "2027-01-04", ende: "2027-01-05" });
-  expect(v("Lieferung")).toMatchObject({ anfang: "2027-01-07", dauer: 50, vorgaenger: [v("CAD").nr] });
+  // Lieferzeit 10 Kalendertage ab Donnerstag 07.01.: letzter Liefertag Samstag 16.01., da am Montag 18.01.
+  expect(v("Lieferung")).toMatchObject({ anfang: "2027-01-07", ende: "2027-01-18", dauer: 8, vorgaenger: [v("CAD").nr] });
   expect(v("Montage").anfang > v("Lieferung").ende).toBe(true);
   // Regalbediengerät erst nach dem Regal; die Fördertechnik wartet nicht auf das RBG, obwohl der Lieferant so heißt
   expect(v("Montage RBG").vorgaenger).toEqual(expect.arrayContaining([v("Montage Regal").nr, v("Lieferung RBG").nr]));
@@ -166,8 +175,61 @@ test("Keine stillen Nullen: leere Kalkulation und Pakete ohne Stunden werden gem
     };
   });
   expect(r.lesen).toMatch(/keine Stunden, Liefer- oder Montagezeiten gefunden.*in Excel öffnen und speichern/);
-  expect(r.alleLeer).toMatch(/Kein Arbeitspaket hat Stunden oder Wochen/);
-  expect(r.plan).toContain("Ohne Stunden und Wochen, nicht eingeplant:** AUT FT: Inbetriebnahme");
+  expect(r.alleLeer).toMatch(/Kein Arbeitspaket hat Stunden oder Tage/);
+  expect(r.plan).toContain("Ohne Stunden und Tage, nicht eingeplant:** AUT FT: Inbetriebnahme");
+});
+
+test("Abgestimmt mit der Fachseite: Lieferzeit in Kalendertagen, Reihenfolge je Projekt, rückwärts vom Liefertermin", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "reine Logik: einmal reicht");
+  await page.goto("/");
+  const r = await page.evaluate(async () => {
+    const { funktionAusfuehren } = await import("/src/lib/funktionen.ts");
+    const fehler = (f: () => unknown) => { try { f(); return ""; } catch (e) { return (e as Error).message; } };
+    const schritt = { id: "s", name: "Schritt", key: "s", art: "funktion", funktion: "gu-terminplan-intern", format: "markdown", prompt: "" } as never;
+    const zeilen = (nach: Record<string, string> = {}) => [
+      { zeile: "1", gewerk: "AUT FT", phase: "Engineering", vorgang: "Elektrokonstruktion", stunden: "40", personen: "1" },
+      { zeile: "2", gewerk: "Zukauf Regal", phase: "Lieferung", vorgang: "Lieferung Regal", tage: "10" },
+      { zeile: "3", gewerk: "Zukauf Regal", phase: "Montage", vorgang: "Montage Regal", tage: "3" },
+      { zeile: "4", gewerk: "AUT FT", phase: "Installation", vorgang: "Installation", stunden: "32", personen: "2" },
+      { zeile: "5", gewerk: "AUT FT", phase: "Inbetriebnahme", vorgang: "Inbetriebnahme", stunden: "16", personen: "1" },
+    ].map((z) => ({ ...z, nach: nach[z.zeile] ?? "" }));
+    const plan = (werte: Record<string, string>, nach?: Record<string, string>) =>
+      funktionAusfuehren(schritt, { projektstart: "2027-01-04", ...werte, arbeitspakete: JSON.stringify({ zeilen: zeilen(nach), zusatz: [] }) }, {}) as string;
+    // Vorgangstabelle: Name → [Nr, Dauer, Anfang, Ende, Vorgänger]
+    const tabelle = (md: string) => Object.fromEntries(md.split("\n").filter((l) => /^\| \d+ \|/.test(l)).map((l) => l.split("|").map((x) => x.trim())).map((c) => [c[2], { nr: c[1], dauer: c[3], anfang: c[4], ende: c[5], vor: c[6] }]));
+    const regel = plan({}), ferien = plan({ betriebsferien: "11.01.2027–12.01.2027" });
+    const geaendert = plan({}, { "4": "1", "5": "0", "3": "9" });
+    const rueck = plan({ terminierung: "Rückwärts vom Liefertermin", liefertermin: "2027-03-06" });
+    return {
+      regel: tabelle(regel), ferien: tabelle(ferien), geaendert: tabelle(geaendert), geaendertText: geaendert, rueck, rueckTab: tabelle(rueck),
+      zuSpaet: plan({ terminierung: "Rückwärts vom Liefertermin", liefertermin: "2020-01-10" }),
+      ohneTermin: fehler(() => plan({ terminierung: "Rückwärts vom Liefertermin" })),
+      kreis: fehler(() => plan({}, { "4": "5", "5": "4" })),
+      alt: tabelle(funktionAusfuehren(schritt, { projektstart: "2027-01-04", arbeitspakete: JSON.stringify({ zeilen: [{ gewerk: "Zukauf Regal", phase: "Lieferung", vorgang: "Lieferung Regal", wochen: "2" }], zusatz: [] }) }, {}) as string),
+    };
+  });
+  // 10 Kalendertage ab Montag 04.01.: da am Mittwoch 13.01. (als Arbeitstage wäre es der 18.01.); Betriebsferien verlängern die Lieferung nicht
+  expect(r.regel["Lieferung Regal"]).toMatchObject({ anfang: "2027-01-04", ende: "2027-01-13" });
+  expect(r.ferien["Lieferung Regal"]).toMatchObject({ ende: "2027-01-13" });
+  expect(r.regel["Montage Regal"]).toMatchObject({ anfang: "2027-01-14", ende: "2027-01-18", dauer: "3" });         // Arbeitstage
+  expect(r.regel["Installation"]).toMatchObject({ anfang: "2027-01-19", dauer: "2" });                            // 32 h ÷ (8 h × 2)
+  expect(r.regel["Installation"].vor.split(";")).toEqual(expect.arrayContaining([r.regel["Elektrokonstruktion"].nr, r.regel["Montage Regal"].nr]));
+  // „Nach Zeile“: Installation nur nach der Elektrokonstruktion, Inbetriebnahme ab Projektstart; unbekannte Zeile gemeldet
+  expect(r.geaendert["Installation"]).toMatchObject({ anfang: "2027-01-12", vor: r.geaendert["Elektrokonstruktion"].nr });
+  expect(r.geaendert["Inbetriebnahme"]).toMatchObject({ anfang: "2027-01-04", vor: "" });
+  expect(r.geaendertText).toContain("Reihenfolge auf der Prüfseite geändert: Zeile 4 nach Zeile 1; Zeile 5 ab Projektstart.");
+  expect(r.geaendertText).toContain("Zeile 3: Zeile 9 gibt es nicht");
+  expect(r.kreis).toMatch(/Kreis: Zeile [45] → Zeile [45] → Zeile [45]\. Bitte in der Spalte „Nach Zeile“ auflösen/);
+  // Rückwärts: Liefertermin Samstag 06.03. → spätestens Freitag 05.03. Mit 10 Kalendertagen Lieferzeit kommt die Lieferung
+  // nie an einem Dienstag an, eine Übergabe am Freitag ist so nicht erreichbar: der späteste erreichbare Tag ist Donnerstag 04.03.
+  expect(r.rueckTab["Übergabe"]).toMatchObject({ anfang: "2027-03-04" });
+  expect(r.rueck).toMatch(/Rückwärts geplant: Übergabe 2027-03-04 \(Liefertermin 2027-03-06\), spätester Projektstart 2027-0[12]-\d\d\./);
+  const start = Object.values(r.rueckTab).map((v) => v.anfang).sort()[0];
+  expect(start > "2027-01-04").toBe(true);
+  expect(r.zuSpaet).toContain("Liefertermin so nicht zu halten");
+  expect(r.ohneTermin).toMatch(/fehlt der Liefertermin/);
+  // Tabellen von früher mit „Wochen“: Lieferzeit 2 Wochen = 14 Kalendertage
+  expect(r.alt["Lieferung Regal"]).toMatchObject({ anfang: "2027-01-04", ende: "2027-01-18" });
 });
 
 test("Funktionsschritte überstehen Speichern und Laden (sanitize)", async ({ page }, info) => {
@@ -201,13 +263,15 @@ test("Retrofit-Terminplan: Kalkulation hochladen, prüfen, Terminpläne ohne KI,
   // Die Tabelle ist bearbeitbar: Werte stehen in Eingabefeldern
   await expect(page.getByRole("row", { name: /Elektrokonstruktion \(HW\) 40/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /Lieferung Regal Gasse 1-2 \(Beispiel-Stahlbau\)/ })).toBeVisible();
-  await expect(page.getByText(/Eigenleistung laut Kalkulation 596 h, gelesen 592 h/)).toBeVisible();   // Stundenabgleich unter der Tabelle
+  await expect(page.getByText(/Eigenleistung laut Kalkulation 604 h, gelesen 600 h/)).toBeVisible();   // Stundenabgleich unter der Tabelle
   expect(await page.content()).not.toContain("98765");
   // Die Tabelle steht allein auf der Seite und bekommt deren Höhe (Füll-Modus)
   await page.setViewportSize({ width: 1920, height: 911 });
   expect((await page.locator(".o-tab-rahmen").boundingBox())!.height).toBeGreaterThan(350);
-  // Zwei Personen bei der Installation: 80 h werden 5 statt 10 Tage
-  await page.getByRole("row", { name: /^AUT .*Installation \(durch/ }).getByRole("textbox", { name: /^Personen/ }).fill("2");
+  // Zwei Personen bei der Installation sind vorbelegt (80 h werden 5 statt 10 Tage); „Nach Zeile“ ist leer = Regel
+  const installation = page.getByRole("row", { name: /AUT .*Installation \(durch/ });
+  await expect(installation.getByRole("textbox", { name: /^Personen/ })).toHaveValue("2");
+  await expect(installation.getByRole("textbox", { name: /^Nach Zeile/ })).toHaveValue("");
   await weiter();
   // Beide Pläne und die Planprüfung stehen als Kacheln in der Ergebnisübersicht; die Pläne ohne KI in unter einer Sekunde
   const ergebnisse = page.getByRole("region", { name: "Ergebnisse" });
@@ -222,9 +286,9 @@ test("Retrofit-Terminplan: Kalkulation hochladen, prüfen, Terminpläne ohne KI,
   await expect(page.getByRole("row", { name: /Installation \(durch KSCA Leingarten Mitarbeiter\) 5 / })).toBeVisible();
   await expect(page.getByText(/Nicht eingeplant – 110- FT- Paletten: Fahrzeiten: 10 h/)).toBeVisible();
   await expect(page.getByRole("row", { name: /^Werkstatt 20 16 / })).toBeVisible();                    // Stundenabgleich unter dem Plan
-  await expect(page.getByRole("row", { name: /Eigenleistung gesamt 596 592 .*Azubi-Faktor/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Eigenleistung gesamt 604 600 .*Azubi-Faktor/ })).toBeVisible();
   await page.getByRole("button", { name: "Alle Ergebnisse" }).click();
   await ergebnisse.getByRole("button", { name: /^Terminplan extern/ }).click();
-  await expect(page.getByRole("row", { name: /Lieferung Zukaufgewerke 50 2027-01-07/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Lieferung Zukaufgewerke 8 2027-01-07/ })).toBeVisible();
   expect(kiAufrufe).toEqual([]);
 });

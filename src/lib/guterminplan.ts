@@ -5,8 +5,12 @@
  * Annahmen (stehen auch unter dem Plan und lassen sich auf der Prüfseite ändern):
  * - Arbeitstage Montag bis Freitag ohne Feiertage in Baden-Württemberg und ohne Betriebsferien; Stunden ÷ (Stunden je
  *   Tag × Personen), aufgerundet, mindestens 1 Tag.
- * - Liefer- und Montagezeiten im GU-Zukauf sind Wochen (× 5 Arbeitstage).
- * - Reihenfolge: Engineering ab Projektstart parallel → Werkstatt nach der Elektrokonstruktion des Gewerks;
+ * - Lieferzeiten im GU-Zukauf sind Kalendertage (auch Wochenende, Feiertage und Betriebsferien), die Lieferung ist am
+ *   nächsten Werktag da; Montagezeiten sind Arbeitstage.
+ * - Terminierung vorwärts ab Projektstart oder rückwärts: Übergabe am Liefertermin, der Hub sucht den spätesten Start.
+ * - Reihenfolge nach der Regel unten; je Paket lässt sie sich überschreiben (Paket.nach: Zeilen, die vorher fertig
+ *   sein müssen; leer = ab Projektstart).
+ * - Regel: Engineering ab Projektstart parallel → Werkstatt nach der Elektrokonstruktion des Gewerks;
  *   Lieferung Zukauf nach der technischen Klärung (CAD/Layout) → Montage Zukauf (Geräte wie Regalbediengeräte erst
  *   nach Regal und Stahlbau) → Installation nach Elektrokonstruktion, Werkstatt und den Montagen, die das Gewerk
  *   betreffen → Inbetriebnahme nach Installation und Software des Gewerks (IT und Visualisierung nach allen
@@ -15,10 +19,18 @@
  */
 import { PHASEN, type Phase } from "./gukalk";
 
-export type Paket = { gewerk: string; vorgang: string; phase: Phase; stunden: number; wochen: number; personen: number };
+/**
+ * tage: Lieferzeit (Kalendertage), Montagezeit (Arbeitstage), Baustellenleitung (Arbeitstage vor Ort).
+ * zeile: Nummer der Zeile auf der Prüfseite; nach: Zeilen, die vorher fertig sein müssen – fehlt es, gilt die Regel,
+ * eine leere Liste heißt „ab Projektstart“.
+ */
+export type Paket = { gewerk: string; vorgang: string; phase: Phase; stunden: number; tage: number; personen: number; zeile?: string; nach?: string[] };
 export type PlanVorgang = { nr: number; name: string; gewerk: string; phase: Phase | "Meilenstein"; anfang: string; ende: string; dauer: number; vorgaenger: number[] };
-/** betriebsferien: Freitext, z. B. „24.12.2026–06.01.2027; 02.08.2027–13.08.2027“ */
-export type Einstellungen = { projektstart: string; stundenProTag: number; betriebsferien?: string };
+/**
+ * betriebsferien: Freitext, z. B. „24.12.2026–06.01.2027; 02.08.2027–13.08.2027“.
+ * richtung „rückwärts“: Die Übergabe liegt am liefertermin (bzw. dem Werktag davor), der Projektstart ergibt sich.
+ */
+export type Einstellungen = { projektstart: string; stundenProTag: number; betriebsferien?: string; richtung?: "vorwärts" | "rückwärts"; liefertermin?: string };
 
 const TAG = 86_400_000;
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
@@ -71,19 +83,30 @@ export function kalender(e: Pick<Einstellungen, "betriebsferien">) {
   const werktage = (a: number, b: number) => { let n = 0; for (let t = a; t <= b; t += TAG) if (istWerktag(t)) n++; return n; };
   /** Freie Werktage (Mo–Fr) zwischen a und b, mit Grund */
   const freieTage = (a: number, b: number) => { const out: [string, string][] = []; for (let t = a; t <= b; t += TAG) { const d = new Date(t).getUTCDay(); const g = d !== 0 && d !== 6 ? frei(t) : undefined; if (g) out.push([iso(t), g]); } return out; };
-  return { istWerktag, werktagAb, endeNach, naechster: (t: number) => werktagAb(t + TAG), werktage, freieTage };
+  /** Letzter Werktag bis t (t selbst, wenn es einer ist) */
+  const werktagBis = (t: number) => { while (!istWerktag(t)) t -= TAG; return t; };
+  /** n Werktage weiter (n > 0) oder zurück (n < 0) */
+  const plus = (t: number, n: number) => { for (let i = 0; i < Math.abs(n); i++) { do t += Math.sign(n) * TAG; while (!istWerktag(t)); } return t; };
+  return { istWerktag, werktagAb, werktagBis, endeNach, naechster: (t: number) => werktagAb(t + TAG), werktage, freieTage, plus };
+}
+
+/** Datum aus „2027-01-04“ oder „04.01.2027“; null, wenn keins darin steht */
+export function datumAus(s: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s.trim()) ?? /^(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(s.trim());
+  if (m && m[1].length === 4) return Date.UTC(+m[1], +m[2] - 1, +m[3]);
+  return m ? Date.UTC(+m[3], +m[2] - 1, +m[1]) : null;
 }
 
 function startDatum(s: string): number {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s) ?? /^(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(s);
-  if (m && m[1].length === 4) return Date.UTC(+m[1], +m[2] - 1, +m[3]);
-  if (m) return Date.UTC(+m[3], +m[2] - 1, +m[1]);
+  const d = datumAus(s);
+  if (d !== null) return d;
   const h = new Date();
   return Date.UTC(h.getFullYear(), h.getMonth(), h.getDate()) + 7 * TAG;
 }
 
+/** Dauer in Arbeitstagen; eine Lieferung rechnet planen() in Kalendertagen */
 export const dauerTage = (p: Paket, stundenProTag: number) =>
-  p.wochen > 0 ? Math.ceil(p.wochen * 5) : Math.max(1, Math.ceil(p.stunden / (Math.max(1, stundenProTag) * Math.max(1, p.personen || 1))));
+  p.tage > 0 ? Math.ceil(p.tage) : Math.max(1, Math.ceil(p.stunden / (Math.max(1, stundenProTag) * Math.max(1, p.personen || 1))));
 
 /**
  * Welche Zukauf-Montagen betreffen ein Gewerk? Über Stichworte im Namen. Regal, Stahlbau und Bühne sind die Grundlage
@@ -100,40 +123,28 @@ export const istGrundlage = (p: Pick<Paket, "gewerk">) => {
   return !/regalbedien|\brbg\b/i.test(s) && /regalstahlbau|stahlbau|bühne|abgitterung|regalanlage|\bregale?\b/i.test(s);
 };
 
-/** Interner Plan: ein Vorgang je Arbeitspaket, gruppiert nach Gewerk */
-export function planen(pakete: Paket[], e: Einstellungen): PlanVorgang[] {
-  const k = kalender(e);
-  const t0 = k.werktagAb(startDatum(e.projektstart));
-  const std = e.stundenProTag > 0 ? e.stundenProTag : 8;
-  const arbeit = pakete.filter((p) => (p.stunden > 0 || p.wochen > 0) && PHASEN.includes(p.phase));
-  const plan: (PlanVorgang & { t1: number; t2: number })[] = [];
-  const termine = new Map<Paket, { nr: number; t2: number }>();
-  const setze = (p: Paket, nachher: Paket[]) => {
-    const vor = nachher.map((x) => termine.get(x)).filter((x): x is { nr: number; t2: number } => !!x);
-    const t1 = vor.length ? k.naechster(Math.max(...vor.map((x) => x.t2))) : t0;
-    const d = dauerTage(p, std);
-    const t2 = k.endeNach(t1, d);
-    const v = { nr: 0, name: p.vorgang, gewerk: p.gewerk, phase: p.phase, anfang: iso(t1), ende: iso(t2), dauer: d, vorgaenger: [...new Set(vor.map((x) => x.nr))], t1, t2 };
-    plan.push(v);
-    termine.set(p, { nr: -plan.length, t2 });
-    return v;
-  };
+/** Phasen, die das ganze Projekt bzw. die Arbeit vor Ort begleiten: keine Vorgänger, keine Nachfolger */
+export const BEGLEITEND: Phase[] = ["Projektleitung", "Baustellenleitung"];
+
+/** Vorgänger je Paket nach der fachlichen Regel; die Reihenfolge der Map ist eine gültige Planungsreihenfolge */
+function regel(arbeit: Paket[]): Map<Paket, Paket[]> {
+  const vor = new Map<Paket, Paket[]>();
   const von = (phase: Phase, gewerk?: string) => arbeit.filter((p) => p.phase === phase && (gewerk === undefined || p.gewerk === gewerk));
   const istIt = (g: string) => /^it-|^visualisierung/i.test(g);
   const cad = arbeit.filter((p) => p.phase === "Engineering" && /cad|layout|technische klärung/i.test(p.vorgang));
   const elektro = (g: string) => { const e = von("Engineering", g).filter((x) => /elektro|hw/i.test(x.vorgang)); return e.length ? e : von("Engineering", g); };
 
-  for (const p of von("Engineering")) setze(p, []);
-  for (const p of von("Werkstatt")) setze(p, elektro(p.gewerk));
-  for (const p of von("Lieferung")) setze(p, cad);
+  for (const p of von("Engineering")) vor.set(p, []);
+  for (const p of von("Werkstatt")) vor.set(p, elektro(p.gewerk));
+  for (const p of von("Lieferung")) vor.set(p, cad);
   // Montage nach der eigenen Lieferung; Geräte (nicht Regal/Stahlbau) zusätzlich nach allen Montagen der Grundlage
   const lieferungZu = (p: Paket) => {
     const l = von("Lieferung", p.gewerk).find((x) => x.vorgang.replace(/^Lieferung /, "") === p.vorgang.replace(/^Montage /, ""));
     return l ? [l] : von("Lieferung", p.gewerk);
   };
   const grundlage = von("Montage").filter(istGrundlage);
-  for (const p of grundlage) setze(p, lieferungZu(p));
-  for (const p of von("Montage").filter((x) => !istGrundlage(x))) setze(p, [...lieferungZu(p), ...(stichworte(p.gewerk).length ? grundlage : [])]);
+  for (const p of grundlage) vor.set(p, lieferungZu(p));
+  for (const p of von("Montage").filter((x) => !istGrundlage(x))) vor.set(p, [...lieferungZu(p), ...(stichworte(p.gewerk).length ? grundlage : [])]);
   const alleMontagen = von("Montage");
   const montagenFuer = (gewerk: string) => {
     const s = stichworte(gewerk);
@@ -141,13 +152,77 @@ export function planen(pakete: Paket[], e: Einstellungen): PlanVorgang[] {
     return alleMontagen.filter((m) => istGrundlage(m) || stichworte(m.gewerk).some((x) => s.includes(x)));
   };
   // Installation braucht Elektroplanung, Schaltschränke und die Montagen, die das Gewerk betreffen – nicht die Software
-  for (const p of von("Installation")) setze(p, [...von("Werkstatt", p.gewerk), ...elektro(p.gewerk), ...montagenFuer(p.gewerk)]);
+  for (const p of von("Installation")) vor.set(p, [...von("Werkstatt", p.gewerk), ...elektro(p.gewerk), ...montagenFuer(p.gewerk)]);
   const alleInstallationen = von("Installation");
   for (const p of von("Inbetriebnahme")) {
     const eigene = von("Installation", p.gewerk);
-    setze(p, istIt(p.gewerk) || !eigene.length ? [...von("Engineering", p.gewerk), ...alleInstallationen] : [...eigene, ...von("Engineering", p.gewerk)]);
+    vor.set(p, istIt(p.gewerk) || !eigene.length ? [...von("Engineering", p.gewerk), ...alleInstallationen] : [...eigene, ...von("Engineering", p.gewerk)]);
   }
-  for (const p of von("Dokumentation")) { const ibn = von("Inbetriebnahme", p.gewerk); setze(p, ibn.length ? ibn : von("Inbetriebnahme")); }
+  for (const p of von("Dokumentation")) { const ibn = von("Inbetriebnahme", p.gewerk); vor.set(p, ibn.length ? ibn : von("Inbetriebnahme")); }
+  return vor;
+}
+
+/**
+ * Interner Plan: ein Vorgang je Arbeitspaket, gruppiert nach Gewerk. Vorwärts ab Projektstart; rückwärts so, dass die
+ * Übergabe am Liefertermin liegt (bzw. am Werktag davor) – gesucht wird der späteste Start, der das schafft.
+ */
+export function planen(pakete: Paket[], e: Einstellungen): PlanVorgang[] {
+  const k = kalender(e);
+  if (e.richtung !== "rückwärts") return planAb(pakete, e, k, k.werktagAb(startDatum(e.projektstart)));
+  const termin = datumAus(e.liefertermin ?? "");
+  if (termin === null) throw new Error("Für die Rückwärtsterminierung fehlt der Liefertermin – bitte auf der Seite „Projekt“ eintragen.");
+  const ziel = k.werktagBis(termin);
+  const uebergabe = (plan: PlanVorgang[]) => Date.parse(plan.find((v) => v.phase === "Meilenstein")!.anfang);
+  let start = ziel, bester: { plan: PlanVorgang[]; ende: number } | null = null, letzter: PlanVorgang[] = [];
+  const versucht = new Set<number>();
+  // Die Dauer hängt am Kalender (Feiertage, Betriebsferien, Lieferungen in Kalendertagen): schrittweise annähern
+  for (let i = 0; i < 40 && !versucht.has(start); i++) {
+    versucht.add(start);
+    letzter = planAb(pakete, e, k, start);
+    const ende = uebergabe(letzter);
+    if (ende <= ziel && (!bester || ende > bester.ende)) bester = { plan: letzter, ende };
+    if (ende === ziel) break;
+    start = ende > ziel ? k.plus(start, -k.werktage(ziel + TAG, ende)) : k.plus(start, k.werktage(ende + TAG, ziel));
+  }
+  return (bester ?? { plan: letzter }).plan;
+}
+
+/** Plan ab dem Werktag t0 */
+function planAb(pakete: Paket[], e: Einstellungen, k: ReturnType<typeof kalender>, t0: number): PlanVorgang[] {
+  const std = e.stundenProTag > 0 ? e.stundenProTag : 8;
+  const arbeit = pakete.filter((p) => (p.stunden > 0 || p.tage > 0) && PHASEN.includes(p.phase));
+  const plan: (PlanVorgang & { t1: number; t2: number })[] = [];
+  const termine = new Map<Paket, { nr: number; t2: number }>();
+  const setze = (p: Paket, nachher: Paket[]) => {
+    const vor = nachher.map((x) => termine.get(x)).filter((x): x is { nr: number; t2: number } => !!x);
+    const t1 = vor.length ? k.naechster(Math.max(...vor.map((x) => x.t2))) : t0;
+    // Lieferung in Kalendertagen: am nächsten Werktag nach dem letzten Liefertag da
+    const t2 = p.phase === "Lieferung" && p.tage > 0 ? k.werktagAb(t1 + (Math.ceil(p.tage) - 1) * TAG) : k.endeNach(t1, dauerTage(p, std));
+    const d = p.phase === "Lieferung" && p.tage > 0 ? k.werktage(t1, t2) : dauerTage(p, std);
+    const v = { nr: 0, name: p.vorgang, gewerk: p.gewerk, phase: p.phase, anfang: iso(t1), ende: iso(t2), dauer: d, vorgaenger: [...new Set(vor.map((x) => x.nr))], t1, t2 };
+    plan.push(v);
+    termine.set(p, { nr: -plan.length, t2 });
+    return v;
+  };
+  const von = (phase: Phase) => arbeit.filter((p) => p.phase === phase);
+
+  // Vorgänger: je Paket überschrieben (Spalte „Nach Zeile“) oder nach der Regel; begleitende Phasen planen sich unten
+  const nachRegel = regel(arbeit.filter((p) => !BEGLEITEND.includes(p.phase)));
+  const zeilen = new Map(arbeit.filter((p) => p.zeile).map((p) => [p.zeile!, p]));
+  const vorgaenger = (p: Paket) => (p.nach ? p.nach.map((z) => zeilen.get(z)).filter((x): x is Paket => !!x && !BEGLEITEND.includes(x.phase) && x !== p) : nachRegel.get(p) ?? []);
+  const inArbeit = new Set<Paket>();
+  const plane = (p: Paket, pfad: Paket[]) => {
+    if (termine.has(p)) return;
+    if (inArbeit.has(p)) {
+      const kreis = [...pfad.slice(pfad.indexOf(p)), p].map((x) => (x.zeile ? `Zeile ${x.zeile}` : x.vorgang));
+      throw new Error(`Die Reihenfolge bildet einen Kreis: ${kreis.join(" → ")}. Bitte in der Spalte „Nach Zeile“ auflösen.`);
+    }
+    inArbeit.add(p);
+    const vor = vorgaenger(p);
+    for (const x of vor) plane(x, [...pfad, p]);
+    setze(p, vor);
+  };
+  for (const p of nachRegel.keys()) plane(p, []);
 
   // Meilenstein Übergabe nach allen Arbeiten (bis hier stehen Projekt- und Baustellenleitung noch nicht im Plan)
   const tEnde = plan.length ? k.naechster(Math.max(...plan.map((v) => v.t2))) : t0;
@@ -258,7 +333,9 @@ export function alsMarkdown(titel: string, plan: PlanVorgang[], e: Einstellungen
 }
 
 export const ANNAHMEN = [
-  "Liefer- und Montagezeiten aus dem GU-Zukauf sind Wochen zu 5 Arbeitstagen.",
+  "Lieferzeiten aus dem GU-Zukauf sind Kalendertage – die Lieferung läuft auch am Wochenende, an Feiertagen und in den Betriebsferien und ist am nächsten Werktag da. Montagezeiten sind Arbeitstage.",
+  "Installation und IBN-Unterstützung der Werkstatt (Reiter „Automatisierung“) sind mit 2 Personen vorbelegt, alles andere mit 1 Person – auf der Prüfseite änderbar.",
+  "Reihenfolge nach der folgenden Regel, solange in der Spalte „Nach Zeile“ nichts anderes steht:",
   "Engineering startet zum Projektstart; Lieferungen nach der technischen Klärung (CAD/Layout).",
   "Werkstatt nach der Elektrokonstruktion des Gewerks. Geräte (z. B. Regalbediengeräte, Shuttle) werden erst nach Regal und Stahlbau montiert.",
   "Installation nach Elektrokonstruktion und Werkstatt des Gewerks und nach den Zukauf-Montagen, die es betreffen (erkannt am Namen; Regal und Stahlbau betreffen alle, ohne Treffer alle Montagen).",

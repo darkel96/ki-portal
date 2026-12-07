@@ -6,14 +6,16 @@
  * - "gu-kalk-lesen": liefert die Werte der hochgeladenen GU-Kalkulation als JSON für die Prüfseite (aus files.ts,
  *   gelesen von gukalk.ts). Feste Schlüssel: kunde, projekt, angebotsnummer, bearbeiter, version, durchlauf_wochen,
  *   wochen_vor_ort, arbeitspakete (Liste), hinweise.
- * - "gu-terminplan-intern" / "-extern": rechnet den Terminplan aus den Feldern arbeitspakete (Tabelle), projektstart
- *   (Datum), stunden_pro_tag (Zahl) und betriebsferien (Text); der interne vergleicht mit durchlauf_wochen.
+ * - "gu-terminplan-intern" / "-extern": rechnet den Terminplan aus den Feldern arbeitspakete (Tabelle mit zeile,
+ *   gewerk, phase, vorgang, stunden, tage, personen, nach), terminierung (Auswahl vorwärts/rückwärts), projektstart
+ *   bzw. liefertermin (Datum), stunden_pro_tag (Zahl) und betriebsferien (Text); der interne vergleicht mit
+ *   durchlauf_wochen. Alte Tabellen mit der Spalte „wochen“ statt „tage“ rechnet er um.
  */
 import type { Step } from "./schema";
 import type { FileInfo } from "./request";
 import type { Werte } from "./runner";
 import { PHASEN, abgleichKurz, stundenabgleich, type GuKalk, type Phase } from "./gukalk";
-import { ANNAHMEN, alsMarkdown, bestimmendeKette, betriebsferienAus, planWochen, planen, zusammenfassen, type Paket } from "./guterminplan";
+import { ANNAHMEN, BEGLEITEND, alsMarkdown, bestimmendeKette, betriebsferienAus, planWochen, planen, zusammenfassen, type Einstellungen, type Paket } from "./guterminplan";
 import { tabelleLesen, zahlAus } from "./tabelle";
 
 const KEINE_KALK = "In der hochgeladenen Datei wurde keine GU-Kalkulation erkannt. Erwartet wird die Excel-Datei der GU-Kalkulation (.xlsm oder .xlsx) mit den Reitern „PM - BL“, „Automatisierung“ und „GU-Zukauf“.";
@@ -25,7 +27,7 @@ function guKalkLesen(files: Record<string, FileInfo>): string {
   if (!k) throw new Error(KEINE_KALK);
   if (!k.arbeitspakete.length) throw new Error(LEER);
   const { hinweis, klaeren } = abgleichKurz(k);
-  const pakete = k.arbeitspakete.map((p) => ({ gewerk: p.gewerk, phase: p.phase, vorgang: p.vorgang, stunden: p.stunden || "", wochen: p.wochen || "", quelle: p.quelle }));
+  const pakete = k.arbeitspakete.map((p, i) => ({ zeile: String(i + 1), gewerk: p.gewerk, phase: p.phase, vorgang: p.vorgang, stunden: p.stunden || "", tage: p.tage || "", personen: p.personen, quelle: p.quelle }));
   return JSON.stringify({
     kunde: k.kopf.kunde, projekt: k.kopf.projekt, angebotsnummer: k.kopf.angebotsnummer, bearbeiter: k.kopf.bearbeiter, version: k.version,
     durchlauf_wochen: k.rahmen.durchlauf_wochen || "", wochen_vor_ort: k.rahmen.wochen_vor_ort || "",
@@ -45,33 +47,48 @@ const guKalkAus = (files: Record<string, FileInfo>) =>
 function terminplan(werte: Werte, files: Record<string, FileInfo>, extern: boolean): string {
   const tab = tabelleLesen(werte.arbeitspakete);
   const unbekannt: string[] = [];
+  const zahl = (s: string | undefined) => { const n = zahlAus(s ?? ""); return Number.isNaN(n) || n < 0 ? 0 : n; };
+  const nachText: string[] = [];
   const pakete: Paket[] = tab.zeilen.map((z) => {
     const phase = phaseAus(z.phase ?? "");
     if (!phase && (z.vorgang || z.gewerk)) unbekannt.push(`${z.vorgang || z.gewerk}: „${z.phase ?? ""}“`);
-    const zahl = (s: string | undefined) => { const n = zahlAus(s ?? ""); return Number.isNaN(n) || n < 0 ? 0 : n; };
-    return { gewerk: z.gewerk || "Ohne Gewerk", vorgang: z.vorgang || z.gewerk || "Vorgang", phase: phase ?? "Engineering", stunden: zahl(z.stunden), wochen: zahl(z.wochen), personen: zahl(z.personen) || 1 };
+    // Tabellen von früher haben „wochen“ statt „tage“: Lieferzeit 7, sonst 5 Tage je Woche
+    const tage = zahl(z.tage) || zahl(z.wochen) * (phase === "Lieferung" ? 7 : 5);
+    nachText.push((z.nach ?? "").trim());
+    return { gewerk: z.gewerk || "Ohne Gewerk", vorgang: z.vorgang || z.gewerk || "Vorgang", phase: phase ?? "Engineering", stunden: zahl(z.stunden), tage, personen: zahl(z.personen) || 1, zeile: (z.zeile ?? "").trim() };
   });
   if (!pakete.length) throw new Error("Keine Arbeitspakete – bitte zuerst die GU-Kalkulation hochladen und die Tabelle auf der Prüfseite prüfen.");
-  // Pakete ohne Stunden und Wochen fallen aus dem Plan – nie still: ohne ein einziges gibt es keinen Plan, sonst einen Hinweis
-  const leer = pakete.filter((p) => p.stunden <= 0 && p.wochen <= 0);
-  if (leer.length === pakete.length) throw new Error("Kein Arbeitspaket hat Stunden oder Wochen – bitte die Tabelle „Arbeitspakete“ ergänzen.");
+  // Pakete ohne Stunden und Tage fallen aus dem Plan – nie still: ohne ein einziges gibt es keinen Plan, sonst einen Hinweis
+  const leer = pakete.filter((p) => p.stunden <= 0 && p.tage <= 0);
+  if (leer.length === pakete.length) throw new Error("Kein Arbeitspaket hat Stunden oder Tage – bitte die Tabelle „Arbeitspakete“ ergänzen.");
+  const reihenfolge = nachLesen(pakete, nachText);
   const std = zahlAus(String(werte.stunden_pro_tag ?? ""));
-  const e = { projektstart: String(werte.projektstart ?? ""), stundenProTag: Number.isNaN(std) || std <= 0 ? 8 : std, betriebsferien: String(werte.betriebsferien ?? "") };
+  const rueckwaerts = /^r[üu]ckw/i.test(String(werte.terminierung ?? "").trim());
+  const e: Einstellungen = { projektstart: String(werte.projektstart ?? ""), stundenProTag: Number.isNaN(std) || std <= 0 ? 8 : std, betriebsferien: String(werte.betriebsferien ?? ""),
+    richtung: rueckwaerts ? "rückwärts" : "vorwärts", liefertermin: String(werte.liefertermin ?? "") };
   const annahmen = [...ANNAHMEN];
-  if (!e.projektstart.trim()) annahmen.unshift("Kein Projektstart angegeben: Start eine Woche nach heute.");
-  const { unklar } = betriebsferienAus(e.betriebsferien);
+  if (!rueckwaerts && !e.projektstart.trim()) annahmen.unshift("Kein Projektstart angegeben: Start eine Woche nach heute.");
+  annahmen.unshift(...reihenfolge);
+  const { unklar } = betriebsferienAus(e.betriebsferien ?? "");
   if (unklar.length) annahmen.unshift(`**Betriebsferien nicht erkannt:** ${unklar.join("; ")} – bitte als „24.12.2026–06.01.2027“ eintragen, mehrere durch Semikolon getrennt.`);
-  if (leer.length) annahmen.unshift(`**Ohne Stunden und Wochen, nicht eingeplant:** ${leer.map((p) => `${p.gewerk}: ${p.vorgang}`).join("; ")}.`);
+  if (leer.length) annahmen.unshift(`**Ohne Stunden und Tage, nicht eingeplant:** ${leer.map((p) => `${p.gewerk}: ${p.vorgang}`).join("; ")}.`);
   if (unbekannt.length) annahmen.push(`Unbekannte Phase, als Engineering eingeplant: ${unbekannt.join("; ")}. Erlaubt: ${PHASEN.join(", ")}.`);
   if (pakete.some((p) => p.personen > 1)) annahmen.push("Bei mehreren Personen verkürzt sich die Dauer entsprechend.");
   const k = guKalkAus(files);
   for (const h of k?.hinweise ?? []) annahmen.push(`Nicht eingeplant – ${h.replace(/ – nicht im Terminplan.*$/, "")}`);
   const intern = planen(pakete, e);
-  // Baustellenleitung: Wochen laut Kalkulation gegen die Zeit vor Ort im Plan
-  for (const p of pakete.filter((x) => x.phase === "Baustellenleitung" && x.wochen > 0)) {
+  if (rueckwaerts) {
+    const start = intern.map((v) => v.anfang).sort()[0], ende = intern.find((v) => v.phase === "Meilenstein")!.anfang;
+    const heute = new Date().toISOString().slice(0, 10);
+    annahmen.unshift(start < heute
+      ? `**Liefertermin so nicht zu halten:** Rückwärts vom Liefertermin ${e.liefertermin} gerechnet, müsste das Projekt am ${start} begonnen haben.`
+      : `Rückwärts geplant: Übergabe ${ende} (Liefertermin ${e.liefertermin}), spätester Projektstart ${start}.`);
+  }
+  // Baustellenleitung: Zeit vor Ort laut Kalkulation (Tage = Wochen × 5) gegen die Zeit vor Ort im Plan
+  for (const p of pakete.filter((x) => x.phase === "Baustellenleitung" && x.tage > 0)) {
     const v = intern.find((x) => x.phase === "Baustellenleitung" && x.name.startsWith(p.vorgang));
-    const imPlan = v ? Math.round((v.dauer / 5) * 10) / 10 : 0;
-    if (v && Math.abs(imPlan - p.wochen) >= 1) annahmen.push(`Baustellenleitung: laut Kalkulation ${p.wochen} Wochen vor Ort, im Plan ${imPlan.toLocaleString("de-DE")} Wochen von der ersten Arbeit vor Ort bis zur Übergabe – Einsatz prüfen.`);
+    const imPlan = v ? Math.round((v.dauer / 5) * 10) / 10 : 0, soll = Math.round((p.tage / 5) * 10) / 10;
+    if (v && Math.abs(imPlan - soll) >= 1) annahmen.push(`Baustellenleitung: laut Kalkulation ${soll.toLocaleString("de-DE")} Wochen vor Ort, im Plan ${imPlan.toLocaleString("de-DE")} Wochen von der ersten Arbeit vor Ort bis zur Übergabe – Einsatz prüfen.`);
   }
   if (extern) return alsMarkdown("Terminplan (extern)", zusammenfassen(intern, e), e, annahmen);
   // Durchlaufzeit laut Kalkulation gegen den Plan; ist er länger, die Kette nennen, die die Übergabe bestimmt
@@ -88,6 +105,36 @@ function terminplan(werte: Werte, files: Record<string, FileInfo>, extern: boole
   const abgleich = k ? stundenabgleich(k) : "";
   const geaendert = Math.abs(summeTabelle - summeGelesen) >= 0.5 ? `Auf der Prüfseite geändert: gelesen ${summeGelesen.toLocaleString("de-DE")} h, im Plan ${summeTabelle.toLocaleString("de-DE")} h (ohne Fahrzeiten und Wochenendarbeit).` : "";
   return [alsMarkdown("Terminplan (intern)", intern, e, annahmen), abgleich, geaendert].filter(Boolean).join("\n\n");
+}
+
+/**
+ * Spalte „Nach Zeile“ lesen und in die Pakete schreiben: leer = Regel, „0“ oder „Start“ = ab Projektstart, sonst
+ * Zeilennummern (durch Komma, Semikolon oder Leerzeichen getrennt). Gibt die Hinweise für unter den Plan zurück.
+ */
+function nachLesen(pakete: Paket[], texte: string[]): string[] {
+  const zeilen = new Map(pakete.filter((p) => p.zeile).map((p) => [p.zeile!, p]));
+  const geaendert: string[] = [], fehler: string[] = [];
+  pakete.forEach((p, i) => {
+    const t = texte[i];
+    if (!t) return;
+    const wer = p.zeile ? `Zeile ${p.zeile}` : p.vorgang;
+    if (BEGLEITEND.includes(p.phase)) { fehler.push(`${wer}: ${p.phase} begleitet das Projekt und hat keine Vorgänger`); return; }
+    if (/^(0|start|-)$/i.test(t)) { p.nach = []; geaendert.push(`${wer} ab Projektstart`); return; }
+    const ok: string[] = [];
+    for (const z of t.split(/[\s,;]+/).filter(Boolean)) {
+      const ziel = zeilen.get(z);
+      if (!ziel) fehler.push(`${wer}: Zeile ${z} gibt es nicht`);
+      else if (ziel === p) fehler.push(`${wer}: kann nicht nach sich selbst kommen`);
+      else if (BEGLEITEND.includes(ziel.phase)) fehler.push(`${wer}: Zeile ${z} (${ziel.phase}) begleitet das Projekt und ist kein Vorgänger`);
+      else if (ziel.stunden <= 0 && ziel.tage <= 0) fehler.push(`${wer}: Zeile ${z} hat keine Stunden oder Tage und steht nicht im Plan`);
+      else ok.push(z);
+    }
+    if (ok.length) { p.nach = ok; geaendert.push(`${wer} nach Zeile ${ok.join(", ")}`); }
+  });
+  return [
+    ...(fehler.length ? [`**„Nach Zeile“ nicht übernommen:** ${fehler.join("; ")}. Dort gilt die Regel.`] : []),
+    ...(geaendert.length ? [`Reihenfolge auf der Prüfseite geändert: ${geaendert.join("; ")}.`] : []),
+  ];
 }
 
 export function funktionAusfuehren(s: Step, werte: Werte, files: Record<string, FileInfo>): string {

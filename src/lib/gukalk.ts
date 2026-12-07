@@ -1,7 +1,13 @@
 /**
  * GU-Kalkulation (Vorlage „GU-Kalk.“, ab Version 38.0) ohne KI lesen: die Eingaben, die der Vertrieb in den Reitern
  * „PM - BL“, „Automatisierung“, „Software“, „Visualisierung“ und „GU-Zukauf“ macht (in der kommentierten Vorlage mit
- * „123“ markiert). Daraus entstehen Arbeitspakete – Gewerk, Tätigkeit, Phase, Stunden bzw. Wochen – für den Terminplan.
+ * „123“ markiert). Daraus entstehen Arbeitspakete – Gewerk, Tätigkeit, Phase, Stunden bzw. Tage, Personen – für den
+ * Terminplan.
+ *
+ * Abgestimmt mit der Fachseite (07.12.2026): Liefer- und Montagezeiten im GU-Zukauf sind Tage – Lieferzeiten
+ * Kalendertage (die Lieferung läuft rund um die Uhr), Montagezeiten Arbeitstage. Steht „Wochen“ in der Zelle, zählt eine
+ * Woche 7 bzw. 5 Tage. Installation und „Werkstatt inkl. Ausbildung IBN-Unterstützung auf Baustelle“ im Reiter
+ * „Automatisierung“ sind mit 2 Personen vorbelegt, alles andere mit 1 Person zu 8 Stunden.
  *
  * Gelesen wird über Beschriftungen und Spaltenköpfe, nicht über feste Zelladressen: Kommen Blöcke dazu oder verschieben
  * sich Zeilen, findet der Leser sie trotzdem. Preise, Kostensätze und Zuschläge liest er nicht – sie stehen nicht im
@@ -24,8 +30,10 @@ export type Arbeitspaket = {
   phase: Phase;
   /** Stunden (Eigenleistung); 0 bei Zukauf */
   stunden: number;
-  /** Wochen (Liefer- und Montagezeiten im GU-Zukauf, Wochen vor Ort der Baustellenleitung); sonst 0 */
-  wochen: number;
+  /** Tage: Lieferzeit (Kalendertage), Montagezeit (Arbeitstage), Baustellenleitung (Arbeitstage vor Ort); sonst 0 */
+  tage: number;
+  /** Personen, die gleichzeitig am Paket arbeiten (Vorschlag, auf der Prüfseite änderbar) */
+  personen: number;
   /** Fundstelle, z. B. „Automatisierung!I9“ */
   quelle: string;
 };
@@ -153,9 +161,12 @@ function pmBl(b: Blatt | undefined, k: GuKalk, posten: Posten[]) {
     const stunden = q?.stunden ?? 0;
     if (p.phase === "Projektleitung") k.rahmen.pm_stunden = stunden;
     if (p.vorgang.startsWith("CAD")) k.rahmen.cad_stunden = stunden;
-    if (stunden > 0) k.arbeitspakete.push({ gewerk: "Projekt", vorgang: p.vorgang, phase: p.phase, stunden, wochen: p.phase === "Baustellenleitung" ? k.rahmen.wochen_vor_ort : 0, quelle: q!.quelle });
+    if (stunden > 0) k.arbeitspakete.push({ gewerk: "Projekt", vorgang: p.vorgang, phase: p.phase, stunden, tage: p.phase === "Baustellenleitung" ? k.rahmen.wochen_vor_ort * 5 : 0, personen: 1, quelle: q!.quelle });
   }
 }
+
+/** Arbeiten vor Ort, die die Fachseite mit zwei Personen plant (Reiter „Automatisierung“) */
+const ZU_ZWEIT = /^installation|ibn-unterst/i;
 
 function automatisierung(b: Blatt | undefined, k: GuKalk, nebenbei: Nebenbei[]) {
   if (!b) return;
@@ -175,7 +186,7 @@ function automatisierung(b: Blatt | undefined, k: GuKalk, nebenbei: Nebenbei[]) 
     const phase = rolleZuPhase(rolle);
     const we = text(z?.[4]);
     if (!phase || we) { nebenbei.push({ gewerk: `AUT ${gewerk}`, rolle, art: !phase ? "Fahrzeiten" : "Wochenendarbeiten", stunden }); return; }
-    k.arbeitspakete.push({ gewerk: `AUT ${gewerk}`, vorgang: rolle, phase, stunden, wochen: 0, quelle: zelle(b.sheet, r, 8) });
+    k.arbeitspakete.push({ gewerk: `AUT ${gewerk}`, vorgang: rolle, phase, stunden, tage: 0, personen: ZU_ZWEIT.test(rolle) ? 2 : 1, quelle: zelle(b.sheet, r, 8) });
   });
 }
 
@@ -206,9 +217,12 @@ function kalkulationen(b: Blatt | undefined, k: GuKalk, nebenbei: Nebenbei[], pr
       nebenbei.push({ gewerk: block, rolle, art: !phase ? "Fahrzeiten" : "Wochenend- und Nachtarbeit", stunden });
       return;
     }
-    k.arbeitspakete.push({ gewerk: block, vorgang: rolle, phase, stunden, wochen: 0, quelle: zelle(b.sheet, r, sp) });
+    k.arbeitspakete.push({ gewerk: block, vorgang: rolle, phase, stunden, tage: 0, personen: 1, quelle: zelle(b.sheet, r, sp) });
   });
 }
+
+/** Tage aus einer Zelle im GU-Zukauf; mit „Wochen“ im Text zählt eine Woche `jeWoche` Tage */
+export const tageAus = (v: unknown, jeWoche: number) => (/woche|week|wo|kw/i.test(text(v)) ? zahl(v) * jeWoche : zahl(v));
 
 function guZukauf(b: Blatt | undefined, k: GuKalk) {
   if (!b) return;
@@ -222,15 +236,15 @@ function guZukauf(b: Blatt | undefined, k: GuKalk) {
       return;
     }
     if (!abschnitt || (lief < 0 && mont < 0)) return;
-    // Als Datum formatierte Werte sind Reste in der Vorlage (Fördertechnik), keine Wochen
-    const wert = (i: number) => (i < 0 || z?.[i] instanceof Date ? 0 : zahl(z?.[i]));
-    const l = wert(lief), m = wert(mont);
+    // Als Datum formatierte Werte sind Reste in der Vorlage (Fördertechnik), keine Zeiten
+    const wert = (i: number, jeWoche: number) => (i < 0 || z?.[i] instanceof Date ? 0 : tageAus(z?.[i], jeWoche));
+    const l = wert(lief, 7), m = wert(mont, 5);
     const lieferant = text(z?.[2]);
     if ((l <= 0 && m <= 0) || (!a && !lieferant)) return;
     const was = a || lieferant || `Zeile ${r + 1}`;
     const name = lieferant && a ? `${a} (${lieferant})` : was;
-    if (l > 0) k.arbeitspakete.push({ gewerk: `Zukauf ${abschnitt}`, vorgang: `Lieferung ${name}`, phase: "Lieferung", stunden: 0, wochen: l, quelle: zelle(b.sheet, r, lief) });
-    if (m > 0) k.arbeitspakete.push({ gewerk: `Zukauf ${abschnitt}`, vorgang: `Montage ${name}`, phase: "Montage", stunden: 0, wochen: m, quelle: zelle(b.sheet, r, mont) });
+    if (l > 0) k.arbeitspakete.push({ gewerk: `Zukauf ${abschnitt}`, vorgang: `Lieferung ${name}`, phase: "Lieferung", stunden: 0, tage: l, personen: 1, quelle: zelle(b.sheet, r, lief) });
+    if (m > 0) k.arbeitspakete.push({ gewerk: `Zukauf ${abschnitt}`, vorgang: `Montage ${name}`, phase: "Montage", stunden: 0, tage: m, personen: 1, quelle: zelle(b.sheet, r, mont) });
   });
 }
 
@@ -353,9 +367,9 @@ export function guKalkText(k: GuKalk): string {
     `Kunde: ${k.kopf.kunde || "–"} · Projekt: ${k.kopf.projekt || "–"} · Angebotsnummer: ${k.kopf.angebotsnummer || "–"} · Bearbeiter: ${k.kopf.bearbeiter || "–"}`,
     `Projektdurchlaufzeit: ${k.rahmen.durchlauf_wochen || "–"} Wochen · Wochen vor Ort: ${k.rahmen.wochen_vor_ort || "–"} · Anreise: ${k.rahmen.anreise_km || "–"} km`,
     "",
-    "| Gewerk | Vorgang | Phase | Stunden | Wochen | Quelle |",
-    "| --- | --- | --- | ---: | ---: | --- |",
-    ...k.arbeitspakete.map((p) => `| ${p.gewerk} | ${p.vorgang} | ${p.phase} | ${p.stunden || ""} | ${p.wochen || ""} | ${p.quelle} |`),
+    "| Gewerk | Vorgang | Phase | Stunden | Tage | Personen | Quelle |",
+    "| --- | --- | --- | ---: | ---: | ---: | --- |",
+    ...k.arbeitspakete.map((p) => `| ${p.gewerk} | ${p.vorgang} | ${p.phase} | ${p.stunden || ""} | ${p.tage || ""} | ${p.personen} | ${p.quelle} |`),
   ];
   if (k.hinweise.length) z.push("", "Hinweise:", ...k.hinweise.map((h) => `- ${h}`));
   const ab = stundenabgleich(k);
