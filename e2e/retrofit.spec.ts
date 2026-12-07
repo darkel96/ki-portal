@@ -277,6 +277,15 @@ test("Retrofit-Terminplan: Kalkulation hochladen, prüfen, Terminpläne ohne KI,
   await expect(page.getByRole("heading", { name: "Gelesene Werte prüfen" })).toBeVisible();
   await expect(page.getByLabel("Kunde", { exact: true })).toHaveValue("Beispielkunde GmbH");
   await page.getByLabel("Projektstart").fill("2027-01-04");
+  // Rückwärts ohne Liefertermin: „Liefertermin“ wird Pflicht und sperrt „Weiter“; vorwärts wieder frei
+  await expect(page.getByLabel("Liefertermin")).not.toHaveAttribute("aria-required", "true");
+  await page.getByLabel("Terminierung").selectOption("Rückwärts vom Liefertermin");
+  await expect(page.getByLabel("Liefertermin")).toHaveAttribute("aria-required", "true");
+  await expect(page.getByText("Liefertermin*")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Seiten blättern" }).getByRole("button", { name: /^Weiter/ })).toBeDisabled();
+  await expect(page.getByText(/Bitte zuerst ausfüllen: Liefertermin/).first()).toBeVisible();
+  await page.getByLabel("Terminierung").selectOption("Vorwärts ab Projektstart");
+  await expect(page.getByLabel("Liefertermin")).not.toHaveAttribute("aria-required", "true");
   await weiter();
   await expect(page.getByRole("heading", { name: "Arbeitspakete prüfen" })).toBeVisible();
   // Die Tabelle ist bearbeitbar: Werte stehen in Eingabefeldern

@@ -71,7 +71,7 @@ export function retrofitApp(): App {
         feld("number", { label: "Projektdurchlaufzeit laut Kalkulation (Wochen)", key: "durchlauf_wochen", aus: "lesen.durchlauf_wochen", hilfe: "Aus „PM - BL“. Zum Vergleich mit dem gerechneten Plan." }),
         feld("select", { label: "Terminierung", key: "terminierung", optionen: ["Vorwärts ab Projektstart", "Rückwärts vom Liefertermin"], hilfe: "Vorwärts: Der Plan beginnt am Projektstart. Rückwärts: Die Übergabe liegt am Liefertermin, der Hub rechnet den spätesten Projektstart. Leer = rückwärts, wenn nur ein Liefertermin und kein Projektstart angegeben ist, sonst vorwärts." }),
         feld("date", { label: "Projektstart", key: "projektstart", hilfe: "Für „Vorwärts“: Ab diesem Tag wird geplant (Montag bis Freitag). Leer = eine Woche nach heute." }),
-        feld("date", { label: "Liefertermin", key: "liefertermin", hilfe: "Für „Rückwärts“: An diesem Tag (oder dem Werktag davor) ist die Übergabe. Bei „Vorwärts“ zeigt der Plan, ob die Übergabe ihn hält." }),
+        feld("date", { label: "Liefertermin", key: "liefertermin", pflichtWenn: "terminierung=Rückwärts vom Liefertermin", hilfe: "Für „Rückwärts“: An diesem Tag (oder dem Werktag davor) ist die Übergabe. Bei „Vorwärts“ zeigt der Plan, ob die Übergabe ihn hält." }),
         feld("number", { label: "Stunden je Arbeitstag", key: "stunden_pro_tag", placeholder: "8", hilfe: "Leer = 8 Stunden." }),
         feld("input", { label: "Betriebsferien", key: "betriebsferien", placeholder: "24.12.2026–06.01.2027; 02.08.2027–13.08.2027", hilfe: "Zeiträume ohne Arbeit, durch Semikolon getrennt. Feiertage in Baden-Württemberg rechnet der Hub selbst heraus." }),
       ]),
