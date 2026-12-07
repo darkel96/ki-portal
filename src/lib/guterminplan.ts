@@ -346,7 +346,10 @@ export function alsMarkdown(titel: string, plan: PlanVorgang[], e: Einstellungen
   // Abschnittsnamen (Gewerke) stehen links neben den Balken: Platz nach dem längsten, damit sie nicht hineinlaufen
   const abschnitt = (g: string) => { const t = mermaidText(g); return t.length > 36 ? `${t.slice(0, 35)}…` : t; };
   const links = Math.min(260, Math.max(75, Math.ceil(Math.max(...plan.map((v) => abschnitt(v.gewerk).length)) * 6.8) + 16));
-  const gantt = ["```mermaid", `%%{init: {"gantt": {"leftPadding": ${links}}}}%%`, "gantt", `  title ${mermaidText(titel)}`, "  dateFormat YYYY-MM-DD", "  axisFormat %d.%m.", `  excludes weekends${frei.map(([d]) => ` ${d}`).join("")}`];
+  // Achse: Mermaid wählt bei kurzen Plänen 12-Stunden-Striche – mit Tagesformat stünde jeder Tag doppelt da
+  const spanne = (Date.parse(ende) - Date.parse(start)) / TAG;
+  const achse = spanne <= 21 ? ["  tickInterval 1day", "  axisFormat %d.%m."] : spanne <= 150 ? ["  tickInterval 1week", "  weekday monday", "  axisFormat %d.%m."] : ["  tickInterval 1month", "  axisFormat %m.%Y"];
+  const gantt = ["```mermaid", `%%{init: {"gantt": {"leftPadding": ${links}}}}%%`, "gantt", `  title ${mermaidText(titel)}`, "  dateFormat YYYY-MM-DD", ...achse, `  excludes weekends${frei.map(([d]) => ` ${d}`).join("")}`];
   let gruppe = "";
   for (const v of plan) {
     if (v.gewerk !== gruppe) { gruppe = v.gewerk; gantt.push(`  section ${abschnitt(gruppe)}`); }

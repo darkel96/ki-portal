@@ -162,6 +162,8 @@ test("GU-Kalkulation: Leser findet Stunden und Zukaufzeiten, keine Preise; Termi
   expect(r.md).toMatch(/\n  Lieferung [^\n]*\(\d+ Kalendertage\) :v\d+/);
   expect(r.md).toMatch(/%%\{init: \{"gantt": \{"leftPadding": (\d+)\}\}\}%%\ngantt/);
   expect(Number(/"leftPadding": (\d+)/.exec(r.md)![1])).toBeGreaterThan(75);
+  // Achse mit festem Abstand, sonst steht bei kurzen Plänen jeder Tag doppelt
+  expect(r.md).toMatch(/\n  tickInterval 1(day|week|month)\n/);
   // Extern gilt die Reihenfolge des internen Plans: jede Ausführungsphase nach der ersten hat einen Vorgänger,
   // Ende-Anfang nur, wenn der Vorgänger wirklich vorher endet, sonst Anfang-Anfang
   for (const v of r.extern.filter((x) => !["Projektleitung", "Baustellenleitung vor Ort", "Engineering und Software"].includes(x.name)))
