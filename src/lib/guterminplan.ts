@@ -26,7 +26,7 @@ import { PHASEN, type Phase } from "./gukalk";
  */
 export type Paket = { gewerk: string; vorgang: string; phase: Phase; stunden: number; tage: number; personen: number; zeile?: string; nach?: string[] };
 /** vorgaenger: Ende-Anfang; aa: Anfang-Anfang (nur im externen Plan, wenn Phasen sich überlappen) */
-export type PlanVorgang = { nr: number; name: string; gewerk: string; phase: Phase | "Meilenstein"; anfang: string; ende: string; dauer: number; vorgaenger: number[]; aa?: number[] };
+export type PlanVorgang = { nr: number; name: string; gewerk: string; phase: Phase | "Meilenstein"; anfang: string; ende: string; dauer: number; vorgaenger: number[]; aa?: number[]; info?: string };
 /**
  * betriebsferien: Freitext, z. B. „24.12.2026–06.01.2027; 02.08.2027–13.08.2027“.
  * richtung „rückwärts“: Die Übergabe liegt am liefertermin (bzw. dem Werktag davor), der Projektstart ergibt sich.
@@ -206,7 +206,10 @@ function planAb(pakete: Paket[], e: Einstellungen, k: ReturnType<typeof kalender
     // Lieferung in Kalendertagen: am nächsten Werktag nach dem letzten Liefertag da
     const t2 = p.phase === "Lieferung" && p.tage > 0 ? k.werktagAb(t1 + (Math.ceil(p.tage) - 1) * TAG) : k.endeNach(t1, dauerTage(p, std));
     const d = p.phase === "Lieferung" && p.tage > 0 ? k.werktage(t1, t2) : dauerTage(p, std);
-    const v = { nr: 0, name: p.vorgang, gewerk: p.gewerk, phase: p.phase, anfang: iso(t1), ende: iso(t2), dauer: d, vorgaenger: [...new Set(vor.map((x) => x.nr))], t1, t2 };
+    // Aufwand für die Beschriftung im Gantt (nur intern): Stunden und Personen bzw. Liefer-/Montagetage
+    const z = (n: number) => n.toLocaleString("de-DE", { maximumFractionDigits: 1 });
+    const info = p.tage > 0 ? `${z(p.tage)} ${p.phase === "Lieferung" ? "Kalendertage" : "Arbeitstage"}` : `${z(p.stunden)} h${p.personen > 1 ? ` – ${z(p.personen)} Personen` : ""}`;
+    const v = { nr: 0, name: p.vorgang, gewerk: p.gewerk, phase: p.phase, anfang: iso(t1), ende: iso(t2), dauer: d, vorgaenger: [...new Set(vor.map((x) => x.nr))], info, t1, t2 };
     plan.push(v);
     termine.set(p, { nr: -plan.length, t2 });
     return v;
@@ -340,11 +343,15 @@ export function alsMarkdown(titel: string, plan: PlanVorgang[], e: Einstellungen
   if (!plan.length) return `## ${titel}\n\nKeine Arbeitspakete mit Stunden oder Wochen – bitte die Tabelle auf der Prüfseite ergänzen.`;
   const start = plan.map((v) => v.anfang).sort()[0], ende = plan.map((v) => v.ende).sort().at(-1)!;
   const frei = kalender(e).freieTage(Date.parse(start), Date.parse(ende));
-  const gantt = ["```mermaid", "gantt", `  title ${mermaidText(titel)}`, "  dateFormat YYYY-MM-DD", "  axisFormat %d.%m.", `  excludes weekends${frei.map(([d]) => ` ${d}`).join("")}`];
+  // Abschnittsnamen (Gewerke) stehen links neben den Balken: Platz nach dem längsten, damit sie nicht hineinlaufen
+  const abschnitt = (g: string) => { const t = mermaidText(g); return t.length > 36 ? `${t.slice(0, 35)}…` : t; };
+  const links = Math.min(260, Math.max(75, Math.ceil(Math.max(...plan.map((v) => abschnitt(v.gewerk).length)) * 6.8) + 16));
+  const gantt = ["```mermaid", `%%{init: {"gantt": {"leftPadding": ${links}}}}%%`, "gantt", `  title ${mermaidText(titel)}`, "  dateFormat YYYY-MM-DD", "  axisFormat %d.%m.", `  excludes weekends${frei.map(([d]) => ` ${d}`).join("")}`];
   let gruppe = "";
   for (const v of plan) {
-    if (v.gewerk !== gruppe) { gruppe = v.gewerk; gantt.push(`  section ${mermaidText(gruppe)}`); }
-    gantt.push(v.dauer === 0 ? `  ${mermaidText(v.name)} :milestone, v${v.nr}, ${v.anfang}, 0d` : `  ${mermaidText(v.name)} :v${v.nr}, ${v.anfang}, ${iso(Date.parse(v.ende) + TAG)}`);   // Mermaid zählt das Ende nicht mit
+    if (v.gewerk !== gruppe) { gruppe = v.gewerk; gantt.push(`  section ${abschnitt(gruppe)}`); }
+    const name = v.info ? `${v.name} (${v.info})` : v.name;
+    gantt.push(v.dauer === 0 ? `  ${mermaidText(name)} :milestone, v${v.nr}, ${v.anfang}, 0d` : `  ${mermaidText(name)} :v${v.nr}, ${v.anfang}, ${iso(Date.parse(v.ende) + TAG)}`);   // Mermaid zählt das Ende nicht mit
   }
   gantt.push("```");
   const tabelle = [
