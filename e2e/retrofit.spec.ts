@@ -291,9 +291,27 @@ test("Retrofit-Terminplan: Kalkulation hochladen, prüfen, Terminpläne ohne KI,
   // Engineering ab Start, Installation nach Zeilennummern, Projektleitung begleitend
   const installation = page.getByRole("row", { name: /AUT .*Installation \(durch/ });
   await expect(installation.getByRole("textbox", { name: /^Personen/ })).toHaveValue("2");
-  await expect(installation.getByRole("textbox", { name: /^Beginnt nach/ })).toHaveValue(/^\d+(, \d+)*$/);
-  await expect(page.getByRole("row", { name: /AUT .*Elektrokonstruktion \(HW\)/ }).getByRole("textbox", { name: /^Beginnt nach/ })).toHaveValue("Start");
-  await expect(page.getByRole("row", { name: /Projektmanagement/ }).getByRole("textbox", { name: /^Beginnt nach/ })).toHaveValue("begleitend");
+  const beginnt = installation.getByRole("button", { name: /^Beginnt nach/ });
+  await expect(beginnt).toHaveAttribute("data-wert", /^\d+(, \d+)*$/);
+  const vorher = (await beginnt.getAttribute("data-wert"))!;
+  expect(vorher.split(", ").map(Number)).toEqual([...vorher.split(", ").map(Number)].sort((a, b) => a - b));   // aufsteigend
+  await expect(page.getByRole("row", { name: /AUT .*Elektrokonstruktion \(HW\)/ }).getByRole("button", { name: /^Beginnt nach/ })).toHaveAttribute("data-wert", "Start");
+  await expect(page.getByRole("row", { name: /Projektmanagement/ }).getByRole("button", { name: /^Beginnt nach/ })).toHaveAttribute("data-wert", "begleitend");
+  // Auswahl statt Tippen: Klick öffnet die Liste mit „Start“, „begleitend“ und den Vorgängen; Häkchen setzt die Zeile
+  await beginnt.click();
+  const auswahl = page.getByRole("dialog", { name: /^Beginnt nach, Zeile/ });
+  await expect(auswahl.getByRole("checkbox", { name: "Start" })).not.toBeChecked();
+  await expect(auswahl.getByRole("checkbox", { name: "begleitend" })).toBeVisible();
+  const erste = vorher.split(", ")[0];
+  const zeileErste = auswahl.getByRole("checkbox", { name: new RegExp(`^${erste}`) });
+  await expect(zeileErste).toBeChecked();
+  await expect(auswahl.getByRole("checkbox", { name: /Projektmanagement/ })).toHaveCount(0);                // begleitend: kein Vorgänger
+  await zeileErste.uncheck();
+  await expect(beginnt).not.toHaveAttribute("data-wert", vorher);
+  await zeileErste.check();
+  await expect(beginnt).toHaveAttribute("data-wert", vorher);                                             // wieder wie die Regel
+  await page.keyboard.press("Escape");
+  await expect(auswahl).toBeHidden();
   await weiter();
   // Beide Pläne und die Planprüfung stehen als Kacheln in der Ergebnisübersicht; die Pläne ohne KI in unter einer Sekunde
   const ergebnisse = page.getByRole("region", { name: "Ergebnisse" });

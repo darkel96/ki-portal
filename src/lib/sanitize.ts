@@ -144,7 +144,11 @@ export function sanitizeApp(raw: unknown, base: App): App {
         if (!titel) return [];
         const k = uniqueKey(slug(String(c.key || titel)), vergeben);
         vergeben.add(k);
-        return [{ key: k, titel, typ: field(z.enum(["text", "zahl", "datum"]), c.typ, "text"), art: field(z.enum(["ki", "eingabe"]), c.art, "eingabe"), summe: c.summe === true }];
+        const schluessel = (v: unknown) => (typeof v === "string" && /^[a-z0-9_]{1,40}$/.test(v) ? v : "");
+        const liste = (v: unknown) => (Array.isArray(v) ? v : []).map((o) => String(o ?? "").trim().slice(0, 40)).filter(Boolean).slice(0, 6);
+        const optionen = liste(c.optionen), ohne = liste(c.ohne);
+        return [{ key: k, titel, typ: field(z.enum(["text", "zahl", "datum", "zeilen"]), c.typ, "text"), art: field(z.enum(["ki", "eingabe"]), c.art, "eingabe"), summe: c.summe === true,
+          ...(optionen.length ? { optionen } : {}), ...(ohne.length ? { ohne } : {}), ...(schluessel(c.zeilenNr) ? { zeilenNr: schluessel(c.zeilenNr) } : {}), ...(schluessel(c.zeilenText) ? { zeilenText: schluessel(c.zeilenText) } : {}) }];
       });
       if (spalten.length) props.spalten = spalten;
     }

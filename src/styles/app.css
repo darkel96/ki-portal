@@ -866,6 +866,18 @@ a.mh-titel:hover { text-decoration: underline; text-underline-offset: 4px; }
 .o-tab-tabelle td[data-typ="zahl"] input { font-variant-numeric: tabular-nums; }
 .o-tab-tabelle tfoot td { position: sticky; bottom: 0; background: var(--app-soft); padding: 8px 10px; font-weight: 700; border-bottom: 0; border-top: 1px solid var(--app-line); font-variant-numeric: tabular-nums; }
 .o-tab-aktion { width: 32px; text-align: center !important; }
+/* Spalte vom Typ „zeilen“: Knopf in der Zelle, Liste zum Ankreuzen schwebt darüber (fixed, damit die scrollende Tabelle sie nicht abschneidet) */
+.o-zeilen-knopf { display: block; width: 100%; min-width: 120px; max-width: 260px; padding: 7px 10px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.o-zeilen-knopf:hover { background: color-mix(in srgb, var(--app-accent) 8%, transparent); }
+.o-zeilen-knopf:focus-visible, .o-zeilen-knopf[aria-expanded="true"] { outline: none; box-shadow: inset 0 0 0 2px var(--app-accent); border-radius: 2px; }
+.o-zeilen-pop { position: fixed; z-index: 50; width: 320px; max-height: 360px; overflow: auto; padding: 6px; border: 1px solid var(--app-line); border-radius: var(--app-radius); background: var(--app-bg); box-shadow: 0 10px 30px rgb(0 0 0 / 14%); font-size: 13.5px; }
+.o-zeilen-gruppe { display: grid; gap: 1px; padding: 4px 0; }
+.o-zeilen-gruppe + .o-zeilen-gruppe { border-top: 1px solid var(--app-line); }
+.o-zeilen-gruppe label { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; cursor: pointer; }
+.o-zeilen-gruppe label:hover { background: var(--app-soft); }
+.o-zeilen-gruppe label b { min-width: 1.6em; font-variant-numeric: tabular-nums; color: var(--app-muted); }
+.o-zeilen-gruppe .o-muted { padding: 5px 8px; }
+.o-zeilen-fuss { display: flex; justify-content: flex-end; gap: 6px; padding-top: 6px; border-top: 1px solid var(--app-line); }
 .o-tab-weg { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-left: 4px; border: 0; border-radius: 999px; background: transparent; color: var(--app-muted); cursor: pointer; vertical-align: middle; }
 .o-tab-weg:hover { background: var(--app-soft); color: var(--app-ink); }
 .o-tab-knoepfe { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

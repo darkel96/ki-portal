@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Plus, X } from "lucide-react";
 import type { Block } from "@/lib/schema";
 import { alleSpalten, summeVon, tabelleLesen, tabelleSchreiben, zahlText, zusatzKey, type Spalte, type TabWert } from "@/lib/tabelle";
@@ -66,7 +66,9 @@ export function TabelleView({ b, mode }: { b: Extract<Block, { type: "tabelle" }
                 <tr key={zi}>
                   {spalten.map((s, si) => (
                     <td key={s.key} data-typ={s.typ} data-art={s.art}>
-                      {bearbeitbar(s) ? (
+                      {bearbeitbar(s) && s.typ === "zeilen" ? (
+                        <ZeilenAuswahl s={s} spalten={spalten} w={w} zi={zi} feld={P.key} onChange={(v) => zelle(zi, s.key, v)} />
+                      ) : bearbeitbar(s) ? (
                         <input type={s.typ === "datum" ? "date" : "text"} inputMode={s.typ === "zahl" ? "decimal" : undefined} value={z[s.key] ?? ""}
                           aria-label={`${s.titel}, Zeile ${zi + 1}`} data-zelle={`${zi}:${si}`} autoComplete="off"
                           onChange={(e) => zelle(zi, s.key, e.target.value)} onKeyDown={(e) => enter(e, zi, si)} />
@@ -109,5 +111,70 @@ export function TabelleView({ b, mode }: { b: Extract<Block, { type: "tabelle" }
       {hilfe}
       {err && <span className="o-err" id={`${id}-fehler`}>Die Tabelle braucht mindestens eine Zeile.</span>}
     </div>
+  );
+}
+
+/**
+ * Zelle vom Typ „zeilen“: Klick öffnet eine Liste der übrigen Zeilen zum Ankreuzen, dazu die festen Optionen
+ * (z. B. „Start“). Gespeichert wird wie bisher Text: „2, 3“ (aufsteigend) oder die feste Option.
+ */
+function ZeilenAuswahl({ s, spalten, w, zi, feld, onChange }: { s: Spalte; spalten: Spalte[]; w: TabWert; zi: number; feld: string; onChange: (v: string) => void }) {
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const knopf = useRef<HTMLButtonElement>(null), liste = useRef<HTMLDivElement>(null);
+  const optionen = s.optionen ?? [];
+  const textKey = s.zeilenText || spalten.find((x) => x.typ === "text" && x.key !== s.key && x.key !== s.zeilenNr)?.key || "";
+  const nrVon = (i: number) => ((s.zeilenNr ? w.zeilen[i][s.zeilenNr] : "") || String(i + 1)).trim();
+  const ohne = (s.ohne ?? []).map((o) => o.toLowerCase());
+  const zeilen = w.zeilen.map((z, i) => ({ nr: nrVon(i), text: textKey ? z[textKey] ?? "" : "", aus: ohne.includes((z[s.key] ?? "").trim().toLowerCase()) }))
+    .filter((z, i) => i !== zi && z.nr && !z.aus);
+  const wert = (w.zeilen[zi][s.key] ?? "").trim();
+  const fest = optionen.find((o) => o.toLowerCase() === wert.toLowerCase());
+  const gewaehlt = fest ? [] : wert.split(/[\s,;]+/).filter(Boolean);
+  const name = (nr: string) => { const i = w.zeilen.findIndex((_, j) => nrVon(j) === nr); const t = i >= 0 && textKey ? w.zeilen[i][textKey] : ""; return t ? `${nr} ${t}` : nr; };
+  const anzeige = fest ?? gewaehlt.map(name).join("; ");
+  const sortiert = (l: string[]) => [...new Set(l)].sort((a, b) => (parseFloat(a) || 0) - (parseFloat(b) || 0) || a.localeCompare(b));
+  const umschalten = (nr: string) => onChange(sortiert(gewaehlt.includes(nr) ? gewaehlt.filter((x) => x !== nr) : [...gewaehlt, nr]).join(", "));
+  const zu = () => { setPos(null); knopf.current?.focus(); };
+  useEffect(() => {
+    if (!pos) return;
+    const weg = (e: MouseEvent) => { if (!liste.current?.contains(e.target as Node) && !knopf.current?.contains(e.target as Node)) setPos(null); };
+    const taste = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") zu(); };
+    document.addEventListener("mousedown", weg);
+    document.addEventListener("keydown", taste);
+    liste.current?.querySelector<HTMLInputElement>("input")?.focus();
+    return () => { document.removeEventListener("mousedown", weg); document.removeEventListener("keydown", taste); };
+  }, [pos]);
+  const oeffnen = () => {
+    const r = knopf.current!.getBoundingClientRect();
+    const hoehe = Math.min(360, 96 + (optionen.length + zeilen.length) * 30);
+    setPos({ top: r.bottom + hoehe > window.innerHeight - 8 ? Math.max(8, r.top - hoehe) : r.bottom, left: Math.min(r.left, window.innerWidth - 328) });
+  };
+  return (
+    <>
+      <button type="button" ref={knopf} className="o-zeilen-knopf" data-wert={wert} title={anzeige || undefined} aria-haspopup="dialog" aria-expanded={!!pos}
+        aria-label={`${s.titel}, Zeile ${zi + 1}: ${fest ?? (gewaehlt.length ? `nach Zeile ${gewaehlt.join(", ")}` : "nichts gewählt")}`} onClick={() => (pos ? setPos(null) : oeffnen())}>
+        {anzeige || <span className="o-muted">Auswählen …</span>}
+      </button>
+      {pos && (
+        <div ref={liste} className="o-zeilen-pop" role="dialog" aria-label={`${s.titel}, Zeile ${zi + 1}`} style={{ top: pos.top, left: pos.left }}>
+          {optionen.length > 0 && (
+            <div className="o-zeilen-gruppe">
+              {optionen.map((o) => (
+                <label key={o}><input type="checkbox" name={`${feld}-${zi}-${s.key}-fest`} checked={fest === o} onChange={() => onChange(fest === o ? "" : o)} />{o}</label>
+              ))}
+            </div>
+          )}
+          <div className="o-zeilen-gruppe" role="group" aria-label="Zeilen, die vorher fertig sein müssen">
+            {zeilen.length ? zeilen.map((z) => (
+              <label key={z.nr}><input type="checkbox" checked={gewaehlt.includes(z.nr)} onChange={() => umschalten(z.nr)} /><b>{z.nr}</b>{z.text}</label>
+            )) : <span className="o-muted">Keine weiteren Zeilen.</span>}
+          </div>
+          <div className="o-zeilen-fuss">
+            <button type="button" className="o-chat-knopf" onClick={() => onChange("")}>Leeren</button>
+            <button type="button" className="o-chat-knopf" onClick={zu}>Fertig</button>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

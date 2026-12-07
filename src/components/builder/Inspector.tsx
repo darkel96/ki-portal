@@ -143,7 +143,10 @@ function SpaltenFld({ b, x }: { b: Builder; x: Extract<Block, { type: "tabelle" 
         <div key={i} className="insp-proz">
           <TextFld label={`Spalte ${i + 1}`} value={c.titel} onChange={(v) => aendern(i, { titel: v }, true)} />
           <Seg label="Werte" value={c.art} options={[["ki", "Aus dem KI-Ergebnis"], ["eingabe", "Trägt die Person ein"]]} onChange={(v) => aendern(i, { art: v })} />
-          <Seg label="Typ" value={c.typ} options={[["text", "Text"], ["zahl", "Zahl"], ["datum", "Datum"]]} onChange={(v) => aendern(i, { typ: v, summe: v === "zahl" ? c.summe : false })} />
+          <Seg label="Typ" value={c.typ} options={[["text", "Text"], ["zahl", "Zahl"], ["datum", "Datum"], ["zeilen", "Zeilen"]]} onChange={(v) => aendern(i, { typ: v, summe: v === "zahl" ? c.summe : false })} />
+          {c.typ === "zeilen" && <TextFld label="Feste Auswahl (mit Komma getrennt)" value={(c.optionen ?? []).join(", ")} placeholder="z. B. Start"
+            hint="Neben den anderen Zeilen der Tabelle zum Ankreuzen; gespeichert wird „2, 3“ oder die feste Auswahl."
+            onChange={(v) => aendern(i, { optionen: v.split(",").map((o) => o.trim().slice(0, 40)).filter(Boolean).slice(0, 6) }, true)} />}
           {c.typ === "zahl" && <Check label="Summe unter der Spalte" checked={c.summe} onChange={(v) => aendern(i, { summe: v })} />}
           <span className="hint">Im JSON des KI-Schritts: <code>{c.key}</code></span>
           <div className="flex flex-wrap gap-1.5">
