@@ -1,5 +1,6 @@
 import { tabellenReparieren } from "./tabellenreparatur";
 import type { App, Quelle, Step } from "./schema";
+import { istPflicht } from "./pflicht";
 import { fieldsOf, slug, stepsFor, stepsUsing, stepText, varsIn } from "./model";
 import { funktionAusfuehren } from "./funktionen";
 import { auszuegeZusammen, buildRequest, wissenFuer, type FileInfo, type KiRequest, type WissenAuszug } from "./request";
@@ -57,7 +58,7 @@ export function kontext(app: App, werte: Werte, files: Record<string, FileInfo>)
 /** Pflichtfelder, die für die gestarteten Schritte fehlen. */
 export function fehlendePflichtfelder(app: App, steps: Step[], werte: Werte, files: Record<string, FileInfo>): string[] {
   const idx = new Set(steps.map((s) => app.steps.indexOf(s)));
-  return fieldsOf(app).filter((b) => b.props.pflicht && stepsUsing(app, b.props.key).some((i) => idx.has(i))).filter((b) => {
+  return fieldsOf(app).filter((b) => istPflicht(b.props, werte) && stepsUsing(app, b.props.key).some((i) => idx.has(i))).filter((b) => {
     const k = b.props.key;
     if (b.type === "checkbox") return !werte[k];
     if (b.type === "file") return !files[k]?.text;

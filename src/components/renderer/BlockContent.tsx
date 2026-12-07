@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import type { App, Block } from "@/lib/schema";
+import { istPflicht } from "@/lib/pflicht";
 import { inkFor } from "@/lib/model";
 import { FILE_ACCEPT } from "@/lib/files";
 import { AMPEL_KURZ, AMPEL_LABEL, AMPEL_STANDARD, AMPEL_STANDARD_TEXT, ampelPaare, ampelText, ampelWert, type Ampel } from "@/lib/ampel";
@@ -39,7 +40,8 @@ function Field({ b, mode, paar }: { b: Extract<Block, { type: "input" | "textare
   const id = `in-${P.key}`;
   const dis = mode === "edit";
   const err = run?.fehler.has(P.key);
-  const req = P.pflicht ? <em aria-hidden="true">*</em> : null;
+  const pflicht = istPflicht(P, run?.werte ?? {});
+  const req = pflicht ? <em aria-hidden="true">*</em> : null;
   const ki = run?.hinweise[P.key];
   const klaeren = !!ki?.klaeren;
   const v = run?.werte[P.key];
@@ -66,7 +68,7 @@ function Field({ b, mode, paar }: { b: Extract<Block, { type: "input" | "textare
     : P.hilfe ? <span className="o-help" id={`${id}-hilfe`}>{P.hilfe}</span> : null;
   const set = (val: string | boolean) => run?.setWert(P.key, val);
   const described = [help ? `${id}-hilfe` : "", err ? `${id}-fehler` : ""].filter(Boolean).join(" ") || undefined;
-  const common = { id, name: P.key, autoComplete: "off", disabled: dis, tabIndex: dis ? -1 : undefined, "aria-invalid": err || undefined, "aria-describedby": described, "aria-required": P.pflicht || undefined };
+  const common = { id, name: P.key, autoComplete: "off", disabled: dis, tabIndex: dis ? -1 : undefined, "aria-invalid": err || undefined, "aria-describedby": described, "aria-required": pflicht || undefined };
   let ctl: ReactNode;
   switch (b.type) {
     case "textarea": ctl = <Mitwachsend {...common} rows={b.props.rows} style={{ "--rows": b.props.rows } as CSSProperties} placeholder={P.placeholder} value={String(v ?? "")} onChange={(e) => set(e.target.value)} />; break;
@@ -76,7 +78,7 @@ function Field({ b, mode, paar }: { b: Extract<Block, { type: "input" | "textare
         {b.props.optionen.map((o) => <option key={o}>{o}</option>)}
       </select>); break;
     case "radio": return (
-      <fieldset className={`o-field ${err ? "err" : ""} ${klaeren ? "klaeren" : ""}`} data-key={P.key} data-ampel={ampel ?? undefined} style={{ border: 0, padding: 0, margin: 0 }} role="radiogroup" aria-required={P.pflicht || undefined} aria-invalid={err || undefined} aria-describedby={described}>
+      <fieldset className={`o-field ${err ? "err" : ""} ${klaeren ? "klaeren" : ""}`} data-key={P.key} data-ampel={ampel ?? undefined} style={{ border: 0, padding: 0, margin: 0 }} role="radiogroup" aria-required={pflicht || undefined} aria-invalid={err || undefined} aria-describedby={described}>
         <legend className="o-lbl">{P.label}{req}</legend>
         <div className="o-opts">{b.props.optionen.map((o) => (
           <label key={o}><input type="radio" name={`r-${P.key}`} value={o} disabled={dis} checked={v === o} onChange={() => set(o)} /> {o}</label>

@@ -25,6 +25,7 @@ const fieldBase = {
   key: Key.default("feld").describe("Variable, im Prompt als {{key}}"),
   keyAuto: z.boolean().default(true),
   pflicht: z.boolean().default(false),
+  pflichtWenn: z.string().max(200).optional().describe('Pflicht nur unter einer Bedingung: "<key>=<Wert>", z. B. "terminierung=Rückwärts vom Liefertermin"; leer = nur „pflicht“ zählt'),
   hilfe: z.string().max(500).default(""),
   beispiel: z.string().max(4000).default("").describe("realistischer Testwert"),
   placeholder: z.string().max(200).default(""),

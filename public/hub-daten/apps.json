@@ -1316,6 +1316,7 @@
                   "key": "liefertermin",
                   "keyAuto": false,
                   "pflicht": false,
+                  "pflichtWenn": "terminierung=Rückwärts vom Liefertermin",
                   "hilfe": "Für „Rückwärts“: An diesem Tag (oder dem Werktag davor) ist die Übergabe. Bei „Vorwärts“ zeigt der Plan, ob die Übergabe ihn hält.",
                   "beispiel": "",
                   "placeholder": "",
@@ -1643,7 +1644,7 @@
       "nutzen": []
     },
     "schutz": "intern",
-    "version": 6,
-    "geaendert": "2026-12-07T13:46:42.225Z"
+    "version": 7,
+    "geaendert": "2026-12-07T13:57:35.872Z"
   }
 }

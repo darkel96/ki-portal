@@ -353,6 +353,9 @@ export function Inspector({ b, onDelete, bereiche, onSeite }: { b: Builder; onDe
           <Seg label="Übergabe an die KI" value={x.props.uebergabe} options={[["text", "Inhalt als Text"], ["referenz", "Als Datei (Copilot)"]]} onChange={(v) => set("uebergabe", v)} />
           <p className="hint" style={{ margin: 0 }}>Gelesen werden Word (.docx), Excel (.xlsx), PDF und Textdateien. „Als Datei“ bedeutet: Die zentrale KI-Anbindung legt die Datei in OneDrive ab und übergibt Copilot einen Verweis.</p></>}
         <Check label="Pflichtfeld" checked={fp.pflicht} onChange={(v) => set("pflicht", v)} />
+        {!fp.pflicht && <TextFld label="Pflicht, wenn …" value={fp.pflichtWenn ?? ""} placeholder="z. B. terminierung=Rückwärts vom Liefertermin" mono
+          hint="Nur Pflicht, wenn ein anderes Feld diesen Wert hat: Schlüssel des Felds, Gleichheitszeichen, Wert. Leer = nie."
+          onChange={(v) => set("pflichtWenn", v, true)} />}
         {x.type !== "file" && <VorbelegungFld b={b} x={x} />}
         <PassBox b={b} x={x} />
       </>;

@@ -16,6 +16,7 @@ import { Blatt, Pager, blaetterTaste } from "@/components/layout/Pager";
 import { readFileInfo, UnsupportedFormatError } from "@/lib/files";
 import { ampelPaare, ampelText, ampelWert } from "@/lib/ampel";
 import { tabelleLesen } from "@/lib/tabelle";
+import { istPflicht } from "@/lib/pflicht";
 import { STATUS_LABEL, abhaengigkeiten, dauerText, laufDauer, ablaufStarten, fehlendePflichtfelder, fehlendeVorstufe, type OutState, type Werte } from "@/lib/runner";
 import { mitBibliotheksAgenten } from "@/lib/agenten";
 import { DienstFehler, benachrichtigen, benachrichtigungErlauben, dienstAktiv, gemerkterLauf, laufEntfernen, laufGesehen, laufMerken, laufStand, laufStarten, type DienstLaufStand } from "@/lib/dienst";
@@ -625,7 +626,7 @@ export const RunApp = forwardRef<RunAppHandle, {
       return f.type === "file" && files[k] && !files[k].text.trim() ? `${name} (Datei ohne lesbaren Text)` : name;
     }).join(", ");
     const leer = (b: Block) => {
-      if (!isFieldType(b.type) || !("pflicht" in b.props) || !b.props.pflicht) return false;
+      if (!isFieldType(b.type) || !("pflicht" in b.props) || !istPflicht(b.props, werte)) return false;
       const k = (b.props as { key: string }).key;
       return b.type === "checkbox" ? !werte[k] : b.type === "file" ? !files[k]?.text?.trim() : b.type === "tabelle" ? !tabelleLesen(werte[k]).zeilen.length : !String(werte[k] ?? "").trim();
     };
@@ -664,7 +665,7 @@ export const RunApp = forwardRef<RunAppHandle, {
     if (!app.pflichtSperre || !seiteJ) return false;
     let luecke = false;
     walk(seiteJ.children ?? [], (b) => {
-      if (luecke || !isFieldType(b.type) || !("pflicht" in b.props) || !b.props.pflicht) return;
+      if (luecke || !isFieldType(b.type) || !("pflicht" in b.props) || !istPflicht(b.props, werte)) return;
       const k = (b.props as { key: string }).key;
       luecke = b.type === "checkbox" ? !werte[k] : b.type === "file" ? !files[k]?.text?.trim() : b.type === "tabelle" ? !tabelleLesen(werte[k]).zeilen.length : !String(werte[k] ?? "").trim();
     });
@@ -777,7 +778,7 @@ export const RunApp = forwardRef<RunAppHandle, {
     return () => document.removeEventListener("keydown", h);
   }, []);
 
-  const mitPflicht = useMemo(() => { let ja = false; walk(p?.children ?? [], (b) => { if (isFieldType(b.type) && "pflicht" in b.props && b.props.pflicht) ja = true; }); return ja; }, [p]);
+  const mitPflicht = useMemo(() => { let ja = false; walk(p?.children ?? [], (b) => { if (isFieldType(b.type) && "pflicht" in b.props && istPflicht(b.props, werte)) ja = true; }); return ja; }, [p, werte]);
 
   const fuellen = useMemo(() => {
     if (!p) return false;
