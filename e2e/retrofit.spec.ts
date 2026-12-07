@@ -156,6 +156,12 @@ test("GU-Kalkulation: Leser findet Stunden und Zukaufzeiten, keine Preise; Termi
   // Gantt: Mermaid zählt das Enddatum nicht mit – das Ende steht einen Tag später, sonst hat ein 1-Tages-Vorgang keinen Balken
   const nachTag = (d: string) => new Date(Date.parse(d) + 86_400_000).toISOString().slice(0, 10);
   for (const v of r.plan.filter((x) => x.dauer > 0)) expect(r.md).toContain(`:v${v.nr}, ${v.anfang}, ${nachTag(v.ende)}`);
+  // Jeder Balken nennt den Aufwand; links ist Platz für den längsten Gewerk-Namen
+  expect(r.md).toMatch(/\n  Elektrokonstruktion \(HW\) \(40 h\) :v\d+/);
+  expect(r.md).toMatch(/\n  Installation \(durch KSCA Leingarten Mitarbeiter\) \(80 h – 2 Personen\) :v\d+/);
+  expect(r.md).toMatch(/\n  Lieferung [^\n]*\(\d+ Kalendertage\) :v\d+/);
+  expect(r.md).toMatch(/%%\{init: \{"gantt": \{"leftPadding": (\d+)\}\}\}%%\ngantt/);
+  expect(Number(/"leftPadding": (\d+)/.exec(r.md)![1])).toBeGreaterThan(75);
   // Extern gilt die Reihenfolge des internen Plans: jede Ausführungsphase nach der ersten hat einen Vorgänger,
   // Ende-Anfang nur, wenn der Vorgänger wirklich vorher endet, sonst Anfang-Anfang
   for (const v of r.extern.filter((x) => !["Projektleitung", "Baustellenleitung vor Ort", "Engineering und Software"].includes(x.name)))
