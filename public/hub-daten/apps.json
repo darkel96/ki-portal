@@ -1782,7 +1782,8 @@
               "titel": "Fachexperte",
               "quelle": "svl8aoy4",
               "begruessung": "Was möchtest du wissen?",
-              "platzhalter": "Frage stellen …"
+              "platzhalter": "Frage stellen …",
+              "autostart": true
             }
           }
         ]
@@ -1891,7 +1892,7 @@
       ]
     },
     "schutz": "vertraulich",
-    "version": 19,
-    "geaendert": "2026-12-09T17:14:24.269Z"
+    "version": 20,
+    "geaendert": "2026-12-09T17:15:03.372Z"
   }
 }
