@@ -1819,11 +1819,14 @@
         "nadine.maier@koerber.com"
       ],
       "nutzen": [
-        "nadine.maier@koerber.com"
+        "nadine.maier@koerber.com",
+        "oliver.aberle@koerber.com",
+        "andreas.ebert@koerber.com",
+        "katharina.strauch@koerber.com"
       ]
     },
-    "schutz": "intern",
-    "version": 14,
-    "geaendert": "2026-12-09T15:25:48.821Z"
+    "schutz": "vertraulich",
+    "version": 15,
+    "geaendert": "2026-12-09T15:33:04.724Z"
   }
 }
