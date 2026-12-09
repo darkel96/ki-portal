@@ -313,6 +313,11 @@ a.tile:hover .tile-go svg { transform: translateX(5px); }
 .o-chat-eingabe textarea:focus { outline: none; border-color: var(--app-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-accent) 22%, transparent); }
 .o-chat-rund { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: none; border: 1px solid var(--app-line); border-radius: 999px; background: transparent; color: inherit; cursor: pointer; transition: border-color .15s, background-color .15s; }
 .o-chat-rund:hover:not(:disabled) { border-color: currentColor; background: var(--app-soft); }
+/* Seite mit Chat: weniger Rand um den Chat, damit der Verlauf mehr vom Bild bekommt (ein Rahmen statt zwei) */
+.page:has(.o-chat) { padding-block: 12px 8px; gap: 10px; }
+.app-inner:has(.o-chat) { padding: 10px clamp(12px, 2vw, 24px) 12px; gap: 10px; }
+.app-inner:has(.o-chat) .o-chat { border: 0; padding: 0; gap: 10px; min-height: 0; }
+.app-inner:has(.o-chat) .o-chat-kopf { padding-bottom: 8px; }
 .o-chat-rund:disabled { opacity: .45; cursor: default; }
 .o-chat-rund.aktiv { background: var(--signal); color: var(--signal-ink); border-color: var(--signal); animation: o-chat-puls 1.2s ease-in-out infinite; }
 @keyframes o-chat-puls { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--signal) 30%, transparent); } }
