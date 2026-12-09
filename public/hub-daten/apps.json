@@ -1742,7 +1742,7 @@
         {
           "typ": "sharepoint",
           "titel": "",
-          "url": "https://koerbergroup.sharepoint.com/sites/intranet-ba-supply-chain-automation-leingarten/SitePages/KI-Kompass.aspx?d=w6d55e6d3a5254409937e2d65fc997042&csf=1&web=1&e=nrVN3X&CID=cb3c661b-0a6b-4961-8d17-4029eb4b45e0",
+          "url": "https://koerbergroup.sharepoint.com/:x:/r/sites/KSCAAIProjekte/_layouts/15/Doc.aspx?sourcedoc=%7BA189310C-6516-44C8-9E1F-C68BD1315CDC%7D&file=KI%20Key%20User%20%25u2013%20%25u00dcbersicht%20KSCA.xlsx&action=default&mobileredirect=true",
           "tage": 7,
           "filter": ""
         }
@@ -1824,7 +1824,7 @@
       "nutzen": []
     },
     "schutz": "intern",
-    "version": 4,
-    "geaendert": "2026-12-09T15:03:37.553Z"
+    "version": 5,
+    "geaendert": "2026-12-09T15:04:20.081Z"
   }
 }
