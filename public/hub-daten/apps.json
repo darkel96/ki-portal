@@ -1727,7 +1727,7 @@
     "url": "",
     "name": "KSCA-Strategieexperte 2035",
     "bereich": "Allgemein",
-    "beschreibung": "Beschreib hier kurz, was die Applikation macht.",
+    "beschreibung": "Erklärt die Zukunftsstrategie der KSCA, kennt die Ziele 2026 und 2027 und prüft Ideen und Entscheidungen daran.",
     "theme": {
       "accent": "",
       "bg": "",
@@ -1838,7 +1838,7 @@
       "nutzen": []
     },
     "schutz": "intern",
-    "version": 9,
-    "geaendert": "2026-12-09T15:19:29.126Z"
+    "version": 10,
+    "geaendert": "2026-12-09T15:19:59.566Z"
   }
 }
