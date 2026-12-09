@@ -36,16 +36,6 @@
         },
         "children": [
           {
-            "id": "cra-experte-b2",
-            "type": "heading",
-            "props": {
-              "text": "Fachexperte Cyber Resilience Act",
-              "level": 1,
-              "align": "left",
-              "color": ""
-            }
-          },
-          {
             "id": "cra-experte-b3",
             "type": "chat",
             "props": {
@@ -212,8 +202,8 @@
       "nutzen": []
     },
     "schutz": "oeffentlich",
-    "version": 9,
-    "geaendert": "2026-12-09T18:27:33.721Z"
+    "version": 10,
+    "geaendert": "2026-12-09T18:30:12.921Z"
   },
   "app-mvjcen1ky7ur": {
     "id": "app-mvjcen1ky7ur",
