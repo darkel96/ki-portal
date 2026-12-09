@@ -1745,6 +1745,20 @@
           "url": "https://koerbergroup.sharepoint.com/:t:/r/sites/ManagementMeetingKSCALG/Freigegebene%20Dokumente/General/261013%20KSCA-KI-Strategieagent/261013%20KSCA%20KI-Assistent/02%20Masterprompt%20KSCA-Strategieexperte%202035.md?d=w7def362401be47ada66429cc5d0eb323&csf=1&web=1&e=SObPJ2",
           "tage": 7,
           "filter": ""
+        },
+        {
+          "typ": "datei",
+          "titel": "05 Methodenhandbuch Eltviller Zukunftsstrategie.md",
+          "url": "https://koerbergroup.sharepoint.com/:t:/r/sites/ManagementMeetingKSCALG/Freigegebene%20Dokumente/General/261013%20KSCA-KI-Strategieagent/261013%20KSCA%20KI-Assistent/05%20Methodenhandbuch%20Eltviller%20Zukunftsstrategie.md?d=w86cf27ff37cb490788a139fbf110bb5e&csf=1&web=1&e=KT8klC",
+          "tage": 7,
+          "filter": ""
+        },
+        {
+          "typ": "sharepoint",
+          "titel": "Wissen",
+          "url": "https://koerbergroup.sharepoint.com/sites/ManagementMeetingKSCALG/Freigegebene%20Dokumente/Forms/AllItems.aspx?id=%2Fsites%2FManagementMeetingKSCALG%2FFreigegebene%20Dokumente%2FGeneral%2F261013%20KSCA%2DKI%2DStrategieagent%2F261013%20KSCA%20KI%2DAssistent%2F10%20Wissen&viewid=6c9ba095%2Dead9%2D4aad%2Daaf6%2D9a6f2de8a0e3&d=w12db2efadd8c40168a131c5fb653e18e&csf=1&ovuser=dca04e92%2Db0c8%2D46b4%2D9d33%2Df893be36d972%2Cdario%2Ekeller%40koerber%2Ecom&TeamsCID=497f6028%2Db3c7%2D4eed%2Da5fd%2D918b793ff98f&OR=Teams%2DHL&CT=1796828976791&clickparams=eyJBcHBOYW1lIjoiVGVhbXMtRGVza3RvcCIsIkFwcFZlcnNpb24iOiI0OS8yNjExMDEwMDcyNiIsIkhhc0ZlZGVyYXRlZFVzZXIiOmZhbHNlfQ%3D%3D&CID=73d856a2%2D6000%2D9000%2D20b9%2D201c34d24951&cidOR=SPO&FolderCTID=0x012000463DBF00D226CF4F83EF8B8B650F4634",
+          "tage": 7,
+          "filter": ""
         }
       ]
     },
@@ -1824,7 +1838,7 @@
       "nutzen": []
     },
     "schutz": "intern",
-    "version": 7,
-    "geaendert": "2026-12-09T15:14:57.047Z"
+    "version": 8,
+    "geaendert": "2026-12-09T15:17:34.727Z"
   }
 }
