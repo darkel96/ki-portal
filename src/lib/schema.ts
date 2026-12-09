@@ -184,7 +184,7 @@ export const AgentVorlageSchema = z.object({
   id: z.string().min(1).max(60),
   name: z.string().min(1).max(60),
   beschreibung: z.string().max(300).default(""),
-  rolle: z.string().max(4000).default(""),
+  rolle: z.string().max(8000).default(""),
   /** Feinjustierung: Regeln, Tonfall, Grenzen; wird an die Rolle angehängt */
   hinweise: z.string().max(4000).default(""),
   geaendert: z.string().default(""),
@@ -206,7 +206,7 @@ export const StepSchema = z.object({
   art: z.enum(["prompt", "team", "funktion"]).default("prompt").describe('"team" = mehrere Agenten lösen die Aufgabe gemeinsam; "funktion" = eingebaute Funktion ohne KI (nie selbst setzen)'),
   /** Eingebaute Funktion bei art "funktion": rechnet im Hub, ohne KI (siehe funktionen.ts) */
   funktion: z.enum(["", "gu-kalk-lesen", "gu-terminplan-intern", "gu-terminplan-extern"]).default("").describe("nie selbst setzen"),
-  rolle: z.string().max(4000).default(""),
+  rolle: z.string().max(8000).default(""),
   /** ID eines Agenten aus der Agentenbibliothek: seine Rolle und Feinjustierung gelten für diesen Schritt (wirkt in allen Apps) */
   agent: z.string().max(60).default("").describe("nie selbst setzen"),
   wissen: z.string().max(20000).default(""),

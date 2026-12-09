@@ -43,7 +43,7 @@ Rolle:
 ${rolle}
 """`, signal);
   const j = jsonAus(antwort) as Record<string, unknown>;
-  const aus = { name: text(j.name, 60), beschreibung: text(j.beschreibung, 300), rolle: text(j.rolle, 4000), hinweise: text(j.hinweise, 4000), aufgabe: text(j.aufgabe, 4000) };
+  const aus = { name: text(j.name, 60), beschreibung: text(j.beschreibung, 300), rolle: text(j.rolle, 8000), hinweise: text(j.hinweise, 4000), aufgabe: text(j.aufgabe, 4000) };
   if (!aus.rolle) throw new Error("Die KI hat keine Rolle geliefert. Bitte noch einmal versuchen oder ohne Aufteilung speichern.");
   return aus;
 }
