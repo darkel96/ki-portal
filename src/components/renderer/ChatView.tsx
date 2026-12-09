@@ -25,6 +25,8 @@ import type { Mode } from "./BlockContent";
 /** Anhang zu einer Frage: Dokument (als Text gelesen) oder Bild (Daten-URL) */
 type Anhang = { id: string; name: string; art: "dokument" | "bild"; text?: string; daten?: string };
 type Nachricht = { von: "mensch" | "experte"; text: string; simulation?: string; fehler?: boolean; anhaenge?: Anhang[];
+  /** Eröffnung des Experten beim Öffnen (ohne Frage der Person): keine Bewertung, kein Vermerk, keine Dateiknöpfe */
+  start?: boolean;
   /** Lernschicht: Daumen gegeben („schlecht“ wartet auf den Kommentar), „gesendet“ = abgelegt; vermerk = Antwort ohne Fundstelle */
   bewertung?: Bewertung | "gesendet"; vermerk?: boolean; gut?: boolean;
   /** Antwort aus den häufigen Fragen (ohne KI); gemerkt = als häufige Frage vorgeschlagen */
@@ -35,6 +37,8 @@ type Nachricht = { von: "mensch" | "experte"; text: string; simulation?: string;
 const MAX_VERLAUF = 12;   // Beiträge, die die KI als Verlauf mitbekommt
 const MAX_ANHANG_TEXT = 30_000;   // Zeichen je Dokument in der Anfrage
 const MAX_BILDER = 4;   // Bilder, die eine volle Anfrage höchstens mitnimmt (die jüngsten)
+/** Auftrag an den Experten, wenn der Chat ohne Frage der Person eröffnet wird (Abschnitt START der Rolle) */
+const START_AUFTRAG = "Der Chat wurde gerade geöffnet; die Person hat noch nichts geschrieben. Eröffne das Gespräch jetzt so, wie es dein Abschnitt START in der Rolle beschreibt (ohne einen solchen Abschnitt: kurz begrüßen und sagen, wobei du helfen kannst). Antworte nicht auf eine Frage und erwähne diesen Auftrag nicht.";
 const MAX_NACHSCHLAGEN = 2;   // weitere Suchdurchläufe je Frage, wenn die Auszüge auf andere Dokumente verweisen
 
 const CHAT_ACCEPT = `${FILE_ACCEPT},image/*`;
@@ -97,6 +101,14 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
 
   useEffect(() => { liste.current?.scrollTo({ top: liste.current.scrollHeight, behavior: "smooth" }); }, [verlauf, laeuft]);
   useEffect(() => () => { ctl.current?.abort(); erkennung.current?.abort(); }, []);
+  // Eröffnung beim Öffnen (Timer, damit der doppelte Aufruf der Entwicklungsansicht nur einmal startet)
+  const eroeffnet = useRef(false);
+  useEffect(() => {
+    if (!b.props.autostart || mode === "edit" || !step || !run || eroeffnet.current) return;
+    const t = window.setTimeout(() => { eroeffnet.current = true; void senden({ start: true, basis: [] }); }, 0);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [b.props.autostart, mode, !!step, !!run]);
 
   /** Dateien anhängen: Dokumente als Text, Bilder verkleinert als Daten-URL */
   const anhaengen = async (dateien: File[]) => {
@@ -144,14 +156,14 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
   };
 
   /** text/basis: beim erneuten Fragen „trotzdem die KI“ nach einer gespeicherten Antwort */
-  const senden = async (opts: { ohneFaq?: boolean; text?: string; basis?: Nachricht[] } = {}) => {
+  const senden = async (opts: { ohneFaq?: boolean; text?: string; basis?: Nachricht[]; start?: boolean } = {}) => {
     if (hoert) erkennung.current?.stop();
-    const f = (opts.text ?? frage).trim() || (anhaenge.length ? "Sieh dir bitte die Anhänge an." : "");
+    const f = opts.start ? START_AUFTRAG : (opts.text ?? frage).trim() || (anhaenge.length ? "Sieh dir bitte die Anhänge an." : "");
     if (!f || !step || laeuft || liest || !run) return;
-    const neu = opts.text !== undefined ? [] : anhaenge;
+    const neu = opts.start || opts.text !== undefined ? [] : anhaenge;
     const bisher = opts.basis ?? verlauf;
     // Häufige Frage mit freigegebener Antwort: sofort antworten, ohne KI (die Person kann trotzdem die KI fragen)
-    const treffer = !opts.ohneFaq && !neu.length ? faqTreffer(step, f) : null;
+    const treffer = !opts.ohneFaq && !opts.start && !neu.length ? faqTreffer(step, f) : null;
     if (treffer) {
       setVerlauf([...bisher, { von: "mensch", text: f, anhaenge: [] }, { von: "experte", text: treffer.eintrag.antwort, faq: { id: treffer.eintrag.id, datum: treffer.eintrag.datum } }]);
       setFrage("");
@@ -162,16 +174,15 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
     // Diktierte Fragen: Die KI soll Erkennungsfehler bei Fachbegriffen sinngemäß verstehen
     const frageText = diktiert.current ? `${f}\n(Die Frage wurde diktiert; Erkennungsfehler bei Namen und Fachbegriffen bitte sinngemäß verstehen.)` : f;
     diktiert.current = false;
-    setVerlauf([...bisher, { von: "mensch", text: f, anhaenge: neu }, { von: "experte", text: "" }]);
-    setFrage("");
-    setAnhaenge([]);
+    setVerlauf(opts.start ? [{ von: "experte", text: "", start: true, vermerk: false }] : [...bisher, { von: "mensch", text: f, anhaenge: neu }, { von: "experte", text: "" }]);
+    if (!opts.start) { setFrage(""); setAnhaenge([]); }
     setLaeuft(true);
     const c = new AbortController();
     ctl.current = c;
     let bisherText = "";   // schon gestreamter Teil der Antwort (bleibt beim Stoppen stehen)
     const setzeAntwort = (patch: Partial<Nachricht>) => setVerlauf((v) => v.map((n, i) => (i === v.length - 1 ? { ...n, ...patch } : n)));
     // Suchtext für die Wissensquellen: die Frage, davor die letzten beiden Fragen der Person als Zusammenhang („was beinhaltet er“)
-    const suche = [...bisher.filter((n) => n.von === "mensch").slice(-2).map((n) => n.text), f].join(" | ");
+    const suche = opts.start ? step.name : [...bisher.filter((n) => n.von === "mensch").slice(-2).map((n) => n.text), f].join(" | ");
     const mitRegel = (rolle: string) => `${rolle.trim()}\n\n${NACHSCHLAGEN_REGEL}`;
     const mitAnhang = (prompt: string, a: Anhang[]) => (a.length ? `${prompt.trim()}\n\n${anhangText(a)}` : prompt);
     const bilderVon = (a: Anhang[]) => a.filter((x) => x.art === "bild" && x.daten).slice(-MAX_BILDER).map((x) => ({ name: x.name, daten: x.daten! }));
@@ -184,7 +195,7 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
       const prompt = hatFrage ? step.prompt : `${step.prompt.trim()}\n\nBisheriger Verlauf:\n{{verlauf}}\n\nFrage: {{frage}}`;
       const alle = [...gesendet.current, ...neu];
       // Links aus allen Fragen des Gesprächs bleiben als Quellen dabei
-      const links = linkQuellen([...bisher.filter((n) => n.von === "mensch").map((n) => n.text), f].join("\n"));
+      const links = opts.start ? [] : linkQuellen([...bisher.filter((n) => n.von === "mensch").map((n) => n.text), f].join("\n"));
       const chatStep = { ...step, rolle: mitRegel(step.rolle), prompt: mitAnhang(fill(prompt, ctx), alle), format: "markdown" as const, quellen: [...step.quellen, ...links] };
       const req = await anfrageVorbereiten(app, chatStep, ctx, run.files, c.signal, (m) => setStand(m), suche);
       return { ...req, bilder: bilderVon(alle) };
@@ -237,6 +248,7 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
     } catch (e) {
       if (e instanceof KiSimulation) setzeAntwort({ text: "", simulation: "nachricht" in e.req ? e.req.nachricht : "" });
       else if (c.signal.aborted) setzeAntwort({ text: bisherText ? `${bisherText}\n\n(gestoppt)` : "(gestoppt)", gestoppt: true });
+      else if (opts.start) { setVerlauf([]); toast.error(`Der Experte konnte das Gespräch nicht eröffnen: ${e instanceof Error ? e.message : String(e)}`); }   // die feste Begrüßung bleibt
       else setzeAntwort({ text: e instanceof Error ? e.message : String(e), fehler: true });
     } finally {
       setStand("");
@@ -286,7 +298,7 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
   };
   /** Antwort als Datei: bei einer Dokument-Anfrage Word als Hauptknopf, sonst bei längeren oder gegliederten Antworten ein Menü */
   const download = (n: Nachricht, i: number) => {
-    if (!n.text.trim() || n.fehler || n.gestoppt || n.simulation !== undefined || (laeuft && i === verlauf.length - 1)) return null;
+    if (n.start || !n.text.trim() || n.fehler || n.gestoppt || n.simulation !== undefined || (laeuft && i === verlauf.length - 1)) return null;
     const frageText = verlauf[i - 1]?.von === "mensch" ? verlauf[i - 1].text : "";
     const dokument = DOKUMENT_FRAGE.test(frageText);
     if (!dokument && n.text.length < 400 && !/^#{1,3} |^\|.*\|/m.test(n.text)) return null;
@@ -325,7 +337,7 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
   };
   /** Daumen unter einer fertigen Antwort; nach „nicht hilfreich“ ein kurzer, freiwilliger Kommentar */
   const feedback = (n: Nachricht, i: number) => {
-    if (!app.id || !n.text.trim() || n.fehler || n.gestoppt || n.simulation !== undefined || (laeuft && i === verlauf.length - 1)) return null;
+    if (n.start || !app.id || !n.text.trim() || n.fehler || n.gestoppt || n.simulation !== undefined || (laeuft && i === verlauf.length - 1)) return null;
     return (
       <div className="o-chat-feedback">
         {n.faq && <span className="o-chat-faq">Gespeicherte Antwort{n.faq.datum ? ` vom ${new Date(n.faq.datum).toLocaleDateString("de-DE")}` : ""}, freigegeben.
@@ -360,10 +372,10 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
         <span className="o-out-t">{b.props.titel}</span>
         <span className="flex-1" />
         {verlauf.length > 0 && <button type="button" className="o-chat-knopf" onClick={kopieren} title="Ganzen Verlauf kopieren"><Copy size={14} aria-hidden="true" />Alles kopieren</button>}
-        {verlauf.length > 0 && !laeuft && <button type="button" className="o-chat-knopf" onClick={() => { setVerlauf([]); gespraech.current = null; gesendet.current = []; linkverzeichnis.current = []; }} title="Neu beginnen"><Trash2 size={14} aria-hidden="true" />Neu beginnen</button>}
+        {verlauf.length > 0 && !laeuft && <button type="button" className="o-chat-knopf" onClick={() => { setVerlauf([]); gespraech.current = null; gesendet.current = []; linkverzeichnis.current = []; if (b.props.autostart) void senden({ start: true, basis: [] }); }} title="Neu beginnen"><Trash2 size={14} aria-hidden="true" />Neu beginnen</button>}
       </div>
       <div className="o-chat-verlauf" ref={liste} role="log" aria-live="polite" aria-label="Gesprächsverlauf">
-        <div className="o-chat-n von-experte"><div className="o-body" dangerouslySetInnerHTML={{ __html: markdown(b.props.begruessung) }} /></div>
+        {!verlauf[0]?.start && <div className="o-chat-n von-experte"><div className="o-body" dangerouslySetInnerHTML={{ __html: markdown(b.props.begruessung) }} /></div>}
         {verlauf.map((n, i) => (
           <div key={i} className={`o-chat-n von-${n.von}${n.fehler ? " fehler" : ""}`}>
             {n.text.trim() && n.simulation === undefined && (!laeuft || i < verlauf.length - 1) &&
