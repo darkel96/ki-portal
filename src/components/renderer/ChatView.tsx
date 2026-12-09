@@ -18,6 +18,7 @@ import { FILE_ACCEPT, UnsupportedFormatError, loadImage, readFileInfo } from "@/
 import { diktatKorrigieren, fachbegriffe } from "@/lib/diktat";
 import { linkQuellen } from "@/lib/links";
 import { NACHSCHLAGEN, NACHSCHLAGEN_REGEL, nachschlagenAus } from "@/lib/nachschlagen";
+import { FOLGEFRAGEN_ERINNERUNG, FOLGEFRAGEN_REGEL, FOLGEFRAGEN_START, folgefragenAus, ohneFolgefragenZeile } from "@/lib/folgefragen";
 
 import { useRun } from "./runContext";
 import type { Mode } from "./BlockContent";
@@ -27,6 +28,8 @@ type Anhang = { id: string; name: string; art: "dokument" | "bild"; text?: strin
 type Nachricht = { von: "mensch" | "experte"; text: string; simulation?: string; fehler?: boolean; anhaenge?: Anhang[];
   /** Eröffnung des Experten beim Öffnen (ohne Frage der Person): keine Bewertung, kein Vermerk, keine Dateiknöpfe */
   start?: boolean;
+  /** Folgefragen, die der Experte vorschlägt (Karten unter der letzten Antwort) */
+  folgen?: string[];
   /** Lernschicht: Daumen gegeben („schlecht“ wartet auf den Kommentar), „gesendet“ = abgelegt; vermerk = Antwort ohne Fundstelle */
   bewertung?: Bewertung | "gesendet"; vermerk?: boolean; gut?: boolean;
   /** Antwort aus den häufigen Fragen (ohne KI); gemerkt = als häufige Frage vorgeschlagen */
@@ -158,7 +161,7 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
   /** text/basis: beim erneuten Fragen „trotzdem die KI“ nach einer gespeicherten Antwort */
   const senden = async (opts: { ohneFaq?: boolean; text?: string; basis?: Nachricht[]; start?: boolean } = {}) => {
     if (hoert) erkennung.current?.stop();
-    const f = opts.start ? START_AUFTRAG : (opts.text ?? frage).trim() || (anhaenge.length ? "Sieh dir bitte die Anhänge an." : "");
+    const f = opts.start ? `${START_AUFTRAG}${b.props.folgefragen ? ` ${FOLGEFRAGEN_START}` : ""}` : (opts.text ?? frage).trim() || (anhaenge.length ? "Sieh dir bitte die Anhänge an." : "");
     if (!f || !step || laeuft || liest || !run) return;
     const neu = opts.start || opts.text !== undefined ? [] : anhaenge;
     const bisher = opts.basis ?? verlauf;
@@ -183,7 +186,8 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
     const setzeAntwort = (patch: Partial<Nachricht>) => setVerlauf((v) => v.map((n, i) => (i === v.length - 1 ? { ...n, ...patch } : n)));
     // Suchtext für die Wissensquellen: die Frage, davor die letzten beiden Fragen der Person als Zusammenhang („was beinhaltet er“)
     const suche = opts.start ? step.name : [...bisher.filter((n) => n.von === "mensch").slice(-2).map((n) => n.text), f].join(" | ");
-    const mitRegel = (rolle: string) => `${rolle.trim()}\n\n${NACHSCHLAGEN_REGEL}`;
+    const folgen = b.props.folgefragen;
+    const mitRegel = (rolle: string) => `${rolle.trim()}\n\n${NACHSCHLAGEN_REGEL}${folgen ? `\n\n${FOLGEFRAGEN_REGEL}` : ""}`;
     const mitAnhang = (prompt: string, a: Anhang[]) => (a.length ? `${prompt.trim()}\n\n${anhangText(a)}` : prompt);
     const bilderVon = (a: Anhang[]) => a.filter((x) => x.art === "bild" && x.daten).slice(-MAX_BILDER).map((x) => ({ name: x.name, daten: x.daten! }));
     // Volle Anfrage: Rolle, Wissen, Auszüge, Verlauf als Text (nur die letzten Beiträge), alle Anhänge des Gesprächs und die Frage
@@ -215,7 +219,7 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
     // Folgefrage im weitergeführten Gespräch: nur die Frage, neue Anhänge und passende Auszüge, keine Rolle und kein Verlauf
     const kurz = async () => {
       const ctx = { ...kontext(app, run.werte, run.files), frage: frageText, verlauf: "" };
-      const chatStep = { ...step, rolle: mitRegel(step.rolle), prompt: mitAnhang(`Frage: ${frageText}`, neu), format: "markdown" as const, quellen: [...step.quellen, ...linkQuellen(f)] };
+      const chatStep = { ...step, rolle: mitRegel(step.rolle), prompt: mitAnhang(`Frage: ${frageText}${folgen ? `\n\n${FOLGEFRAGEN_ERINNERUNG}` : ""}`, neu), format: "markdown" as const, quellen: [...step.quellen, ...linkQuellen(f)] };
       const req = await anfrageVorbereiten(app, chatStep, ctx, run.files, c.signal, (m) => setStand(m), suche);
       return { ...req, system: "", bilder: bilderVon(neu) };
     };
@@ -226,7 +230,7 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
       setzeAntwort({ diagnose: { suche: req.diagnose?.suche ?? "", gelesen: !!req.diagnose?.gelesen, auszuege: req.diagnose?.auszuege ?? [], hausregeln: /Hausregeln und Kontext/.test(req.system), gespraech: !!gespraech.current, system: req.system.length } });
       setStand(req.bilder?.length ? "Bilder werden übergeben\u00a0…" : "");
       // Eine „NACHSCHLAGEN:“-Zeile ist keine Antwort und wird nicht angezeigt
-      return kiSenden(req, c.signal, (t) => { if (!c.signal.aborted && !NACHSCHLAGEN.test(t.trim().slice(0, 40))) { bisherText = t; setzeAntwort({ text: verweiseAufloesen(t) }); } }, { gespraech: gespraech.current ?? undefined, onGespraech: (id) => { gespraech.current = id; } });
+      return kiSenden(req, c.signal, (t) => { if (!c.signal.aborted && !NACHSCHLAGEN.test(t.trim().slice(0, 40))) { bisherText = folgen ? ohneFolgefragenZeile(t) : t; setzeAntwort({ text: verweiseAufloesen(bisherText) }); } }, { gespraech: gespraech.current ?? undefined, onGespraech: (id) => { gespraech.current = id; } });
     };
     try {
       let text: string;
@@ -246,7 +250,8 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
       }
       if (nachschlagenAus(text)) text = "Dazu habe ich in den hinterlegten Unterlagen nichts gefunden.";
       gesendet.current = [...gesendet.current, ...neu];
-      setzeAntwort({ text: linksBenennen(quellenVerlinken(verweiseAufloesen(text), linkverzeichnis.current), linkverzeichnis.current) });
+      const { text: sauber, fragen } = folgen ? folgefragenAus(text) : { text, fragen: [] as string[] };
+      setzeAntwort({ text: linksBenennen(quellenVerlinken(verweiseAufloesen(sauber), linkverzeichnis.current), linkverzeichnis.current), folgen: fragen });
     } catch (e) {
       if (e instanceof KiSimulation) setzeAntwort({ text: "", simulation: "nachricht" in e.req ? e.req.nachricht : "" });
       else if (c.signal.aborted) setzeAntwort({ text: bisherText ? `${bisherText}\n\n(gestoppt)` : "(gestoppt)", gestoppt: true });
@@ -394,6 +399,11 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
                   </>}
           </div>
         ))}
+        {!laeuft && (verlauf[verlauf.length - 1]?.folgen?.length ?? 0) > 0 && (
+          <div className="o-chat-folgen" role="group" aria-label="Vorschläge für die nächste Frage">
+            {verlauf[verlauf.length - 1].folgen!.map((q) => <button key={q} type="button" className="o-chat-karte" onClick={() => void senden({ text: q })}>{q}</button>)}
+          </div>
+        )}
       </div>
       {(anhaenge.length > 0 || liest > 0) && <ul className="o-chat-anhaenge wartend" aria-label="Anhänge zur nächsten Frage">
         {anhaenge.map((a) => <li key={a.id}>
