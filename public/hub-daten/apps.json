@@ -989,6 +989,7 @@
         "name": "Offene Punkte",
         "key": "punkte",
         "art": "prompt",
+        "funktion": "",
         "rolle": "",
         "agent": "",
         "wissen": "",
@@ -1015,11 +1016,13 @@
     "erstelltVon": "dario.keller@koerber.com",
     "rechte": {
       "bearbeiten": [],
-      "nutzen": []
+      "nutzen": [
+        "dario.keller@koerber.com"
+      ]
     },
     "schutz": "intern",
-    "version": 2,
-    "geaendert": "2026-10-27T15:41:31.939Z"
+    "version": 3,
+    "geaendert": "2026-12-09T16:52:16.221Z"
   },
   "app-mwmbf17se7di": {
     "id": "app-mwmbf17se7di",
