@@ -108,13 +108,13 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
   const eingabe = useRef<HTMLTextAreaElement>(null);
   const dateiwahl = useRef<HTMLInputElement>(null);
 
-  // Nach unten folgen, solange die Person unten liest oder gerade gefragt hat; beim Mitschreiben ohne Animation (sonst ruckelt es)
+  // Nach unten folgen, solange die Person unten liest; bei einer neuen Frage immer
   const unten = useRef(true);
   const amEnde = () => { const l = liste.current; if (l) unten.current = l.scrollHeight - l.scrollTop - l.clientHeight < 80; };
   useEffect(() => {
     const l = liste.current;
     if (!l || !(unten.current || verlauf[verlauf.length - 1]?.von === "mensch")) return;
-    l.scrollTo({ top: l.scrollHeight, behavior: laeuft ? "auto" : "smooth" });
+    l.scrollTo({ top: l.scrollHeight, behavior: "auto" });   // ohne Animation: deren Zwischenstände würden als „nach oben gescrollt“ zählen
     unten.current = true;
   }, [verlauf, laeuft]);
   useEffect(() => () => { ctl.current?.abort(); erkennung.current?.abort(); }, []);
@@ -178,6 +178,7 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
     const f = opts.start ? `${START_AUFTRAG}${b.props.folgefragen ? ` ${FOLGEFRAGEN_START}` : ""}` : (opts.text ?? frage).trim() || (anhaenge.length ? "Sieh dir bitte die Anhänge an." : "");
     if (!f || !step || laeuft || liest || !run) return;
     const neu = opts.start || opts.text !== undefined ? [] : anhaenge;
+    unten.current = true;   // eine neue Frage holt die Ansicht wieder nach unten
     const bisher = opts.basis ?? verlauf;
     // Häufige Frage mit freigegebener Antwort: sofort antworten, ohne KI (die Person kann trotzdem die KI fragen)
     const treffer = !opts.ohneFaq && !opts.start && !neu.length ? faqTreffer(step, f) : null;
