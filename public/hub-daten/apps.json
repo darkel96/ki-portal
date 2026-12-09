@@ -1818,13 +1818,10 @@
       "bearbeiten": [
         "nadine.maier@koerber.com"
       ],
-      "nutzen": [
-        "dario.keller@koerber.com",
-        "nadine.maier@koerber.com"
-      ]
+      "nutzen": []
     },
     "schutz": "intern",
-    "version": 12,
-    "geaendert": "2026-12-09T15:25:02.557Z"
+    "version": 13,
+    "geaendert": "2026-12-09T15:25:30.765Z"
   }
 }
