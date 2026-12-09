@@ -1781,25 +1781,6 @@
             }
           }
         ]
-      },
-      {
-        "id": "bp5sr5ee",
-        "type": "seite",
-        "props": {
-          "titel": "Ergebnis"
-        },
-        "children": [
-          {
-            "id": "bsmn6tkz",
-            "type": "output",
-            "props": {
-              "titel": "Ergebnis",
-              "quelle": "svl8aoy4",
-              "stil": "card",
-              "pfad": ""
-            }
-          }
-        ]
       }
     ],
     "steps": [
@@ -1843,7 +1824,7 @@
       ]
     },
     "schutz": "intern",
-    "version": 11,
-    "geaendert": "2026-12-09T15:23:51.269Z"
+    "version": 12,
+    "geaendert": "2026-12-09T15:25:02.557Z"
   }
 }
