@@ -7,6 +7,7 @@ import { UMGEBUNG } from "./umgebung";
 import type { Zeitplan } from "./zeitplan";
 import type { Lernen } from "./lernen";
 import { HubDatenFehler, hubDatenAendern, hubDatenSchreibbar, rechteVonNutzer } from "./hubdaten";
+import { messungLoggen } from "./messung";
 import type { Personen } from "./personen";
 import type { Laufwerk } from "./laufwerk";
 import { istFesterAdmin } from "@/lib/rechte";
@@ -142,6 +143,8 @@ export async function api(req: IncomingMessage, res: ServerResponse, pfad: strin
       if (lernen[2] === "vorschlaege" && methode === "POST") return json(201, await d.lernen.einreichen(appId, body));
       if (lernen[3] && methode === "PUT") return json(200, await d.lernen.vorschlag(appId, decodeURIComponent(lernen[3]), (body as { stand?: unknown })?.stand));
     }
+    // Zeiten einer Chat-Antwort (nur Zahlen) ins Protokoll
+    if (pfad === "/messung" && methode === "POST") { messungLoggen(body); return json(200, { ok: true }); }
     throw new ApiFehler(404, `Unbekannt: ${methode} /api${pfad}`);
   } catch (e) {
     if (e instanceof NichtAngemeldet) return json(401, { fehler: e.message });
