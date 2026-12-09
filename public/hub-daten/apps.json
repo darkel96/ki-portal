@@ -1725,7 +1725,7 @@
     "v": 2,
     "typ": "baukasten",
     "url": "",
-    "name": "TEST FM",
+    "name": "KSCA-Strategieexperte 2035",
     "bereich": "Allgemein",
     "beschreibung": "Beschreib hier kurz, was die Applikation macht.",
     "theme": {
@@ -1838,7 +1838,7 @@
       "nutzen": []
     },
     "schutz": "intern",
-    "version": 8,
-    "geaendert": "2026-12-09T15:17:34.727Z"
+    "version": 9,
+    "geaendert": "2026-12-09T15:19:29.126Z"
   }
 }
