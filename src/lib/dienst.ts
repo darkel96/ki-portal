@@ -123,6 +123,8 @@ export async function dienstSpeichertHubDaten(): Promise<boolean> { return !!(aw
 export const auftragJetzt = (id: string) => ruf<{ id: string }>(`/auftraege/${encodeURIComponent(id)}/jetzt`, { method: "POST" });
 /* Lernschicht: Rückmeldungen und Vorschläge liegen im Dienst, die Auswertung läuft dort (auch nach Zeitplan) */
 export const lernStandHolen = (appId: string) => ruf<LernStand>(`/lernen/${encodeURIComponent(appId)}`);
+/** Zeiten einer Chat-Antwort an den Dienst melden (nur Zahlen); ohne Dienst oder bei Fehlern still */
+export const messungMelden = (m: Record<string, unknown>): void => { void dienstAktiv().then((i) => (i ? ruf<{ ok: true }>("/messung", { method: "POST", body: JSON.stringify(m) }) : null)).catch(() => undefined); };
 export const rueckmeldungSenden = (appId: string, r: Rueckmeldung) => ruf<{ ok: true }>(`/lernen/${encodeURIComponent(appId)}/rueckmeldungen`, { method: "POST", body: JSON.stringify(r) });
 export const lernenAuswerten = (appId: string, b: { stepId: string; step: Step; appName: string; intervallTage?: number }) => ruf<LernStand>(`/lernen/${encodeURIComponent(appId)}/auswerten`, { method: "POST", body: JSON.stringify(b) });
 export const vorschlagEinreichenDienst = (appId: string, v: Vorschlag) => ruf<LernStand>(`/lernen/${encodeURIComponent(appId)}/vorschlaege`, { method: "POST", body: JSON.stringify(v) });

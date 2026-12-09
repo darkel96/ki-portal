@@ -18,6 +18,9 @@ import { FILE_ACCEPT, UnsupportedFormatError, loadImage, readFileInfo } from "@/
 import { diktatKorrigieren, fachbegriffe } from "@/lib/diktat";
 import { linkQuellen } from "@/lib/links";
 import { NACHSCHLAGEN, NACHSCHLAGEN_REGEL, nachschlagenAus } from "@/lib/nachschlagen";
+import { letzteMessung } from "@/lib/ki/copilot";
+import { messungMelden } from "@/lib/dienst";
+import { zeitenText, type Zeiten } from "@/lib/zeiten";
 import { FOLGEFRAGEN_ERINNERUNG, FOLGEFRAGEN_REGEL, FOLGEFRAGEN_START, folgefragenAus, ohneFolgefragenZeile } from "@/lib/folgefragen";
 
 import { useRun } from "./runContext";
@@ -28,6 +31,8 @@ type Anhang = { id: string; name: string; art: "dokument" | "bild"; text?: strin
 type Nachricht = { von: "mensch" | "experte"; text: string; simulation?: string; fehler?: boolean; anhaenge?: Anhang[];
   /** Eröffnung des Experten beim Öffnen (ohne Frage der Person): keine Bewertung, kein Vermerk, keine Dateiknöpfe */
   start?: boolean;
+  /** Zeiten dieser Antwort nach Phasen (Diagnose und Protokoll des Dienstes) */
+  zeiten?: Zeiten;
   /** Folgefragen, die der Experte vorschlägt (Karten unter der letzten Antwort) */
   folgen?: string[];
   /** Lernschicht: Daumen gegeben („schlecht“ wartet auf den Kommentar), „gesendet“ = abgelegt; vermerk = Antwort ohne Fundstelle */
@@ -197,6 +202,10 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
     setLaeuft(true);
     const c = new AbortController();
     ctl.current = c;
+    // Zeitmessung: Klick bis erstes Wort, Vorbereitung (Quellen lesen), Copilot-Phasen, gesamt
+    const t0 = performance.now();
+    const z = { vorbereitung: 0, bisErstes: null as number | null, durchlaeufe: 0, auszuege: 0, anweisung: 0, art: "voll" as "voll" | "kurz" };
+    const vorbereiten = async (...a: Parameters<typeof anfrageVorbereiten>) => { const s = performance.now(); try { return await anfrageVorbereiten(...a); } finally { z.vorbereitung += performance.now() - s; } };
     let bisherText = "";   // schon gestreamter Teil der Antwort (bleibt beim Stoppen stehen)
     const setzeAntwort = (patch: Partial<Nachricht>) => setVerlauf((v) => v.map((n, i) => (i === v.length - 1 ? { ...n, ...patch } : n)));
     // Beim Mitschreiben höchstens alle 70 ms neu zeichnen, nicht bei jedem Textstück
@@ -222,7 +231,7 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
       const chatStep = { ...step, rolle: mitRegel(step.rolle), prompt: mitAnhang(fill(prompt, ctx), alle), format: "markdown" as const, quellen: opts.start ? [] : [...step.quellen, ...links], wissen: opts.start ? "" : step.wissen };
       // Die Eröffnung kommt aus der Rolle: ohne Wissensquellen der App und des Schritts (schneller, und Vorlagen aus den Unterlagen überstimmen START nicht)
       const wApp = opts.start ? { ...app, wissen: { ...app.wissen, quellen: [], text: "" } } : app;
-      const req = await anfrageVorbereiten(wApp, chatStep, ctx, run.files, c.signal, (m) => setStand(m), suche);
+      const req = await vorbereiten(wApp, chatStep, ctx, run.files, c.signal, (m) => setStand(m), suche);
       return { ...req, bilder: bilderVon(alle) };
     };
     // Nachschlagen: Auszüge zu den Begriffen holen und die Frage damit noch einmal stellen (im Gespräch kurz, sonst mit Rolle)
@@ -232,24 +241,25 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
       const ctx = { ...kontext(app, run.werte, run.files), frage: frageText, verlauf: "" };
       const prompt = `Nachgeschlagen zu „${begriffe}“; die Auszüge unten enthalten die bisherigen und die neu gefundenen Stellen. Beantworte damit jetzt die Frage${letzter ? "; es wird nichts mehr nachgeschlagen, antworte endgültig mit dem, was belegt ist" : ""}.\n\nFrage: ${frageText}`;
       const chatStep = { ...step, rolle: mitRegel(step.rolle), prompt, format: "markdown" as const, quellen: [...step.quellen, ...linkQuellen(f)] };
-      const req = await anfrageVorbereiten(app, chatStep, ctx, run.files, c.signal, (m) => setStand(m), begriffe, vorher);
+      const req = await vorbereiten(app, chatStep, ctx, run.files, c.signal, (m) => setStand(m), begriffe, vorher);
       return { ...req, system: gespraech.current ? "" : req.system, bilder: [] as { name: string; daten: string }[] };
     };
     // Folgefrage im weitergeführten Gespräch: nur die Frage, neue Anhänge und passende Auszüge, keine Rolle und kein Verlauf
     const kurz = async () => {
       const ctx = { ...kontext(app, run.werte, run.files), frage: frageText, verlauf: "" };
       const chatStep = { ...step, rolle: mitRegel(step.rolle), prompt: mitAnhang(`Frage: ${frageText}${folgen ? `\n\n${FOLGEFRAGEN_ERINNERUNG}` : ""}`, neu), format: "markdown" as const, quellen: [...step.quellen, ...linkQuellen(f)] };
-      const req = await anfrageVorbereiten(app, chatStep, ctx, run.files, c.signal, (m) => setStand(m), suche);
+      const req = await vorbereiten(app, chatStep, ctx, run.files, c.signal, (m) => setStand(m), suche);
       return { ...req, system: "", bilder: bilderVon(neu) };
     };
     let gelesene: WissenAuszug[] = [];   // Auszüge des letzten Durchlaufs dieser Frage
     const senden = (req: Awaited<ReturnType<typeof voll>>) => {
       gelesene = req.auszuege ?? [];
+      z.durchlaeufe++; z.art = req.system ? "voll" : "kurz"; z.anweisung = req.system.length; z.auszuege = (req.auszuege ?? []).reduce((s, a) => s + a.text.length, 0);
       for (const l of req.diagnose?.links ?? []) if (!linkverzeichnis.current.some((x) => x.link === l.link)) linkverzeichnis.current = [...linkverzeichnis.current, l];
       setzeAntwort({ diagnose: { suche: req.diagnose?.suche ?? "", gelesen: !!req.diagnose?.gelesen, auszuege: req.diagnose?.auszuege ?? [], hausregeln: /Hausregeln und Kontext/.test(req.system), gespraech: !!gespraech.current, system: req.system.length } });
       setStand(req.bilder?.length ? "Bilder werden übergeben\u00a0…" : "");
       // Eine „NACHSCHLAGEN:“-Zeile ist keine Antwort und wird nicht angezeigt
-      return kiSenden(req, c.signal, (t) => { if (!c.signal.aborted && !NACHSCHLAGEN.test(t.trim().slice(0, 40))) { bisherText = folgen ? ohneFolgefragenZeile(t) : t; zeigeBald(bisherText); } }, { gespraech: gespraech.current ?? undefined, onGespraech: (id) => { gespraech.current = id; } });
+      return kiSenden(req, c.signal, (t) => { if (!c.signal.aborted && !NACHSCHLAGEN.test(t.trim().slice(0, 40))) { bisherText = folgen ? ohneFolgefragenZeile(t) : t; if (z.bisErstes === null && t.trim()) z.bisErstes = performance.now() - t0; zeigeBald(bisherText); } }, { gespraech: gespraech.current ?? undefined, onGespraech: (id) => { gespraech.current = id; } });
     };
     try {
       let text: string;
@@ -271,7 +281,14 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
       taktStop();
       gesendet.current = [...gesendet.current, ...neu];
       const { text: sauber, fragen } = folgen ? folgefragenAus(text) : { text, fragen: [] as string[] };
-      setzeAntwort({ text: linksBenennen(quellenVerlinken(verweiseAufloesen(sauber), linkverzeichnis.current), linkverzeichnis.current), folgen: fragen });
+      const cm = kiModus() === "copilot" ? letzteMessung : null;
+      const zeiten: Zeiten = {
+        art: z.art, eroeffnung: !!opts.start, bisErstes: z.bisErstes, vorbereitung: z.vorbereitung, anmeldung: cm?.anmeldung ?? null, gespraech: cm?.gespraech ?? null,
+        ersteCopilot: cm?.ersteZeichen ?? null, schreiben: cm ? cm.antwort - (cm.ersteZeichen ?? 0) : null, vorrat: !!cm?.ausVorrat, durchlaeufe: z.durchlaeufe,
+        gesamt: performance.now() - t0, zeichenAntwort: sauber.length, zeichenAuszuege: z.auszuege, zeichenAnweisung: z.anweisung,
+      };
+      setzeAntwort({ text: linksBenennen(quellenVerlinken(verweiseAufloesen(sauber), linkverzeichnis.current), linkverzeichnis.current), folgen: fragen, zeiten });
+      messungMelden({ app: app.id, ...zeiten });
     } catch (e) {
       taktStop();
       if (e instanceof KiSimulation) setzeAntwort({ text: "", simulation: "nachricht" in e.req ? e.req.nachricht : "" });
@@ -345,6 +362,7 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
           {!d.gelesen && <li>Keine Wissensquellen gelesen {kiModus() === "copilot" ? (d.auszuege.length ? "(die Quelle hat keine Adresse)" : "(der Schritt hat keine SharePoint-Quelle)") : "(nur mit Copilot-Anbindung; im Testmodus antwortet die KI ohne Unterlagen)"}.</li>}
           {d.auszuege.map((a) => <li key={a.titel}>{a.titel}: {a.fehler ? <span className="o-err">konnte nicht gelesen werden ({a.fehler})</span> : a.zeichen ? `${a.zeichen.toLocaleString("de-DE")} Zeichen Auszüge` : <span className="o-err">keine passenden Inhalte gefunden</span>}</li>)}
           {d.suche && <li>Suchtext: „{d.suche.slice(0, 160)}{d.suche.length > 160 ? " …" : ""}“</li>}
+          {n.zeiten && <li>Zeiten: {zeitenText(n.zeiten)}</li>}
           <li>{d.gespraech ? "Folgefrage im laufenden Copilot-Gespräch (Rolle und Verlauf kennt Copilot schon)" : `Volle Anfrage mit Rolle${d.hausregeln ? " und Hausregeln" : ""} (${d.system.toLocaleString("de-DE")} Zeichen Anweisung)`}</li>
         </ul>
       </details>

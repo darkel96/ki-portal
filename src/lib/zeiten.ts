@@ -1,0 +1,43 @@
+/**
+ * Zeiten einer Chat-Antwort nach Phasen (Millisekunden). Sie zeigen, wo die Wartezeit entsteht: beim Lesen der
+ * Wissensquellen (Vorbereitung), bei Copilot (Gespräch, erste Zeichen, Schreiben) oder beim Nachschlagen.
+ * Enthält nur Zahlen, keine Fragen, Antworten oder Namen.
+ */
+export type Zeiten = {
+  /** voll = Anfrage mit Rolle und Auszügen, kurz = Folgefrage im laufenden Copilot-Gespräch */
+  art: "voll" | "kurz";
+  eroeffnung: boolean;
+  /** Klick auf Senden bis zum ersten sichtbaren Wort der Antwort */
+  bisErstes: number | null;
+  /** Wissensquellen lesen und Anfrage bauen (alle Durchläufe zusammen) */
+  vorbereitung: number;
+  anmeldung: number | null;
+  gespraech: number | null;
+  /** bei Copilot: vom Absenden bis zum ersten Zeichen */
+  ersteCopilot: number | null;
+  /** bei Copilot: vom ersten Zeichen bis zum Ende */
+  schreiben: number | null;
+  vorrat: boolean;
+  /** Anfragen an die KI für diese Frage (1 + Nachschlagen) */
+  durchlaeufe: number;
+  gesamt: number;
+  zeichenAntwort: number;
+  zeichenAuszuege: number;
+  zeichenAnweisung: number;
+};
+
+const sek = (ms: number | null) => (ms == null ? "–" : `${(ms / 1000).toFixed(1).replace(".", ",")} s`);
+const zahl = (n: number) => n.toLocaleString("de-DE");
+
+/** Eine lesbare Zeile für die Diagnose unter der Antwort */
+export function zeitenText(z: Zeiten): string {
+  return [
+    `bis zum ersten Wort ${sek(z.bisErstes)}`,
+    `Vorbereitung ${sek(z.vorbereitung)}`,
+    z.gespraech != null ? `Copilot: Gespräch ${sek(z.gespraech)}${z.vorrat ? " (vorbereitet)" : ""}, erstes Zeichen nach ${sek(z.ersteCopilot)}, Schreiben ${sek(z.schreiben)}` : "",
+    `gesamt ${sek(z.gesamt)}`,
+    `${zahl(z.zeichenAntwort)} Zeichen Antwort`,
+    `${zahl(z.zeichenAuszuege)} Zeichen Auszüge`,
+    z.durchlaeufe > 1 ? `${z.durchlaeufe - 1}× nachgeschlagen` : "",
+  ].filter(Boolean).join(" · ");
+}
