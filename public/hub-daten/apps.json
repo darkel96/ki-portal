@@ -1783,7 +1783,7 @@
               "quelle": "svl8aoy4",
               "begruessung": "Was möchtest du wissen?",
               "platzhalter": "Frage stellen …",
-              "autostart": false
+              "autostart": true
             }
           }
         ]
@@ -1841,7 +1841,7 @@
       ]
     },
     "schutz": "vertraulich",
-    "version": 19,
-    "geaendert": "2026-12-09T17:13:21.275Z"
+    "version": 20,
+    "geaendert": "2026-12-09T17:14:08.386Z"
   }
 }
