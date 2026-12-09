@@ -1781,7 +1781,7 @@
             "props": {
               "titel": "Fachexperte",
               "quelle": "svl8aoy4",
-              "begruessung": "Was möchtest du wissen?",
+              "begruessung": "Ich bin dein KSCA-Strategieexperte 2035 Assistent. Was möchtest du wissen?",
               "platzhalter": "Frage stellen …"
             }
           }
@@ -1840,7 +1840,7 @@
       ]
     },
     "schutz": "vertraulich",
-    "version": 17,
-    "geaendert": "2026-12-09T16:51:57.552Z"
+    "version": 18,
+    "geaendert": "2026-12-09T16:55:07.812Z"
   }
 }
