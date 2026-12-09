@@ -1740,9 +1740,9 @@
       "text": "",
       "quellen": [
         {
-          "typ": "sharepoint",
-          "titel": "",
-          "url": "https://koerbergroup.sharepoint.com/:x:/r/sites/KSCAAIProjekte/_layouts/15/Doc.aspx?sourcedoc=%7BA189310C-6516-44C8-9E1F-C68BD1315CDC%7D&file=KI%20Key%20User%20%25u2013%20%25u00dcbersicht%20KSCA.xlsx&action=default&mobileredirect=true",
+          "typ": "datei",
+          "titel": "KSCA-Strategieexperte 2035 – Masterprompt",
+          "url": "https://koerbergroup.sharepoint.com/:t:/r/sites/ManagementMeetingKSCALG/Freigegebene%20Dokumente/General/261013%20KSCA-KI-Strategieagent/261013%20KSCA%20KI-Assistent/02%20Masterprompt%20KSCA-Strategieexperte%202035.md?d=w7def362401be47ada66429cc5d0eb323&csf=1&web=1&e=SObPJ2",
           "tage": 7,
           "filter": ""
         }
@@ -1824,7 +1824,7 @@
       "nutzen": []
     },
     "schutz": "intern",
-    "version": 6,
-    "geaendert": "2026-12-09T15:13:07.175Z"
+    "version": 7,
+    "geaendert": "2026-12-09T15:14:57.047Z"
   }
 }
