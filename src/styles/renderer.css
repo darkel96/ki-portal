@@ -34,10 +34,10 @@
 .team-verlauf:not([open]) > summary { margin-bottom: 0; }
 
 /* ----- Lange Ergebnisse: Fußzeile mit Kopieren/Download bleibt unten im Bild ----- */
-.app-inner { --innen-unten: 24px; --innen-oben: 28px; }
-.app-frame[data-dicht="1"] .app-inner { --innen-oben: 20px; }
-.app-frame[data-dicht="2"] .app-inner { --innen-oben: 14px; }
-.app-frame[data-dicht="3"] .app-inner { --innen-oben: 12px; }
+.app-inner { --innen-unten: 16px; --innen-oben: 18px; }
+.app-frame[data-dicht="1"] .app-inner { --innen-oben: 14px; }
+.app-frame[data-dicht="2"] .app-inner { --innen-oben: 12px; }
+.app-frame[data-dicht="3"] .app-inner { --innen-oben: 10px; }
 /* „Bitte prüfen“ bleibt beim Scrollen oben sichtbar (für alle Apps). Der Streifen darüber deckt durchlaufenden Inhalt ab. */
 .app-inner.innen-scroll > .o-ampel-summe { flex: none; position: sticky; top: calc(8px - var(--innen-oben)); z-index: 3; box-shadow: 0 -10px 0 2px var(--app-bg), 0 6px 14px -10px rgb(0 0 0 / .35); }
 .app-inner.innen-scroll:has(> .o-ampel-summe) { scroll-padding-top: calc(var(--ampel-h, 48px) + 16px - var(--innen-oben)); }
@@ -49,9 +49,9 @@
 }
 /* Ergebnis-Detail: „Alle Ergebnisse“ bleibt beim Scrollen langer Antworten oben im Bild */
 .app-inner.innen-scroll .e-zurueck { position: sticky; top: calc(-1 * var(--innen-oben)); z-index: 3; margin: calc(-1 * var(--innen-oben)) 0 0; padding: var(--innen-oben) 0 8px; background: var(--app-bg); }
-.app-frame[data-dicht="1"] .app-inner { --innen-unten: 16px; }
-.app-frame[data-dicht="2"] .app-inner { --innen-unten: 12px; }
-.app-frame[data-dicht="3"] .app-inner { --innen-unten: 10px; }
+.app-frame[data-dicht="1"] .app-inner { --innen-unten: 12px; }
+.app-frame[data-dicht="2"] .app-inner { --innen-unten: 10px; }
+.app-frame[data-dicht="3"] .app-inner { --innen-unten: 8px; }
 .app-inner.innen-scroll .o-out.card > .o-foot { position: sticky; bottom: calc(-1 * var(--innen-unten)); z-index: 2; background: inherit; margin: 0 -18px -16px; padding: 10px 18px 14px; border-top: 1px solid var(--app-line); border-radius: 0 0 var(--app-radius) var(--app-radius); }
 .app-inner.innen-scroll .o-out.card > .o-foot:has(details[open]) { position: static; }
 
@@ -69,7 +69,7 @@
 /* ----- Verdichtung: Stufe 2 nimmt Einleitungen weg, Stufe 3 (Notfall) verkleinert Abstände. Textfelder bleiben so groß wie ihr Inhalt (globale Regel), dann scrollt das Blatt ----- */
 .app-frame[data-dicht="2"] .app-inner .o-p, .app-frame[data-dicht="2"] .app-inner .o-call,
 .app-frame[data-dicht="3"] .app-inner .o-p, .app-frame[data-dicht="3"] .app-inner .o-call { display: none; }
-.app-frame[data-dicht="3"] .app-inner { gap: 8px; padding-top: 12px; padding-bottom: 10px; }
+.app-frame[data-dicht="3"] .app-inner { gap: 8px; padding-top: 10px; padding-bottom: 8px; }
 .app-frame[data-dicht="3"] .o-stack, .app-frame[data-dicht="3"] .o-sec, .app-frame[data-dicht="3"] .o-reihe { gap: 8px 16px; }
 .app-frame[data-dicht="3"] .o-sec.p-m, .app-frame[data-dicht="3"] .o-sec.p-l { padding: 10px 14px; }
 .app-frame[data-dicht="3"] .o-h1 { font-size: 22px; }

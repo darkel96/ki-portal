@@ -116,14 +116,32 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
 
   // Nach unten folgen, solange die Person unten liest; bei einer neuen Frage immer
   const unten = useRef(true);
-  const amEnde = () => { const l = liste.current; if (l) unten.current = l.scrollHeight - l.scrollTop - l.clientHeight < 80; };
+  // Das Mitfahren ist weich: Jedes Bild geht ein Stück auf das Ende zu (je weiter weg, desto schneller), statt in Sprüngen zu springen
+  const fahrt = useRef(0);
+  const fahrtStop = () => { if (fahrt.current) { cancelAnimationFrame(fahrt.current); fahrt.current = 0; } };
+  const amEnde = () => { if (fahrt.current) return; const l = liste.current; if (l) unten.current = l.scrollHeight - l.scrollTop - l.clientHeight < 80; };
+  const mitfahren = () => {
+    if (fahrt.current) return;
+    const kleinereBewegung = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    let vorher = performance.now();
+    const bild = (jetzt: number) => {
+      const l = liste.current;
+      if (!l || !unten.current) { fahrt.current = 0; return; }
+      const dt = Math.min(64, jetzt - vorher); vorher = jetzt;
+      const ziel = l.scrollHeight - l.clientHeight, rest = ziel - l.scrollTop;
+      if (kleinereBewegung || rest < 1) { l.scrollTop = ziel; fahrt.current = 0; return; }
+      l.scrollTop += Math.max(0.6, rest * (1 - Math.exp(-dt / 110)));
+      fahrt.current = requestAnimationFrame(bild);
+    };
+    fahrt.current = requestAnimationFrame(bild);
+  };
   useEffect(() => {
     const l = liste.current;
     if (!l || !(unten.current || verlauf[verlauf.length - 1]?.von === "mensch")) return;
-    l.scrollTo({ top: l.scrollHeight, behavior: "auto" });   // ohne Animation: deren Zwischenstände würden als „nach oben gescrollt“ zählen
     unten.current = true;
+    mitfahren();
   }, [verlauf, laeuft]);
-  useEffect(() => () => { ctl.current?.abort(); erkennung.current?.abort(); }, []);
+  useEffect(() => () => { fahrtStop(); ctl.current?.abort(); erkennung.current?.abort(); }, []);
   // Eröffnung beim Öffnen (Timer, damit der doppelte Aufruf der Entwicklungsansicht nur einmal startet)
   const eroeffnet = useRef(false);
   useEffect(() => {
@@ -436,7 +454,7 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
         {verlauf.length > 0 && <button type="button" className="o-chat-knopf" onClick={kopieren} title="Ganzen Verlauf kopieren"><Copy size={14} aria-hidden="true" />Alles kopieren</button>}
         {verlauf.length > 0 && !laeuft && <button type="button" className="o-chat-knopf" onClick={() => { setVerlauf([]); gespraech.current = null; gesendet.current = []; linkverzeichnis.current = []; if (b.props.autostart) void senden({ start: true, basis: [] }); }} title="Neu beginnen"><Trash2 size={14} aria-hidden="true" />Neu beginnen</button>}
       </div>
-      <div className="o-chat-verlauf" ref={liste} onScroll={amEnde} role="log" aria-live="polite" aria-label="Gesprächsverlauf">
+      <div className="o-chat-verlauf" ref={liste} onScroll={amEnde} onWheel={fahrtStop} onTouchStart={fahrtStop} onPointerDown={fahrtStop} onKeyDown={fahrtStop} role="log" aria-live="polite" aria-label="Gesprächsverlauf">
         {!verlauf[0]?.start && <div className="o-chat-n von-experte"><div className="o-body" dangerouslySetInnerHTML={{ __html: markdown(b.props.begruessung) }} /></div>}
         {verlauf.map((n, i) => (
           <div key={i} className={`o-chat-n von-${n.von}${n.fehler ? " fehler" : ""}${laeuft && i === verlauf.length - 1 && n.von === "experte" && n.text ? " schreibt" : ""}`}>

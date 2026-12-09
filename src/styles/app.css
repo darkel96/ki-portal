@@ -207,7 +207,7 @@ a.tile:hover .tile-go svg { transform: translateX(5px); }
   border-radius: var(--app-radius); border: 1px solid var(--app-line); view-transition-name: app-flaeche;
 }
 .app-frame { flex: 1; min-height: 0; display: flex; flex-direction: column; --pg-accent: var(--app-accent); --pg-accent-ink: var(--app-accent-ink); }
-.app-inner { flex: 1; width: 100%; max-width: var(--app-max); margin-inline: auto; padding: 28px clamp(16px, 4vw, 40px) 24px; display: flex; flex-direction: column; gap: 14px; outline: none; }
+.app-inner { flex: 1; width: 100%; max-width: var(--app-max); margin-inline: auto; padding: 18px clamp(12px, 2.5vw, 28px) 16px; display: flex; flex-direction: column; gap: 14px; outline: none; }
 .app-pager { padding: 12px clamp(12px, 3vw, 24px); border-top: 1px solid var(--app-line); }
 .o-stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .o-h { margin: 0; font-family: var(--app-head, var(--app-font)); font-weight: 700; letter-spacing: -0.015em; line-height: 1.12; text-wrap: balance; }
@@ -313,8 +313,9 @@ a.tile:hover .tile-go svg { transform: translateX(5px); }
 .o-chat-eingabe textarea:focus { outline: none; border-color: var(--app-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-accent) 22%, transparent); }
 .o-chat-rund { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: none; border: 1px solid var(--app-line); border-radius: 999px; background: transparent; color: inherit; cursor: pointer; transition: border-color .15s, background-color .15s; }
 .o-chat-rund:hover:not(:disabled) { border-color: currentColor; background: var(--app-soft); }
-/* Seite mit Chat: weniger Rand um den Chat, damit der Verlauf mehr vom Bild bekommt (ein Rahmen statt zwei) */
-.page:has(.o-chat) { padding-block: 12px 8px; gap: 10px; }
+/* Jede Applikation: weniger Rand um die App-Fläche, damit die Anwendung mehr vom Bild bekommt */
+.page:has(> .app-bar-lauf) { padding-block: 12px 8px; gap: 10px; }
+/* Seite mit Chat: noch enger, und ein Rahmen statt zwei */
 .app-inner:has(.o-chat) { padding: 10px clamp(12px, 2vw, 24px) 12px; gap: 10px; }
 .app-inner:has(.o-chat) .o-chat { border: 0; padding: 0; gap: 10px; min-height: 0; }
 .app-inner:has(.o-chat) .o-chat-kopf { padding-bottom: 8px; }
@@ -656,12 +657,12 @@ pre.code { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5
 .app-frame[data-fuellen] .o-cols:has(textarea), .app-frame[data-fuellen] .o-reihe:has(textarea) { align-items: stretch; }
 .app-frame[data-fuellen] .o-field:has(textarea) { min-height: max-content; }
 .app-frame[data-fuellen] .o-field textarea { flex: 1 1 auto; min-height: calc(6lh + 20px); max-height: none; resize: none; }
-.app-frame[data-dicht="1"] .app-inner { gap: 10px; padding-top: 20px; padding-bottom: 16px; }
+.app-frame[data-dicht="1"] .app-inner { gap: 10px; padding-top: 14px; padding-bottom: 12px; }
 .app-frame[data-dicht="1"] .o-stack, .app-frame[data-dicht="1"] .o-sec { gap: 10px; }
 .app-frame[data-dicht="1"] .o-sec.p-m { padding: 14px 18px; }
 .app-frame[data-dicht="1"] .o-sec.p-l { padding: 20px 24px; }
 .app-frame[data-dicht="1"] .o-h1 { font-size: clamp(24px, 2.6vw, 32px); }
-.app-frame[data-dicht="2"] .app-inner { gap: 8px; padding-top: 14px; padding-bottom: 12px; }
+.app-frame[data-dicht="2"] .app-inner { gap: 8px; padding-top: 12px; padding-bottom: 10px; }
 .app-frame[data-dicht="2"] .o-stack, .app-frame[data-dicht="2"] .o-sec, .app-frame[data-dicht="2"] .o-reihe { gap: 8px 16px; }
 .app-frame[data-dicht="2"] .o-sec.p-m, .app-frame[data-dicht="2"] .o-sec.p-l { padding: 10px 14px; }
 .app-frame[data-dicht="2"] .o-h1 { font-size: 24px; }
