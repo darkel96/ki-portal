@@ -20,6 +20,7 @@ import { linkQuellen } from "@/lib/links";
 import { NACHSCHLAGEN, NACHSCHLAGEN_REGEL, nachschlagenAus } from "@/lib/nachschlagen";
 import { letzteMessung } from "@/lib/ki/copilot";
 import { messungMelden } from "@/lib/dienst";
+import { glaetterNeu } from "@/lib/glaetter";
 import { zeitenText, type Zeiten } from "@/lib/zeiten";
 import { FOLGEFRAGEN_ERINNERUNG, FOLGEFRAGEN_REGEL, FOLGEFRAGEN_START, folgefragenAus, ohneFolgefragenZeile } from "@/lib/folgefragen";
 
@@ -208,10 +209,10 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
     const vorbereiten = async (...a: Parameters<typeof anfrageVorbereiten>) => { const s = performance.now(); try { return await anfrageVorbereiten(...a); } finally { z.vorbereitung += performance.now() - s; } };
     let bisherText = "";   // schon gestreamter Teil der Antwort (bleibt beim Stoppen stehen)
     const setzeAntwort = (patch: Partial<Nachricht>) => setVerlauf((v) => v.map((n, i) => (i === v.length - 1 ? { ...n, ...patch } : n)));
-    // Beim Mitschreiben höchstens alle 70 ms neu zeichnen, nicht bei jedem Textstück
-    let wartend: string | null = null, takt = 0;
-    const zeigeBald = (x: string) => { wartend = x; if (!takt) takt = window.setTimeout(() => { takt = 0; if (wartend !== null) { const w = wartend; wartend = null; setzeAntwort({ text: verweiseAufloesen(w) }); } }, 70); };
-    const taktStop = () => { window.clearTimeout(takt); takt = 0; wartend = null; };
+    // Beim Mitschreiben gleichmäßig anzeigen (Wort für Wort, ~25-mal pro Sekunde) statt in den Stößen, in denen Copilot liefert
+    const glatt = glaetterNeu((sichtbar) => setzeAntwort({ text: verweiseAufloesen(sichtbar) }));
+    const zeigeBald = (x: string) => glatt.ziel(x);
+    const taktStop = () => glatt.stopp();
     // Suchtext für die Wissensquellen: die Frage, davor die letzten beiden Fragen der Person als Zusammenhang („was beinhaltet er“)
     const suche = opts.start ? step.name : [...bisher.filter((n) => n.von === "mensch").slice(-2).map((n) => n.text), f].join(" | ");
     const folgen = b.props.folgefragen;
@@ -278,6 +279,7 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
         text = await abbrechbar(senden(await abbrechbar(nachschlagen(begriffe, runde === MAX_NACHSCHLAGEN, gelesene), c.signal)), c.signal);
       }
       if (nachschlagenAus(text)) text = "Dazu habe ich in den hinterlegten Unterlagen nichts gefunden.";
+      await abbrechbar(glatt.ausschreiben(), c.signal);   // Rest zügig ausschreiben, dann erst die fertige Antwort mit Quellen und Karten setzen
       taktStop();
       gesendet.current = [...gesendet.current, ...neu];
       const { text: sauber, fragen } = folgen ? folgefragenAus(text) : { text, fragen: [] as string[] };
@@ -437,7 +439,7 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
       <div className="o-chat-verlauf" ref={liste} onScroll={amEnde} role="log" aria-live="polite" aria-label="Gesprächsverlauf">
         {!verlauf[0]?.start && <div className="o-chat-n von-experte"><div className="o-body" dangerouslySetInnerHTML={{ __html: markdown(b.props.begruessung) }} /></div>}
         {verlauf.map((n, i) => (
-          <div key={i} className={`o-chat-n von-${n.von}${n.fehler ? " fehler" : ""}`}>
+          <div key={i} className={`o-chat-n von-${n.von}${n.fehler ? " fehler" : ""}${laeuft && i === verlauf.length - 1 && n.von === "experte" && n.text ? " schreibt" : ""}`}>
             {n.text.trim() && n.simulation === undefined && (!laeuft || i < verlauf.length - 1) &&
               <button type="button" className="o-chat-kopie" aria-label={n.von === "mensch" ? "Frage kopieren" : "Antwort kopieren"} title="Nachricht kopieren" onClick={() => inZwischenablage(n.text, n.von === "mensch" ? "Frage kopiert." : "Antwort kopiert.")}><Copy size={13} aria-hidden="true" /></button>}
             {n.simulation !== undefined
@@ -453,7 +455,7 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
           </div>
         ))}
         {!laeuft && (verlauf[verlauf.length - 1]?.folgen?.length ?? 0) > 0 && (
-          <div className="o-chat-folgen" role="group" aria-label="Vorschläge für die nächste Frage">
+          <div className={`o-chat-folgen${verlauf.length === 1 && verlauf[0].start ? " start" : ""}`} role="group" aria-label="Vorschläge für die nächste Frage">
             {verlauf[verlauf.length - 1].folgen!.map((q) => <button key={q} type="button" className="o-chat-karte" onClick={() => void senden({ text: q })}>{q}</button>)}
           </div>
         )}

@@ -116,6 +116,7 @@ test("Fachexperten-Chat: Anhänge (Dokument und Bild) und Diktat", async ({ page
   expect(prompts[0]).toContain("Anhang „screenshot.png“ (Bild der fragenden Person");
   expect(bilder[0]).toBe(1);
   await expect(wartend).toHaveCount(0);
+  await expect(chat.getByRole("button", { name: "Stoppen" })).toHaveCount(0);   // die Antwort wird gleichmäßig ausgeschrieben, erst danach geht die nächste Frage
   // Ohne Gespräch bei der KI nimmt die Rückfrage die Anhänge wieder mit
   await chat.getByLabel("Frage", { exact: true }).fill("Und was heißt das für uns?");
   await chat.getByLabel("Frage", { exact: true }).press("Enter");
