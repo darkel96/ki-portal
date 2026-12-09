@@ -1776,7 +1776,7 @@
             "props": {
               "titel": "Fachexperte",
               "quelle": "svl8aoy4",
-              "begruessung": "Hey ich bin dein KSCA-Strategieexperte 2035 Assistent. Was möchtest du wissen?",
+              "begruessung": "Was möchtest du wissen?",
               "platzhalter": "Frage stellen …"
             }
           }
@@ -1806,26 +1806,36 @@
           "fassungen": []
         },
         "faq": {
-          "eintraege": []
+          "eintraege": [
+            {
+              "id": "fmxgamwr55yduw",
+              "frage": "Für welche Bereiche wurden Zukunftsprognosen erstellt?",
+              "varianten": [],
+              "antwort": "Für unsere **KSCA-Zukunftsstrategie 2035** haben wir Zukunftsprojektionen in **fünf Bereichen** erarbeitet:\n\n| Bereich | Untersuchte Zukunftsthemen |\n|---|---|\n| **1. Kunden** | Investitionsbereitschaft, flexible Produktions- und Lagernetzwerke, Produktions- und Lagerstandorte, Warenverkehr |\n| **2. Lösungen** | Energieversorgung, Strompreise, Rolle des Menschen im Lager, Predictive Maintenance |\n| **3. Anbieter** | Chinesische Intralogistikanbieter im europäischen Markt |\n| **4. Regeln** | Zusammenarbeit von Menschen und humanoiden Robotern, Datenschutz |\n| **5. Partner** | Veränderungen im Service, deutsche Standortvorteile |\n\n### Umfang unserer Zukunftsprognosen\n\nFür den Zeithorizont **2035** wurden insgesamt erarbeitet:\n\n- **14 Zukunftsfragen** (F01–F14)\n- **28 Projektionen** (P01–P28)\n- **7 Zukunftsannahmen**, mit denen das Kernteam rechnet\n- **11 Alternativszenarien**, auf die wir vorbereitet sein sollten\n- **10 Projektionen ohne abschließende Einordnung**\n\n**Wichtig:** Die Projektionen sind mögliche Zukunftsentwicklungen, keine gesicherten Vorhersagen.\n\n### Quellen\n- https://koerbergroup.sharepoint.com/sites/ManagementMeetingKSCALG/Freigegebene%20Dokumente/General/261013%20KSCA-KI-Strategieagent/261013%20KSCA%20KI-Assistent/10%20Wissen/261013%20KSCA%20Zukunftsannahmen%20Teil%201.md\n- https://koerbergroup.sharepoint.com/sites/ManagementMeetingKSCALG/Freigegebene%20Dokumente/General/261013%20KSCA-KI-Strategieagent/261013%20KSCA%20KI-Assistent/10%20Wissen/261013%20KSCA%20Zukunftsannahmen%20Teil%202.md",
+              "datum": "2026-12-09",
+              "quelle": "lern"
+            }
+          ]
         }
       }
     ],
-    "status": "entwurf",
+    "status": "pruefung",
     "pflichtSperre": true,
     "owner": "",
     "erstelltVon": "dario.keller@koerber.com",
     "rechte": {
       "bearbeiten": [
-        "nadine.maier@koerber.com",
-        "dario.keller@koerber.com"
+        "nadine.maier@koerber.com"
       ],
       "nutzen": [
         "nadine.maier@koerber.com",
-        "dario.keller@koerber.com"
+        "oliver.aberle@koerber.com",
+        "andreas.ebert@koerber.com",
+        "katharina.strauch@koerber.com"
       ]
     },
-    "schutz": "intern",
+    "schutz": "vertraulich",
     "version": 17,
-    "geaendert": "2026-12-09T16:46:40.774Z"
+    "geaendert": "2026-12-09T16:51:57.552Z"
   }
 }
