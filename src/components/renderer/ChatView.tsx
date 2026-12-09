@@ -445,7 +445,7 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
             {n.simulation !== undefined
               ? <><p className="o-muted">Simulation: Diese Anfrage würde an die zentrale KI-Anbindung gehen.</p><pre className="code o-sim">{n.simulation}</pre></>
               : n.von === "experte"
-                ? <>{n.text ? <Md text={n.text} /> : <p className="o-muted">{stand || "Denkt nach …"}</p>}{quellenHinweis(n, i)}{download(n, i)}{feedback(n, i)}{nachbessern(n, i)}{diagnose(n, i)}</>
+                ? <>{n.text ? <Md text={n.text} /> : <p className="o-muted"><span className="o-punkte" aria-hidden="true"><i /><i /><i /></span>{stand || "Denkt nach …"}</p>}{laeuft && i === verlauf.length - 1 && !!n.text && <span className="o-chat-puls" aria-hidden="true" />}{quellenHinweis(n, i)}{download(n, i)}{feedback(n, i)}{nachbessern(n, i)}{diagnose(n, i)}</>
                 : <>
                     <p>{n.text}</p>
                     {!!n.anhaenge?.length && <ul className="o-chat-anhaenge" aria-label="Anhänge">
