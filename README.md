@@ -242,7 +242,7 @@ als Bild, bei Copilot als Datei über den App-Ordner in OneDrive (braucht die zu
 lässt sich eine Frage diktieren (Spracherkennung des Browsers, Chrome und Edge). Steht in einer Frage ein SharePoint-Link
 auf eine Datei, liest der Experte diese Datei direkt, auch Office-Links aus der Adressleiste (`Doc.aspx?…&file=…`).
 Verweisen die gefundenen Stellen auf ein anderes Dokument, schlägt der Experte dort nach (bis zu zwei weitere
-Suchdurchläufe je Frage) und antwortet erst dann. Der Schritt läuft nie im Durchlauf, nur auf Frage. Mit „Experte eröffnet das Gespräch selbst“ am Baustein schickt der Chat beim Öffnen und bei „Neu beginnen“ einen versteckten Auftrag, und der Experte führt den Abschnitt START seiner Rolle aus (statt der festen Begrüßung); das kostet je Öffnen eine KI-Anfrage und ist standardmäßig aus. Schlägt die Eröffnung fehl, bleibt die feste Begrüßung. Vorlage: „Fachexperte Cyber Resilience Act“ mit
+Suchdurchläufe je Frage) und antwortet erst dann. Der Schritt läuft nie im Durchlauf, nur auf Frage. Mit „Experte eröffnet das Gespräch selbst“ am Baustein schickt der Chat beim Öffnen und bei „Neu beginnen“ einen versteckten Auftrag, und der Experte führt den Abschnitt START seiner Rolle aus (statt der festen Begrüßung), kurz und ohne Wissensquellen der App und des Schritts, damit Vorlagen aus den Unterlagen ihn nicht überstimmen und er schnell da ist; das kostet je Öffnen eine KI-Anfrage und ist standardmäßig aus. Schlägt die Eröffnung fehl, bleibt die feste Begrüßung. Vorlage: „Fachexperte Cyber Resilience Act“ mit
 Belegregel (nur aus Unterlagen, Quelle nennen, Unbelegtes als solches sagen); die Unterlagen trägt man unter
 App-Einstellungen → Wissen ein.
 

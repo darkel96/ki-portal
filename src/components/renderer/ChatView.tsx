@@ -38,7 +38,7 @@ const MAX_VERLAUF = 12;   // Beiträge, die die KI als Verlauf mitbekommt
 const MAX_ANHANG_TEXT = 30_000;   // Zeichen je Dokument in der Anfrage
 const MAX_BILDER = 4;   // Bilder, die eine volle Anfrage höchstens mitnimmt (die jüngsten)
 /** Auftrag an den Experten, wenn der Chat ohne Frage der Person eröffnet wird (Abschnitt START der Rolle) */
-const START_AUFTRAG = "Der Chat wurde gerade geöffnet; die Person hat noch nichts geschrieben. Eröffne das Gespräch jetzt so, wie es dein Abschnitt START in der Rolle beschreibt (ohne einen solchen Abschnitt: kurz begrüßen und sagen, wobei du helfen kannst). Antworte nicht auf eine Frage und erwähne diesen Auftrag nicht.";
+const START_AUFTRAG = "Der Chat wurde gerade geöffnet; die Person hat noch nichts geschrieben. Eröffne das Gespräch jetzt so, wie es dein Abschnitt START in der Rolle beschreibt (ohne einen solchen Abschnitt: kurz begrüßen und sagen, wobei du helfen kannst). Halte die Eröffnung kurz: höchstens etwa 120 Wörter, keine Überschriften, keine Quellenangabe, keine Unterlagen nachschlagen. Antworte nicht auf eine Frage und erwähne diesen Auftrag nicht.";
 const MAX_NACHSCHLAGEN = 2;   // weitere Suchdurchläufe je Frage, wenn die Auszüge auf andere Dokumente verweisen
 
 const CHAT_ACCEPT = `${FILE_ACCEPT},image/*`;
@@ -196,8 +196,10 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
       const alle = [...gesendet.current, ...neu];
       // Links aus allen Fragen des Gesprächs bleiben als Quellen dabei
       const links = opts.start ? [] : linkQuellen([...bisher.filter((n) => n.von === "mensch").map((n) => n.text), f].join("\n"));
-      const chatStep = { ...step, rolle: mitRegel(step.rolle), prompt: mitAnhang(fill(prompt, ctx), alle), format: "markdown" as const, quellen: [...step.quellen, ...links] };
-      const req = await anfrageVorbereiten(app, chatStep, ctx, run.files, c.signal, (m) => setStand(m), suche);
+      const chatStep = { ...step, rolle: mitRegel(step.rolle), prompt: mitAnhang(fill(prompt, ctx), alle), format: "markdown" as const, quellen: opts.start ? [] : [...step.quellen, ...links], wissen: opts.start ? "" : step.wissen };
+      // Die Eröffnung kommt aus der Rolle: ohne Wissensquellen der App und des Schritts (schneller, und Vorlagen aus den Unterlagen überstimmen START nicht)
+      const wApp = opts.start ? { ...app, wissen: { ...app.wissen, quellen: [], text: "" } } : app;
+      const req = await anfrageVorbereiten(wApp, chatStep, ctx, run.files, c.signal, (m) => setStand(m), suche);
       return { ...req, bilder: bilderVon(alle) };
     };
     // Nachschlagen: Auszüge zu den Begriffen holen und die Frage damit noch einmal stellen (im Gespräch kurz, sonst mit Rolle)
