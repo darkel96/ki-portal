@@ -1834,11 +1834,16 @@
     "owner": "",
     "erstelltVon": "dario.keller@koerber.com",
     "rechte": {
-      "bearbeiten": [],
-      "nutzen": []
+      "bearbeiten": [
+        "nadine.maier@koerber.com"
+      ],
+      "nutzen": [
+        "dario.keller@koerber.com",
+        "nadine.maier@koerber.com"
+      ]
     },
     "schutz": "intern",
-    "version": 10,
-    "geaendert": "2026-12-09T15:19:59.566Z"
+    "version": 11,
+    "geaendert": "2026-12-09T15:23:51.269Z"
   }
 }
