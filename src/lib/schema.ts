@@ -84,6 +84,7 @@ export const PropsSchemas = {
     quelle: z.string().max(40).default("").describe("ID des KI-Schritts, der als Experte antwortet (rolle, wissen, quellen, wissenModus gelten); sein prompt darf {{frage}} und {{verlauf}} enthalten"),
     begruessung: z.string().max(600).default("Was möchtest du wissen?").describe("erste Nachricht des Experten"),
     platzhalter: z.string().max(120).default("Frage stellen …"),
+    folgefragen: z.boolean().default(false).describe("Unter jeder Antwort und der Eröffnung drei bis vier klickbare Folgefragen als Karten; der Experte liefert sie in einer letzten Zeile mit"),
     autostart: z.boolean().default(false).describe("Beim Öffnen und bei „Neu beginnen“ eröffnet der Experte das Gespräch selbst (Abschnitt START seiner Rolle) statt der festen Begrüßung; kostet je Öffnen eine KI-Anfrage"),
   }),
   postfach: z.object({

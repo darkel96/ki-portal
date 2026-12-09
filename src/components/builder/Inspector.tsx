@@ -294,6 +294,7 @@ export function Inspector({ b, onDelete, bereiche, onSeite }: { b: Builder; onDe
       <Sel label="Experte (KI-Schritt)" value={x.props.quelle || "__none"} onChange={(v) => set("quelle", v === "__none" ? "" : v)} options={[["__none", "Bitte wählen"], ...steps]} />
       <TextFld label="Begrüßung" multiline rows={2} value={x.props.begruessung} onChange={(v) => set("begruessung", v, true)} />
       <TextFld label="Platzhalter im Eingabefeld" value={x.props.platzhalter} onChange={(v) => set("platzhalter", v, true)} />
+      <Check label="Folgefragen als Karten unter der Antwort anbieten" checked={x.props.folgefragen} onChange={(v) => set("folgefragen", v)} />
       <Check label="Experte eröffnet das Gespräch selbst (KI statt fester Begrüßung)" checked={x.props.autostart} onChange={(v) => set("autostart", v)} />
       <p className="hint" style={{ margin: 0 }}>Rolle, Wissen, Quellen und Wissensmodus des Experten stehen am KI-Schritt. Sein Prompt darf {"{{frage}}"} und {"{{verlauf}}"} enthalten; fehlen sie, hängt der Chat Verlauf und Frage automatisch an. Der Schritt läuft nie im Durchlauf, nur auf Frage.</p></>; break;
     case "aufgaben": f = <>
