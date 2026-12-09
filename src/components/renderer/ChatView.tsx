@@ -116,21 +116,30 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
 
   // Nach unten folgen, solange die Person unten liest; bei einer neuen Frage immer
   const unten = useRef(true);
-  // Das Mitfahren ist weich: Jedes Bild geht ein Stück auf das Ende zu (je weiter weg, desto schneller), statt in Sprüngen zu springen
+  // Das Mitfahren ist weich: eine gedämpfte Feder zieht die Ansicht zum Ende. Anders als „jedes Bild ein Stück näher“ hat sie
+  // eine stetige Geschwindigkeit – sie setzt nicht schlagartig an, wenn eine neue Zeile dazukommt, und bremst sanft ab.
   const fahrt = useRef(0);
-  const fahrtStop = () => { if (fahrt.current) { cancelAnimationFrame(fahrt.current); fahrt.current = 0; } };
+  const tempo = useRef(0);   // aktuelle Geschwindigkeit in px/s
+  const fahrtStop = () => { if (fahrt.current) { cancelAnimationFrame(fahrt.current); fahrt.current = 0; } tempo.current = 0; };
   const amEnde = () => { if (fahrt.current) return; const l = liste.current; if (l) unten.current = l.scrollHeight - l.scrollTop - l.clientHeight < 80; };
   const mitfahren = () => {
     if (fahrt.current) return;
     const kleinereBewegung = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     let vorher = performance.now();
+    let pos = liste.current?.scrollTop ?? 0;   // eigene Position mit Nachkommastellen (scrollTop rundet je nach Bildschirm)
     const bild = (jetzt: number) => {
       const l = liste.current;
-      if (!l || !unten.current) { fahrt.current = 0; return; }
-      const dt = Math.min(64, jetzt - vorher); vorher = jetzt;
-      const ziel = l.scrollHeight - l.clientHeight, rest = ziel - l.scrollTop;
-      if (kleinereBewegung || rest < 1) { l.scrollTop = ziel; fahrt.current = 0; return; }
-      l.scrollTop += Math.max(0.6, rest * (1 - Math.exp(-dt / 110)));
+      if (!l || !unten.current) { fahrt.current = 0; tempo.current = 0; return; }
+      const dt = Math.min(0.064, (jetzt - vorher) / 1000); vorher = jetzt;
+      const ziel = l.scrollHeight - l.clientHeight;
+      if (kleinereBewegung) { l.scrollTop = ziel; fahrt.current = 0; return; }
+      // gedämpfte Feder (kritisch gedämpft, Glättungszeit 0,45 s)
+      const om = 2 / 0.45, x = om * dt, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+      const diff = pos - ziel, tmp = (tempo.current + om * diff) * dt;
+      tempo.current = (tempo.current - om * tmp) * e;
+      pos = ziel + (diff + tmp) * e;
+      if (Math.abs(ziel - pos) < 0.4 && Math.abs(tempo.current) < 4) { l.scrollTop = ziel; fahrt.current = 0; tempo.current = 0; return; }
+      l.scrollTop = pos;
       fahrt.current = requestAnimationFrame(bild);
     };
     fahrt.current = requestAnimationFrame(bild);
