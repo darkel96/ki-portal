@@ -1779,7 +1779,7 @@
             "id": "b1z9mvs2",
             "type": "chat",
             "props": {
-              "titel": "Fachexperte",
+              "titel": "KSCA-Strategieexperte 2035",
               "quelle": "svl8aoy4",
               "begruessung": "Was möchtest du wissen?",
               "platzhalter": "Frage stellen …",
@@ -1892,7 +1892,7 @@
       ]
     },
     "schutz": "vertraulich",
-    "version": 23,
-    "geaendert": "2026-12-09T17:20:48.668Z"
+    "version": 24,
+    "geaendert": "2026-12-09T17:27:08.763Z"
   }
 }
