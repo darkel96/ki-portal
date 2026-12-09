@@ -4,21 +4,21 @@
       "id": "1bac3aec-0b5e-4b7b-80ac-2c05156ff269",
       "name": "Dario Keller",
       "email": "dario.keller@koerber.com",
-      "zuletzt": "2026-10-30T08:29:23.322Z",
+      "zuletzt": "2026-12-09T15:26:25.363Z",
       "rechte": []
     },
     {
       "id": "16093fc8-18ce-485f-afbf-fe9d39d739f7",
       "name": "Rouven Lips",
       "email": "rouven.lips@koerber.com",
-      "zuletzt": "2026-10-30T06:48:16.944Z",
+      "zuletzt": "2026-12-01T13:44:53.246Z",
       "rechte": []
     },
     {
       "id": "8f9cb2b1-75ae-449a-8935-7e9430204161",
       "name": "Philipp Henseke",
       "email": "philipp.henseke@koerber.com",
-      "zuletzt": "2026-10-29T14:49:50.757Z",
+      "zuletzt": "2026-11-19T12:16:14.068Z",
       "rechte": []
     },
     {
@@ -37,6 +37,95 @@
         "bauen",
         "assistent"
       ]
+    },
+    {
+      "id": "c8077f25-cbbf-4b93-9446-51f04f5bf076",
+      "name": "Nadine Maier",
+      "email": "nadine.maier@koerber.com",
+      "zuletzt": "2026-12-09T15:25:42.298Z",
+      "rechte": [
+        "bauen",
+        "assistent",
+        "freigeben",
+        "admin"
+      ]
+    },
+    {
+      "id": "fcdddaa6-9d09-4c73-946c-1d00df4f2f84",
+      "name": "Marcel Flicker",
+      "email": "marcel.flicker@koerber.com",
+      "zuletzt": "2026-12-07T15:14:20.019Z",
+      "rechte": []
+    },
+    {
+      "id": "8938bc81-a331-431d-b413-702597f97cc8",
+      "name": "Thomas Bella",
+      "email": "thomas.bella@koerber.com",
+      "zuletzt": "2026-12-02T07:56:01.093Z",
+      "rechte": []
+    },
+    {
+      "id": "667f4b26-7052-4339-8f9e-e39e5977cafe",
+      "name": "Nic Steller",
+      "email": "nic.steller@koerber.com",
+      "zuletzt": "2026-11-19T13:59:21.506Z",
+      "rechte": []
+    },
+    {
+      "id": "48303b48-3110-4c36-b39c-c5a3d010a960",
+      "name": "Mateusz Kuzniar",
+      "email": "mateusz.kuzniar@koerber.com",
+      "zuletzt": "2026-11-18T16:19:22.175Z",
+      "rechte": []
+    },
+    {
+      "id": "6f99b17b-dd16-49d9-8d59-64dfc9ac2bd5",
+      "name": "Sebastian Frank",
+      "email": "sebastian.frank@koerber.com",
+      "zuletzt": "2026-11-16T13:36:37.147Z",
+      "rechte": []
+    },
+    {
+      "id": "ea11aff9-8fff-4c8d-b5b5-c735c4bd8457",
+      "name": "Tilman Täuber",
+      "email": "tilman.taeuber@koerber.com",
+      "zuletzt": "2026-11-16T10:44:22.789Z",
+      "rechte": []
+    },
+    {
+      "id": "343ef5e7-5ff1-4f9b-976d-f8d3f54dda8c",
+      "name": "Okan Icöz",
+      "email": "okan.icoez@koerber.com",
+      "zuletzt": "2026-11-10T08:07:28.518Z",
+      "rechte": []
+    },
+    {
+      "id": "353c35ec-1ab7-44a2-94b8-8cd2da43508c",
+      "name": "Michael Stübs",
+      "email": "michael.stuebs@koerber.com",
+      "zuletzt": "2026-11-03T14:31:57.348Z",
+      "rechte": []
+    },
+    {
+      "id": "54c754bf-2672-4ddc-b0e0-937eb4fea954",
+      "name": "Kristin Korz",
+      "email": "kristin.korz@koerber.com",
+      "zuletzt": "2026-11-03T13:28:45.302Z",
+      "rechte": []
+    },
+    {
+      "id": "079aa615-defe-47bf-94fd-42173dce299d",
+      "name": "Thomas Liebl",
+      "email": "thomas.liebl@koerber.com",
+      "zuletzt": "2026-11-03T13:27:39.927Z",
+      "rechte": []
+    },
+    {
+      "id": "b3756859-60ca-4264-b884-26453fb9532c",
+      "name": "Benjamin Godi",
+      "email": "benjamin.godi@koerber.com",
+      "zuletzt": "2026-11-02T09:39:32.897Z",
+      "rechte": []
     }
   ],
   "ausgeblendet": []
