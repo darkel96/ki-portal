@@ -290,10 +290,10 @@ export function SeitenLeiste({ b, seite, onSeite, onNeu }: { b: Builder; seite: 
 }
 
 /**
- * Feste Teile der App-Ansicht um den Seiteninhalt (geschätzt): Kopfzeile ~64, App-Leiste ~80, Pager ~66,
- * Fußzeile ~44, Innenabstände von .app-inner ~52.
+ * Feste Teile der App-Ansicht um den Seiteninhalt (geschätzt): Kopfzeile ~64, App-Leiste ~58, Pager ~66,
+ * Fußzeile ~36, Innenabstände von .app-inner ~34.
  */
-const LAUF_RAHMEN = 306;
+const LAUF_RAHMEN = 258;
 /** Abstände zwischen Bausteinen: in der App (.b-list) und auf der Fläche (.stage .b-list, plus 4px oben). */
 const LAUF_ABSTAND = 14, FLAECHE_ABSTAND = 24, FLAECHE_OBEN = 4;
 
