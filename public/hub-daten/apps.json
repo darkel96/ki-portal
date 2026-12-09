@@ -1796,7 +1796,7 @@
         "datei": "",
         "autoAll": false,
         "vorlage": null,
-        "wissenModus": "app",
+        "wissenModus": "eingaben",
         "quellen": [],
         "bedingung": null,
         "hausregeln": {
@@ -1816,7 +1816,7 @@
       "nutzen": []
     },
     "schutz": "intern",
-    "version": 1,
-    "geaendert": "2026-12-09T14:48:46.005Z"
+    "version": 2,
+    "geaendert": "2026-12-09T14:58:49.402Z"
   }
 }
