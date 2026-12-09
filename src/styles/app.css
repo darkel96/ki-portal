@@ -312,6 +312,7 @@ a.tile:hover .tile-go svg { transform: translateX(5px); }
 .o-chat-anhaenge.wartend li { border-color: var(--app-line); background: var(--app-soft); }
 .o-chat-anhaenge button { display: inline-flex; border: 0; background: transparent; color: inherit; cursor: pointer; padding: 2px; border-radius: 999px; }
 .o-chat-anhaenge button:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+.o-chat-nachbessern { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .o-chat-folgen { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px 2px 6px; }
 .o-chat-karte { text-align: left; font: inherit; font-size: 13.5px; line-height: 1.35; max-width: 100%; padding: 8px 12px; border: 1px solid var(--app-line); border-radius: 12px; background: var(--app-bg); color: inherit; cursor: pointer; }
 .o-chat-karte:hover, .o-chat-karte:focus-visible { border-color: var(--app-accent); background: var(--app-soft); outline: none; }

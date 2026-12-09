@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
-import { Copy, FileText, Mic, Paperclip, Send, Square, ThumbsDown, ThumbsUp, Trash2, X } from "lucide-react";
+import { memo, useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
+import { Copy, FileText, Mic, Paperclip, RefreshCw, Send, Square, ThumbsDown, ThumbsUp, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import type { App, Block } from "@/lib/schema";
 import { fill } from "@/lib/model";
@@ -55,6 +55,12 @@ function anhangText(a: Anhang[]): string {
     : `Anhang „${x.name}“ (Dokument der fragenden Person):\n${(x.text ?? "").slice(0, MAX_ANHANG_TEXT)}`).join("\n\n");
 }
 
+/** Antworttext als Markdown; unveränderte Nachrichten werden beim Mitschreiben der letzten nicht neu berechnet */
+const Md = memo(function Md({ text }: { text: string }) { return <div className="o-body" dangerouslySetInnerHTML={{ __html: markdown(text) }} />; });
+/** Aufträge der Knöpfe unter der Antwort */
+const KUERZER = "Bitte kürzer: nur die wichtigsten Punkte, mit Quelle.";
+const AUSFUEHRLICHER = "Bitte ausführlicher: mit Hintergrund und Details, mit Quelle.";
+
 /** Browser-Spracherkennung (Chrome, Edge), falls vorhanden */
 type Erkennung = { lang: string; interimResults: boolean; continuous: boolean; start(): void; stop(): void; abort(): void;
   onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null; onend: (() => void) | null; onerror: ((e: { error: string }) => void) | null };
@@ -102,7 +108,15 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
   const eingabe = useRef<HTMLTextAreaElement>(null);
   const dateiwahl = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { liste.current?.scrollTo({ top: liste.current.scrollHeight, behavior: "smooth" }); }, [verlauf, laeuft]);
+  // Nach unten folgen, solange die Person unten liest oder gerade gefragt hat; beim Mitschreiben ohne Animation (sonst ruckelt es)
+  const unten = useRef(true);
+  const amEnde = () => { const l = liste.current; if (l) unten.current = l.scrollHeight - l.scrollTop - l.clientHeight < 80; };
+  useEffect(() => {
+    const l = liste.current;
+    if (!l || !(unten.current || verlauf[verlauf.length - 1]?.von === "mensch")) return;
+    l.scrollTo({ top: l.scrollHeight, behavior: laeuft ? "auto" : "smooth" });
+    unten.current = true;
+  }, [verlauf, laeuft]);
   useEffect(() => () => { ctl.current?.abort(); erkennung.current?.abort(); }, []);
   // Eröffnung beim Öffnen (Timer, damit der doppelte Aufruf der Entwicklungsansicht nur einmal startet)
   const eroeffnet = useRef(false);
@@ -184,6 +198,10 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
     ctl.current = c;
     let bisherText = "";   // schon gestreamter Teil der Antwort (bleibt beim Stoppen stehen)
     const setzeAntwort = (patch: Partial<Nachricht>) => setVerlauf((v) => v.map((n, i) => (i === v.length - 1 ? { ...n, ...patch } : n)));
+    // Beim Mitschreiben höchstens alle 70 ms neu zeichnen, nicht bei jedem Textstück
+    let wartend: string | null = null, takt = 0;
+    const zeigeBald = (x: string) => { wartend = x; if (!takt) takt = window.setTimeout(() => { takt = 0; if (wartend !== null) { const w = wartend; wartend = null; setzeAntwort({ text: verweiseAufloesen(w) }); } }, 70); };
+    const taktStop = () => { window.clearTimeout(takt); takt = 0; wartend = null; };
     // Suchtext für die Wissensquellen: die Frage, davor die letzten beiden Fragen der Person als Zusammenhang („was beinhaltet er“)
     const suche = opts.start ? step.name : [...bisher.filter((n) => n.von === "mensch").slice(-2).map((n) => n.text), f].join(" | ");
     const folgen = b.props.folgefragen;
@@ -230,7 +248,7 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
       setzeAntwort({ diagnose: { suche: req.diagnose?.suche ?? "", gelesen: !!req.diagnose?.gelesen, auszuege: req.diagnose?.auszuege ?? [], hausregeln: /Hausregeln und Kontext/.test(req.system), gespraech: !!gespraech.current, system: req.system.length } });
       setStand(req.bilder?.length ? "Bilder werden übergeben\u00a0…" : "");
       // Eine „NACHSCHLAGEN:“-Zeile ist keine Antwort und wird nicht angezeigt
-      return kiSenden(req, c.signal, (t) => { if (!c.signal.aborted && !NACHSCHLAGEN.test(t.trim().slice(0, 40))) { bisherText = folgen ? ohneFolgefragenZeile(t) : t; setzeAntwort({ text: verweiseAufloesen(bisherText) }); } }, { gespraech: gespraech.current ?? undefined, onGespraech: (id) => { gespraech.current = id; } });
+      return kiSenden(req, c.signal, (t) => { if (!c.signal.aborted && !NACHSCHLAGEN.test(t.trim().slice(0, 40))) { bisherText = folgen ? ohneFolgefragenZeile(t) : t; zeigeBald(bisherText); } }, { gespraech: gespraech.current ?? undefined, onGespraech: (id) => { gespraech.current = id; } });
     };
     try {
       let text: string;
@@ -249,15 +267,18 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
         text = await abbrechbar(senden(await abbrechbar(nachschlagen(begriffe, runde === MAX_NACHSCHLAGEN, gelesene), c.signal)), c.signal);
       }
       if (nachschlagenAus(text)) text = "Dazu habe ich in den hinterlegten Unterlagen nichts gefunden.";
+      taktStop();
       gesendet.current = [...gesendet.current, ...neu];
       const { text: sauber, fragen } = folgen ? folgefragenAus(text) : { text, fragen: [] as string[] };
       setzeAntwort({ text: linksBenennen(quellenVerlinken(verweiseAufloesen(sauber), linkverzeichnis.current), linkverzeichnis.current), folgen: fragen });
     } catch (e) {
+      taktStop();
       if (e instanceof KiSimulation) setzeAntwort({ text: "", simulation: "nachricht" in e.req ? e.req.nachricht : "" });
       else if (c.signal.aborted) setzeAntwort({ text: bisherText ? `${bisherText}\n\n(gestoppt)` : "(gestoppt)", gestoppt: true });
       else if (opts.start) { setVerlauf([]); toast.error(`Der Experte konnte das Gespräch nicht eröffnen: ${e instanceof Error ? e.message : String(e)}`); }   // die feste Begrüßung bleibt
       else setzeAntwort({ text: e instanceof Error ? e.message : String(e), fehler: true });
     } finally {
+      taktStop();
       setStand("");
       setLaeuft(false);
       ctl.current = null;
@@ -365,6 +386,19 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
     );
   };
 
+  /** Unter der letzten fertigen Antwort: neu schreiben lassen, kürzer, ausführlicher */
+  const nachbessern = (n: Nachricht, i: number) => {
+    if (laeuft || i !== verlauf.length - 1 || n.von !== "experte" || n.start || n.faq || n.fehler || n.gestoppt || n.simulation !== undefined || !n.text.trim()) return null;
+    const frageDavor = verlauf[i - 1]?.von === "mensch" ? verlauf[i - 1] : null;
+    return (
+      <div className="o-chat-nachbessern" role="group" aria-label="Antwort anpassen">
+        {frageDavor && <button type="button" className="o-chat-knopf" onClick={() => void senden({ ohneFaq: true, text: frageDavor.text, basis: verlauf.slice(0, i - 1) })}><RefreshCw size={13} aria-hidden="true" />Neu schreiben</button>}
+        <button type="button" className="o-chat-knopf" onClick={() => void senden({ ohneFaq: true, text: KUERZER })}>Kürzer</button>
+        <button type="button" className="o-chat-knopf" onClick={() => void senden({ ohneFaq: true, text: AUSFUEHRLICHER })}>Ausführlicher</button>
+      </div>
+    );
+  };
+
   if (mode === "edit") {
     return (
       <div className="o-chat o-chat-edit" aria-label={b.props.titel}>
@@ -381,7 +415,7 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
         {verlauf.length > 0 && <button type="button" className="o-chat-knopf" onClick={kopieren} title="Ganzen Verlauf kopieren"><Copy size={14} aria-hidden="true" />Alles kopieren</button>}
         {verlauf.length > 0 && !laeuft && <button type="button" className="o-chat-knopf" onClick={() => { setVerlauf([]); gespraech.current = null; gesendet.current = []; linkverzeichnis.current = []; if (b.props.autostart) void senden({ start: true, basis: [] }); }} title="Neu beginnen"><Trash2 size={14} aria-hidden="true" />Neu beginnen</button>}
       </div>
-      <div className="o-chat-verlauf" ref={liste} role="log" aria-live="polite" aria-label="Gesprächsverlauf">
+      <div className="o-chat-verlauf" ref={liste} onScroll={amEnde} role="log" aria-live="polite" aria-label="Gesprächsverlauf">
         {!verlauf[0]?.start && <div className="o-chat-n von-experte"><div className="o-body" dangerouslySetInnerHTML={{ __html: markdown(b.props.begruessung) }} /></div>}
         {verlauf.map((n, i) => (
           <div key={i} className={`o-chat-n von-${n.von}${n.fehler ? " fehler" : ""}`}>
@@ -390,7 +424,7 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
             {n.simulation !== undefined
               ? <><p className="o-muted">Simulation: Diese Anfrage würde an die zentrale KI-Anbindung gehen.</p><pre className="code o-sim">{n.simulation}</pre></>
               : n.von === "experte"
-                ? <>{n.text ? <div className="o-body" dangerouslySetInnerHTML={{ __html: markdown(n.text) }} /> : <p className="o-muted">{stand || "Denkt nach …"}</p>}{quellenHinweis(n, i)}{download(n, i)}{feedback(n, i)}{diagnose(n, i)}</>
+                ? <>{n.text ? <Md text={n.text} /> : <p className="o-muted">{stand || "Denkt nach …"}</p>}{quellenHinweis(n, i)}{download(n, i)}{feedback(n, i)}{nachbessern(n, i)}{diagnose(n, i)}</>
                 : <>
                     <p>{n.text}</p>
                     {!!n.anhaenge?.length && <ul className="o-chat-anhaenge" aria-label="Anhänge">
