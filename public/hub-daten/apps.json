@@ -1719,5 +1719,104 @@
     "schutz": "intern",
     "version": 8,
     "geaendert": "2026-12-07T14:54:07.721Z"
+  },
+  "app-mxg8u2lxb23n": {
+    "id": "app-mxg8u2lxb23n",
+    "v": 2,
+    "typ": "baukasten",
+    "url": "",
+    "name": "TEST FM",
+    "bereich": "Allgemein",
+    "beschreibung": "Beschreib hier kurz, was die Applikation macht.",
+    "theme": {
+      "accent": "",
+      "bg": "",
+      "font": "sans",
+      "radius": "m",
+      "width": "m"
+    },
+    "wissen": {
+      "modus": "eingaben",
+      "text": "",
+      "quellen": []
+    },
+    "blocks": [
+      {
+        "id": "bdh4vq99",
+        "type": "seite",
+        "props": {
+          "titel": "Eingaben"
+        },
+        "children": [
+          {
+            "id": "b1z9mvs2",
+            "type": "chat",
+            "props": {
+              "titel": "Fachexperte",
+              "quelle": "svl8aoy4",
+              "begruessung": "Was möchtest du wissen?",
+              "platzhalter": "Frage stellen …"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bp5sr5ee",
+        "type": "seite",
+        "props": {
+          "titel": "Ergebnis"
+        },
+        "children": [
+          {
+            "id": "bsmn6tkz",
+            "type": "output",
+            "props": {
+              "titel": "Ergebnis",
+              "quelle": "svl8aoy4",
+              "stil": "card",
+              "pfad": ""
+            }
+          }
+        ]
+      }
+    ],
+    "steps": [
+      {
+        "id": "svl8aoy4",
+        "name": "Ergebnis",
+        "key": "schritt1",
+        "art": "prompt",
+        "funktion": "",
+        "rolle": "",
+        "agent": "",
+        "wissen": "",
+        "prompt": "Bisheriger Verlauf:\n{{verlauf}}\n\nFrage: {{frage}}",
+        "modell": "default",
+        "format": "markdown",
+        "datei": "",
+        "autoAll": false,
+        "vorlage": null,
+        "wissenModus": "app",
+        "quellen": [],
+        "bedingung": null,
+        "hausregeln": {
+          "fassungen": []
+        },
+        "faq": {
+          "eintraege": []
+        }
+      }
+    ],
+    "status": "entwurf",
+    "pflichtSperre": true,
+    "owner": "",
+    "erstelltVon": "dario.keller@koerber.com",
+    "rechte": {
+      "bearbeiten": [],
+      "nutzen": []
+    },
+    "schutz": "intern",
+    "version": 1,
+    "geaendert": "2026-12-09T14:48:46.005Z"
   }
 }
