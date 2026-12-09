@@ -1015,14 +1015,16 @@
     "owner": "",
     "erstelltVon": "dario.keller@koerber.com",
     "rechte": {
-      "bearbeiten": [],
+      "bearbeiten": [
+        "dario.keller@koerber.com"
+      ],
       "nutzen": [
         "dario.keller@koerber.com"
       ]
     },
     "schutz": "intern",
-    "version": 3,
-    "geaendert": "2026-12-09T16:52:16.221Z"
+    "version": 4,
+    "geaendert": "2026-12-09T16:53:02.357Z"
   },
   "app-mwmbf17se7di": {
     "id": "app-mwmbf17se7di",
