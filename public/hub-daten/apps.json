@@ -1738,7 +1738,15 @@
     "wissen": {
       "modus": "eingaben",
       "text": "",
-      "quellen": []
+      "quellen": [
+        {
+          "typ": "sharepoint",
+          "titel": "",
+          "url": "https://koerbergroup.sharepoint.com/sites/intranet-ba-supply-chain-automation-leingarten/SitePages/KI-Kompass.aspx?d=w6d55e6d3a5254409937e2d65fc997042&csf=1&web=1&e=nrVN3X&CID=cb3c661b-0a6b-4961-8d17-4029eb4b45e0",
+          "tage": 7,
+          "filter": ""
+        }
+      ]
     },
     "blocks": [
       {
@@ -1816,7 +1824,7 @@
       "nutzen": []
     },
     "schutz": "intern",
-    "version": 2,
-    "geaendert": "2026-12-09T14:58:49.402Z"
+    "version": 3,
+    "geaendert": "2026-12-09T14:59:37.042Z"
   }
 }
