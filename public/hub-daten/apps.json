@@ -1777,6 +1777,7 @@
               "begruessung": "Was möchtest du wissen?",
               "platzhalter": "Frage stellen …",
               "folgefragen": true,
+              "rueckfragen": true,
               "autostart": true
             }
           }
@@ -1886,7 +1887,7 @@
       ]
     },
     "schutz": "vertraulich",
-    "version": 25,
-    "geaendert": "2026-12-09T17:32:37.363Z"
+    "version": 26,
+    "geaendert": "2026-12-10T12:49:35.452Z"
   }
 }
