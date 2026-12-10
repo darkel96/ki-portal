@@ -24,6 +24,8 @@ export type Zeiten = {
   zeichenAntwort: number;
   zeichenAuszuege: number;
   zeichenAnweisung: number;
+  /** längster Abstand zwischen zwei Textstücken beim Schreiben: unterscheidet gleichmäßig langsam von zwischendurch hängen */
+  laengstePause?: number | null;
 };
 
 const sek = (ms: number | null) => (ms == null ? "–" : `${(ms / 1000).toFixed(1).replace(".", ",")} s`);
@@ -36,6 +38,7 @@ export function zeitenText(z: Zeiten): string {
     `Vorbereitung ${sek(z.vorbereitung)}`,
     z.gespraech != null ? `Copilot: Gespräch ${sek(z.gespraech)}${z.vorrat ? " (vorbereitet)" : ""}, erstes Zeichen nach ${sek(z.ersteCopilot)}, Schreiben ${sek(z.schreiben)}` : "",
     `gesamt ${sek(z.gesamt)}`,
+    z.laengstePause != null ? `längste Pause beim Schreiben ${sek(z.laengstePause)}` : "",
     `${zahl(z.zeichenAntwort)} Zeichen Antwort`,
     `${zahl(z.zeichenAuszuege)} Zeichen Auszüge`,
     z.durchlaeufe > 1 ? `${z.durchlaeufe - 1}× nachgeschlagen` : "",

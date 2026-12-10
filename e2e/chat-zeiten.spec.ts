@@ -31,5 +31,6 @@ test("Zeiten stehen in der Diagnose unter der Antwort", async ({ page }, info) =
   await expect(zeile).toContainText("bis zum ersten Wort");
   await expect(zeile).toContainText("Vorbereitung");
   await expect(zeile).toContainText("gesamt");
+  await expect(zeile).toContainText("längste Pause beim Schreiben");
   await expect(zeile).toContainText("19 Zeichen Antwort");
 });
