@@ -1,7 +1,8 @@
 /**
  * Rückfragen im Fachexperten-Chat: Braucht der Experte Angaben, hängt er an seine Antwort je Frage eine Zeile
  * „RÜCKFRAGE: Frage :: Option 1 | Option 2“ (ohne „::“ eine freie Frage ohne Vorschläge). Pflicht ist jede Frage, die nicht als
- * „RÜCKFRAGE (optional): …“ gekennzeichnet ist. Der Chat schneidet die Zeilen aus dem Text und zeigt sie als Karte mit Auswahl,
+ * „RÜCKFRAGE (optional): …“ gekennzeichnet ist; „RÜCKFRAGE (wenn 1 = Kundenprojekt): …“ stellt die Frage nur, wenn die Antwort auf Frage 1
+ * „Kundenprojekt“ ist (beides zusammen: „(optional, wenn 1 = …)“). Der Chat schneidet die Zeilen aus dem Text und zeigt sie als Karte mit Auswahl,
  * eigener Antwort und Abbrechen; die Antworten gehen gebündelt als nächste Frage raus, offen gelassene optionale Fragen als „keine Angabe“.
  * Fehlt die Zeile oder hält sich die KI nicht an das Format, bleiben die Fragen einfach im Text stehen.
  */
@@ -11,15 +12,16 @@ export const MAX_OPTIONEN = 4;
 const MAX_LAENGE = 200;
 const MAX_OPTION = 80;
 
-export type Rueckfrage = { frage: string; optionen: string[]; optional: boolean };
+/** wenn: Die Frage gilt nur, wenn die Antwort auf die frühere Frage (Nummer ab 0) diesem Wert entspricht */
+export type Rueckfrage = { frage: string; optionen: string[]; optional: boolean; wenn?: { frage: number; wert: string } };
 
 /** Regel für den Experten (gilt für jeden Chat mit „Rückfragen als Karten“; mitFolgen: der Chat bietet auch Folgefragen an) */
-export const rueckfragenRegel = (mitFolgen: boolean) => `Rückfragen: Stelle sie nur, wenn deine Antwort davon abhängt, also ohne die Angabe falsch, zu allgemein oder geraten wäre. Frage nichts, was in den Unterlagen steht, im Gespräch schon beantwortet wurde oder sich aus dem Verlauf ergibt. Dann schreibe NUR einen kurzen Satz (höchstens 15 Wörter, keine Erklärung, keine Quellen, noch keine fachliche Antwort) und danach pro Frage eine eigene Zeile: ${MARKE} <Frage> :: <Option 1> | <Option 2> | <Option 3>. Frage alles Nötige in einer Runde, geordnet vom Allgemeinen zum Konkreten, höchstens ${MAX_RUECKFRAGEN} Fragen, kein Nachfragen in Etappen. Jede Frage fragt genau eine Sache: keine zwei Fragen in einer, kein „Falls …“ oder „Wenn …“. Pflicht sind nur Angaben, ohne die du nicht antworten kannst. Was die Antwort nur genauer macht, kennzeichnest du so: RÜCKFRAGE (optional): <Frage> :: <Option 1> | <Option 2>; bleibt sie offen, antwortest du ohne diese Angabe und sagst kurz, was du allgemein gehalten hast. Optionen: knapp, sich gegenseitig ausschließend und die üblichen Fälle abdeckend (2 bis ${MAX_OPTIONEN}, ohne „Sonstiges“, eigene Antworten bietet der Chat selbst an); nur bei echten Freitext-Angaben wie Namen schreibe die Zeile ohne „::“.${mitFolgen ? " Mit Rückfragen schreibst du keine FOLGEFRAGEN-Zeile." : ""} Die Person beantwortet sie über Karten, du bekommst die Antworten als nächste Nachricht.`;
+export const rueckfragenRegel = (mitFolgen: boolean) => `Rückfragen: Stelle sie nur, wenn deine Antwort davon abhängt, also ohne die Angabe falsch, zu allgemein oder geraten wäre. Frage nichts, was in den Unterlagen steht, im Gespräch schon beantwortet wurde oder sich aus dem Verlauf ergibt. Dann schreibe NUR einen kurzen Satz (höchstens 15 Wörter, keine Erklärung, keine Quellen, noch keine fachliche Antwort) und danach pro Frage eine eigene Zeile: ${MARKE} <Frage> :: <Option 1> | <Option 2> | <Option 3>. Frage alles Nötige in einer Runde, geordnet vom Allgemeinen zum Konkreten, höchstens ${MAX_RUECKFRAGEN} Fragen, kein Nachfragen in Etappen. Jede Frage fragt genau eine Sache, keine zwei Fragen in einer, und jede Frage muss für die Person sinnvoll sein: Gilt sie nur bei einer bestimmten Antwort auf eine frühere Frage mit Optionen, schreibe RÜCKFRAGE (wenn 1 = Kundenprojekt): <Frage> (1 ist die Nummer der früheren Frage, danach genau eine ihrer Optionen; beides zusammen: RÜCKFRAGE (optional, wenn 1 = Kundenprojekt): …), statt sie allen zu stellen. Pflicht sind nur Angaben, ohne die du nicht antworten kannst. Was die Antwort nur genauer macht, etwa Kontext wie Land, Standort oder Zeitrahmen, kennzeichnest du so: RÜCKFRAGE (optional): <Frage> :: <Option 1> | <Option 2>; bleibt sie offen, antwortest du ohne diese Angabe und sagst kurz, was du allgemein gehalten hast. Optionen: knapp, sich gegenseitig ausschließend und die üblichen Fälle abdeckend (2 bis ${MAX_OPTIONEN}, ohne „Sonstiges“, eigene Antworten bietet der Chat selbst an); nur bei echten Freitext-Angaben wie Namen schreibe die Zeile ohne „::“.${mitFolgen ? " Mit Rückfragen schreibst du keine FOLGEFRAGEN-Zeile." : ""} Die Person beantwortet sie über Karten, du bekommst die Antworten als nächste Nachricht.`;
 
 /** Erinnerung für Folgefragen im laufenden Gespräch, wo die Rolle nicht noch einmal mitgeht */
 export const RUECKFRAGEN_ERINNERUNG = `(Rückfragen nur, wenn die Antwort davon abhängt, wie vereinbart als Zeilen ${MARKE} <Frage> :: <Option 1> | <Option 2>, Nebensächliches als RÜCKFRAGE (optional): …, je Frage eine Sache, nichts fragen, was schon beantwortet ist.)`;
 
-const ZEILE = /^[ \t]*(?:[*_#>-]+[ \t]*)?(?:\*\*|__)?R(?:Ü|UE)CKFRAGE(?:[ \t]*\((optional|freiwillig)\))?:?(?:\*\*|__)?:?[ \t]*(.*)$/i;
+const ZEILE = /^[ \t]*(?:[*_#>-]+[ \t]*)?(?:\*\*|__)?R(?:Ü|UE)CKFRAGE(?:[ \t]*\(([^)]*)\))?:?(?:\*\*|__)?:?[ \t]*(.*)$/i;
 const sauber = (s: string) => s.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").replace(/^[„"“'»«\s]+|[“"'»«\s*_]+$/g, "").trim();
 
 /** Antwort ohne Rückfrage-Zeilen und die Rückfragen daraus; ohne Zeilen bleibt der Text unverändert */
@@ -29,12 +31,14 @@ export function rueckfragenAus(text: string): { text: string; fragen: Rueckfrage
   for (const zeile of text.split("\n")) {
     const m = ZEILE.exec(zeile);
     if (!m) { rest.push(zeile); continue; }
-    const roh = m[2], optional = !!m[1], i = roh.indexOf("::");
+    const roh = m[2], zusatz = m[1] ?? "", optional = /optional|freiwillig/i.test(zusatz), i = roh.indexOf("::");
+    const w = /(?:wenn|falls)\s*(\d+)\s*(?:=|:)\s*([^,;)]+)/i.exec(zusatz);
+    const wenn = w && Number(w[1]) >= 1 && Number(w[1]) <= fragen.length ? { frage: Number(w[1]) - 1, wert: sauber(w[2]) } : undefined;
     const frage = sauber(i < 0 ? roh : roh.slice(0, i)).slice(0, MAX_LAENGE);
     if (frage.length < 3) continue;
     const optionen = (i < 0 ? [] : roh.slice(i + 2).split("|")).map((o) => sauber(o).slice(0, MAX_OPTION)).filter(Boolean)
       .filter((o, k, a) => a.indexOf(o) === k).slice(0, MAX_OPTIONEN);
-    if (fragen.length < MAX_RUECKFRAGEN) fragen.push({ frage, optionen, optional });
+    if (fragen.length < MAX_RUECKFRAGEN) fragen.push({ frage, optionen, optional, ...(wenn && wenn.wert ? { wenn } : {}) });
   }
   return fragen.length ? { text: rest.join("\n").trimEnd(), fragen } : { text, fragen: [] };
 }
