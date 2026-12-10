@@ -26,6 +26,8 @@ export type Zeiten = {
   zeichenAnweisung: number;
   /** längster Abstand zwischen zwei Textstücken beim Schreiben: unterscheidet gleichmäßig langsam von zwischendurch hängen */
   laengstePause?: number | null;
+  /** Zeit, in der der Text schon fertig aussah und nur noch die Karten-Zeile (Folge- oder Rückfragen) geschrieben wurde */
+  nachlauf?: number | null;
 };
 
 const sek = (ms: number | null) => (ms == null ? "–" : `${(ms / 1000).toFixed(1).replace(".", ",")} s`);
@@ -39,6 +41,7 @@ export function zeitenText(z: Zeiten): string {
     z.gespraech != null ? `Copilot: Gespräch ${sek(z.gespraech)}${z.vorrat ? " (vorbereitet)" : ""}, erstes Zeichen nach ${sek(z.ersteCopilot)}, Schreiben ${sek(z.schreiben)}` : "",
     `gesamt ${sek(z.gesamt)}`,
     z.laengstePause != null ? `längste Pause beim Schreiben ${sek(z.laengstePause)}` : "",
+    z.nachlauf != null ? `Karten-Nachlauf ${sek(z.nachlauf)}` : "",
     `${zahl(z.zeichenAntwort)} Zeichen Antwort`,
     `${zahl(z.zeichenAuszuege)} Zeichen Auszüge`,
     z.durchlaeufe > 1 ? `${z.durchlaeufe - 1}× nachgeschlagen` : "",
