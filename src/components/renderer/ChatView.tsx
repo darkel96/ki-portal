@@ -29,7 +29,7 @@ import { RueckfrageKarte } from "./RueckfrageKarte";
 import { feinjustierungErinnerung } from "@/lib/agentenlogik";
 import { brauchtBibliothek, mitBibliotheksAgenten } from "@/lib/agenten";
 import { zeitenText, type Zeiten } from "@/lib/zeiten";
-import { FOLGEFRAGEN_REGEL, FOLGEFRAGEN_START, folgefragenAnfrage, folgefragenAus, folgefragenAusAntwort, folgefragenKommen, ohneFolgefragenZeile } from "@/lib/folgefragen";
+import { FOLGEFRAGEN_ENTFALLEN, FOLGEFRAGEN_REGEL, FOLGEFRAGEN_START, folgefragenAnfrage, folgefragenAus, folgefragenAusAntwort, folgefragenKommen, ohneFolgefragenZeile } from "@/lib/folgefragen";
 
 import { useRun } from "./runContext";
 import type { Mode } from "./BlockContent";
@@ -305,7 +305,8 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
     const rueckAn = b.props.rueckfragen !== false;   // Rückfragen als Karten: eigener Schalter, unabhängig von den Folgefragen
     const mitRegel = (rolle: string) => `${rolle.trim()}\n\n${NACHSCHLAGEN_REGEL}${inline ? `\n\n${FOLGEFRAGEN_REGEL}` : ""}${rueckAn ? `\n\n${rueckfragenRegel(inline)}` : ""}`;
     // Im weitergeführten Gespräch kennt Copilot die Rolle nur von der ersten Nachricht: Regeln der Feinjustierung bei jeder Frage wiederholen
-    const regeln = () => { const r = gespraech.current ? feinjustierungErinnerung(step.rolle) : ""; return r ? `\n\n${r}` : ""; };
+    // und: Die Eröffnung hat Copilot die Zeile mit Folgefragen beigebracht, es hängt sie im Gespräch sonst weiter an (die Vorschläge kommen jetzt getrennt)
+    const regeln = () => { const r = gespraech.current ? feinjustierungErinnerung(step.rolle) : ""; return [r, gespraech.current && folgen ? FOLGEFRAGEN_ENTFALLEN : ""].filter(Boolean).map((x) => `\n\n${x}`).join(""); };
     const mitAnhang = (prompt: string, a: Anhang[]) => (a.length ? `${prompt.trim()}\n\n${anhangText(a)}` : prompt);
     const bilderVon = (a: Anhang[]) => a.filter((x) => x.art === "bild" && x.daten).slice(-MAX_BILDER).map((x) => ({ name: x.name, daten: x.daten! }));
     // Volle Anfrage: Rolle, Wissen, Auszüge, Verlauf als Text (nur die letzten Beiträge), alle Anhänge des Gesprächs und die Frage
@@ -349,7 +350,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
       setzeAntwort({ diagnose: { suche: req.diagnose?.suche ?? "", gelesen: !!req.diagnose?.gelesen, auszuege: req.diagnose?.auszuege ?? [], hausregeln: /Hausregeln und Kontext/.test(req.system), gespraech: !!gespraech.current, system: req.system.length } });
       setStand(req.bilder?.length ? "Bilder werden übergeben\u00a0…" : "");
       // Eine „NACHSCHLAGEN:“-Zeile ist keine Antwort und wird nicht angezeigt
-      return kiSenden(req, c.signal, (t) => { if (!c.signal.aborted && !NACHSCHLAGEN.test(t.trim().slice(0, 40))) { bisherText = inline || rueckAn ? (inline ? ohneFolgefragenZeile : (x: string) => x)(rueckAn ? ohneRueckfragenZeilen(t) : t) : t; const k = rueckAn && rueckfragenKommen(t) ? "rueck" : inline && folgefragenKommen(t) ? "folgen" : null; setKommt(k); if (k && z.nachlaufAb === null) z.nachlaufAb = performance.now(); if (k === "folgen" && z.kartenKomplett === null && FOLGEN_FERTIG.pruefen(t)) z.kartenKomplett = performance.now(); if (z.bisErstes === null && t.trim()) z.bisErstes = performance.now() - t0; if (t.trim()) { const jetzt = performance.now(); if (z.zuletzt !== null) z.pause = Math.max(z.pause, jetzt - z.zuletzt); z.zuletzt = jetzt; } zeigeBald(bisherText); } }, { gespraech: gespraech.current ?? undefined, onGespraech: (id) => { gespraech.current = id; }, fertig: inline ? FOLGEN_FERTIG : undefined });
+      return kiSenden(req, c.signal, (t) => { if (!c.signal.aborted && !NACHSCHLAGEN.test(t.trim().slice(0, 40))) { bisherText = folgen || rueckAn ? (folgen ? ohneFolgefragenZeile : (x: string) => x)(rueckAn ? ohneRueckfragenZeilen(t) : t) : t; const k = rueckAn && rueckfragenKommen(t) ? "rueck" : folgen && folgefragenKommen(t) ? "folgen" : null; setKommt(k); if (k && z.nachlaufAb === null) z.nachlaufAb = performance.now(); if (k === "folgen" && z.kartenKomplett === null && FOLGEN_FERTIG.pruefen(t)) z.kartenKomplett = performance.now(); if (z.bisErstes === null && t.trim()) z.bisErstes = performance.now() - t0; if (t.trim()) { const jetzt = performance.now(); if (z.zuletzt !== null) z.pause = Math.max(z.pause, jetzt - z.zuletzt); z.zuletzt = jetzt; } zeigeBald(bisherText); } }, { gespraech: gespraech.current ?? undefined, onGespraech: (id) => { gespraech.current = id; }, fertig: folgen ? FOLGEN_FERTIG : undefined });
     };
     try {
       let text: string;
@@ -372,7 +373,8 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
       taktStop();
       gesendet.current = [...gesendet.current, ...neu];
       const rueck = rueckAn ? rueckfragenAus(text) : { text, fragen: [] as Rueckfrage[] };
-      const { text: sauber, fragen } = inline ? folgefragenAus(rueck.text) : { text: rueck.text, fragen: [] as string[] };
+      // Die Zeile ist immer ausgeblendet; schreibt Copilot sie trotzdem (es merkt sich die Regel der Eröffnung), gelten ihre Fragen und die eigene Anfrage entfällt
+      const { text: sauber, fragen } = folgen ? folgefragenAus(rueck.text) : { text: rueck.text, fragen: [] as string[] };
       const cm = kiModus() === "copilot" ? letzteMessung : null;
       const zeiten: Zeiten = {
         art: z.art, eroeffnung: !!opts.start, bisErstes: z.bisErstes, vorbereitung: z.vorbereitung, anmeldung: cm?.anmeldung ?? null, gespraech: cm?.gespraech ?? null,
@@ -382,7 +384,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
       setzeAntwort({ text: linksBenennen(quellenVerlinken(verweiseAufloesen(sauber), linkverzeichnis.current), linkverzeichnis.current), folgen: rueck.fragen.length ? [] : fragen, rueck: rueck.fragen.length ? rueck.fragen : undefined, zeiten });
       messungMelden({ app: app.id, ...zeiten });
       // Folgefragen: eigene kurze Anfrage, die Person kann schon weiterarbeiten (ohne Rückfragen und ohne leere Antwort)
-      if (folgen && !opts.start && !rueck.fragen.length && sauber.trim()) void folgenHolen(f, sauber, [...bisher].reverse().find((x) => x.folgen?.length)?.folgen ?? []);
+      if (folgen && !opts.start && !rueck.fragen.length && !fragen.length && sauber.trim()) void folgenHolen(f, sauber, [...bisher].reverse().find((x) => x.folgen?.length)?.folgen ?? []);
     } catch (e) {
       taktStop();
       if (e instanceof KiSimulation) setzeAntwort({ text: "", simulation: "nachricht" in e.req ? e.req.nachricht : "" });
