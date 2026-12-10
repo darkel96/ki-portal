@@ -4,8 +4,21 @@
  */
 import type { Agent, AgentVorlage, App } from "./schema";
 
+const FEIN_KOPF = "Feinjustierung (gilt immer):\n";
+
 /** Vollständige Rolle eines Bibliotheksagenten: Rolle plus Feinjustierung */
-export const agentRolle = (v: Pick<AgentVorlage, "rolle" | "hinweise">) => [v.rolle.trim(), v.hinweise.trim() ? `Feinjustierung (gilt immer):\n${v.hinweise.trim()}` : ""].filter(Boolean).join("\n\n");
+export const agentRolle = (v: Pick<AgentVorlage, "rolle" | "hinweise">) => [v.rolle.trim(), v.hinweise.trim() ? `${FEIN_KOPF}${v.hinweise.trim()}` : ""].filter(Boolean).join("\n\n");
+
+/**
+ * Feinjustierung aus einer Rolle, die mit agentRolle gebaut wurde (leer ohne Bibliotheksagent). Im weitergeführten
+ * Copilot-Gespräch geht die Rolle nur mit der ersten Nachricht mit; die Feinjustierung wird deshalb bei jeder Frage
+ * kurz wiederholt, sonst verlieren Länge, Rückfragen und Eckdaten dort an Wirkung.
+ */
+export const feinjustierungErinnerung = (rolle: string): string => {
+  const i = rolle.indexOf(FEIN_KOPF);
+  const regeln = i < 0 ? "" : rolle.slice(i + FEIN_KOPF.length).trim();
+  return regeln ? `(Diese Regeln gelten für jede Antwort weiter:\n${regeln})` : "";
+};
 
 /** Team-Agent aus einem Bibliotheksagenten (verknüpft) */
 export const agentAusVorlage = (v: AgentVorlage, id: string): Agent => ({ id, name: v.name, rolle: agentRolle(v), vorlage: v.id });

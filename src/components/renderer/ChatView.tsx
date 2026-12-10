@@ -23,6 +23,7 @@ import { messungMelden } from "@/lib/dienst";
 import { glaetterNeu } from "@/lib/glaetter";
 import { diagrammTeile } from "@/lib/diagrammquelle";
 import { abschnitte } from "@/lib/abschnitte";
+import { feinjustierungErinnerung } from "@/lib/agentenlogik";
 import { zeitenText, type Zeiten } from "@/lib/zeiten";
 import { FOLGEFRAGEN_ERINNERUNG, FOLGEFRAGEN_REGEL, FOLGEFRAGEN_START, folgefragenAus, ohneFolgefragenZeile } from "@/lib/folgefragen";
 
@@ -257,6 +258,8 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
     const suche = opts.start ? step.name : [...bisher.filter((n) => n.von === "mensch").slice(-2).map((n) => n.text), f].join(" | ");
     const folgen = b.props.folgefragen;
     const mitRegel = (rolle: string) => `${rolle.trim()}\n\n${NACHSCHLAGEN_REGEL}${folgen ? `\n\n${FOLGEFRAGEN_REGEL}` : ""}`;
+    // Im weitergeführten Gespräch kennt Copilot die Rolle nur von der ersten Nachricht: Regeln der Feinjustierung bei jeder Frage wiederholen
+    const regeln = () => { const r = gespraech.current ? feinjustierungErinnerung(step.rolle) : ""; return r ? `\n\n${r}` : ""; };
     const mitAnhang = (prompt: string, a: Anhang[]) => (a.length ? `${prompt.trim()}\n\n${anhangText(a)}` : prompt);
     const bilderVon = (a: Anhang[]) => a.filter((x) => x.art === "bild" && x.daten).slice(-MAX_BILDER).map((x) => ({ name: x.name, daten: x.daten! }));
     // Volle Anfrage: Rolle, Wissen, Auszüge, Verlauf als Text (nur die letzten Beiträge), alle Anhänge des Gesprächs und die Frage
@@ -280,7 +283,7 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
     const nachschlagen = async (begriffe: string, letzter: boolean, vorher: WissenAuszug[]) => {
       setStand(`Schlägt nach: ${begriffe}\u00a0…`);
       const ctx = { ...kontext(app, run.werte, run.files), frage: frageText, verlauf: "" };
-      const prompt = `Nachgeschlagen zu „${begriffe}“; die Auszüge unten enthalten die bisherigen und die neu gefundenen Stellen. Beantworte damit jetzt die Frage${letzter ? "; es wird nichts mehr nachgeschlagen, antworte endgültig mit dem, was belegt ist" : ""}.\n\nFrage: ${frageText}`;
+      const prompt = `Nachgeschlagen zu „${begriffe}“; die Auszüge unten enthalten die bisherigen und die neu gefundenen Stellen. Beantworte damit jetzt die Frage${letzter ? "; es wird nichts mehr nachgeschlagen, antworte endgültig mit dem, was belegt ist" : ""}.\n\nFrage: ${frageText}${regeln()}`;
       const chatStep = { ...step, rolle: mitRegel(step.rolle), prompt, format: "markdown" as const, quellen: [...step.quellen, ...linkQuellen(f)] };
       const req = await vorbereiten(app, chatStep, ctx, run.files, c.signal, (m) => setStand(m), begriffe, vorher);
       return { ...req, system: gespraech.current ? "" : req.system, bilder: [] as { name: string; daten: string }[] };
@@ -288,7 +291,7 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
     // Folgefrage im weitergeführten Gespräch: nur die Frage, neue Anhänge und passende Auszüge, keine Rolle und kein Verlauf
     const kurz = async () => {
       const ctx = { ...kontext(app, run.werte, run.files), frage: frageText, verlauf: "" };
-      const chatStep = { ...step, rolle: mitRegel(step.rolle), prompt: mitAnhang(`Frage: ${frageText}${folgen ? `\n\n${FOLGEFRAGEN_ERINNERUNG}` : ""}`, neu), format: "markdown" as const, quellen: [...step.quellen, ...linkQuellen(f)] };
+      const chatStep = { ...step, rolle: mitRegel(step.rolle), prompt: mitAnhang(`Frage: ${frageText}${regeln()}${folgen ? `\n\n${FOLGEFRAGEN_ERINNERUNG}` : ""}`, neu), format: "markdown" as const, quellen: [...step.quellen, ...linkQuellen(f)] };
       const req = await vorbereiten(app, chatStep, ctx, run.files, c.signal, (m) => setStand(m), suche);
       return { ...req, system: "", bilder: bilderVon(neu) };
     };
