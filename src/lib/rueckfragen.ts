@@ -1,24 +1,25 @@
 /**
  * Rückfragen im Fachexperten-Chat: Braucht der Experte Angaben, hängt er an seine Antwort je Frage eine Zeile
- * „RÜCKFRAGE: Frage :: Option 1 | Option 2“ (ohne „::“ eine freie Frage ohne Vorschläge). Der Chat schneidet die Zeilen aus dem
- * Text und zeigt sie als Karte mit Auswahl, eigener Antwort und Abbrechen; die Antworten gehen gebündelt als nächste Frage raus.
+ * „RÜCKFRAGE: Frage :: Option 1 | Option 2“ (ohne „::“ eine freie Frage ohne Vorschläge). Pflicht ist jede Frage, die nicht als
+ * „RÜCKFRAGE (optional): …“ gekennzeichnet ist. Der Chat schneidet die Zeilen aus dem Text und zeigt sie als Karte mit Auswahl,
+ * eigener Antwort und Abbrechen; die Antworten gehen gebündelt als nächste Frage raus, offen gelassene optionale Fragen als „keine Angabe“.
  * Fehlt die Zeile oder hält sich die KI nicht an das Format, bleiben die Fragen einfach im Text stehen.
  */
 const MARKE = "RÜCKFRAGE:";
-export const MAX_RUECKFRAGEN = 3;
+export const MAX_RUECKFRAGEN = 4;
 export const MAX_OPTIONEN = 4;
 const MAX_LAENGE = 200;
 const MAX_OPTION = 80;
 
-export type Rueckfrage = { frage: string; optionen: string[] };
+export type Rueckfrage = { frage: string; optionen: string[]; optional: boolean };
 
 /** Regel für den Experten (gilt für jeden Chat mit „Rückfragen als Karten“; mitFolgen: der Chat bietet auch Folgefragen an) */
-export const rueckfragenRegel = (mitFolgen: boolean) => `Rückfragen: Brauchst du Angaben, bevor du sinnvoll antworten kannst, schreibe NUR einen kurzen Satz (höchstens 15 Wörter, keine Erklärung, keine Quellen, noch keine fachliche Antwort) und danach pro Frage eine eigene Zeile: ${MARKE} <Frage> :: <Option 1> | <Option 2> | <Option 3>. Jede Frage fragt genau eine Sache: keine zwei Fragen in einer, kein „Falls …“ oder „Wenn …“; hängt eine Frage von einer Antwort ab, stellst du sie erst in der nächsten Runde. Frage nie nach etwas, das im Gespräch schon beantwortet wurde oder sich aus dem Verlauf ergibt. Gib Optionen vor, wann immer es sinnvolle Auswahlmöglichkeiten gibt (2 bis ${MAX_OPTIONEN}, kurz, ohne „Sonstiges“, eigene Antworten bietet der Chat selbst an); nur bei echten Freitext-Angaben wie Namen schreibe ${MARKE} <Frage> ohne „::“. Höchstens ${MAX_RUECKFRAGEN} Rückfragen.${mitFolgen ? " Mit Rückfragen schreibst du keine FOLGEFRAGEN-Zeile." : ""} Die Person beantwortet sie über Karten, du bekommst die Antworten als nächste Nachricht.`;
+export const rueckfragenRegel = (mitFolgen: boolean) => `Rückfragen: Stelle sie nur, wenn deine Antwort davon abhängt, also ohne die Angabe falsch, zu allgemein oder geraten wäre. Frage nichts, was in den Unterlagen steht, im Gespräch schon beantwortet wurde oder sich aus dem Verlauf ergibt. Dann schreibe NUR einen kurzen Satz (höchstens 15 Wörter, keine Erklärung, keine Quellen, noch keine fachliche Antwort) und danach pro Frage eine eigene Zeile: ${MARKE} <Frage> :: <Option 1> | <Option 2> | <Option 3>. Frage alles Nötige in einer Runde, geordnet vom Allgemeinen zum Konkreten, höchstens ${MAX_RUECKFRAGEN} Fragen, kein Nachfragen in Etappen. Jede Frage fragt genau eine Sache: keine zwei Fragen in einer, kein „Falls …“ oder „Wenn …“. Pflicht sind nur Angaben, ohne die du nicht antworten kannst. Was die Antwort nur genauer macht, kennzeichnest du so: RÜCKFRAGE (optional): <Frage> :: <Option 1> | <Option 2>; bleibt sie offen, antwortest du ohne diese Angabe und sagst kurz, was du allgemein gehalten hast. Optionen: knapp, sich gegenseitig ausschließend und die üblichen Fälle abdeckend (2 bis ${MAX_OPTIONEN}, ohne „Sonstiges“, eigene Antworten bietet der Chat selbst an); nur bei echten Freitext-Angaben wie Namen schreibe die Zeile ohne „::“.${mitFolgen ? " Mit Rückfragen schreibst du keine FOLGEFRAGEN-Zeile." : ""} Die Person beantwortet sie über Karten, du bekommst die Antworten als nächste Nachricht.`;
 
 /** Erinnerung für Folgefragen im laufenden Gespräch, wo die Rolle nicht noch einmal mitgeht */
-export const RUECKFRAGEN_ERINNERUNG = `(Rückfragen wie vereinbart als Zeilen ${MARKE} <Frage> :: <Option 1> | <Option 2>, je Frage eine Sache, nichts fragen, was schon beantwortet ist.)`;
+export const RUECKFRAGEN_ERINNERUNG = `(Rückfragen nur, wenn die Antwort davon abhängt, wie vereinbart als Zeilen ${MARKE} <Frage> :: <Option 1> | <Option 2>, Nebensächliches als RÜCKFRAGE (optional): …, je Frage eine Sache, nichts fragen, was schon beantwortet ist.)`;
 
-const ZEILE = /^[ \t]*(?:[*_#>-]+[ \t]*)?(?:\*\*|__)?R(?:Ü|UE)CKFRAGE:?(?:\*\*|__)?:?[ \t]*(.*)$/i;
+const ZEILE = /^[ \t]*(?:[*_#>-]+[ \t]*)?(?:\*\*|__)?R(?:Ü|UE)CKFRAGE(?:[ \t]*\((optional|freiwillig)\))?:?(?:\*\*|__)?:?[ \t]*(.*)$/i;
 const sauber = (s: string) => s.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").replace(/^[„"“'»«\s]+|[“"'»«\s*_]+$/g, "").trim();
 
 /** Antwort ohne Rückfrage-Zeilen und die Rückfragen daraus; ohne Zeilen bleibt der Text unverändert */
@@ -28,12 +29,12 @@ export function rueckfragenAus(text: string): { text: string; fragen: Rueckfrage
   for (const zeile of text.split("\n")) {
     const m = ZEILE.exec(zeile);
     if (!m) { rest.push(zeile); continue; }
-    const roh = m[1], i = roh.indexOf("::");
+    const roh = m[2], optional = !!m[1], i = roh.indexOf("::");
     const frage = sauber(i < 0 ? roh : roh.slice(0, i)).slice(0, MAX_LAENGE);
     if (frage.length < 3) continue;
     const optionen = (i < 0 ? [] : roh.slice(i + 2).split("|")).map((o) => sauber(o).slice(0, MAX_OPTION)).filter(Boolean)
       .filter((o, k, a) => a.indexOf(o) === k).slice(0, MAX_OPTIONEN);
-    if (fragen.length < MAX_RUECKFRAGEN) fragen.push({ frage, optionen });
+    if (fragen.length < MAX_RUECKFRAGEN) fragen.push({ frage, optionen, optional });
   }
   return fragen.length ? { text: rest.join("\n").trimEnd(), fragen } : { text, fragen: [] };
 }
@@ -50,7 +51,7 @@ export function ohneRueckfragenZeilen(text: string): string {
 /** Kommen in der wachsenden Antwort gerade Rückfragen (Zeile oder angefangene Marke)? Dann zeigt der Chat schon einen Platzhalter */
 export const rueckfragenKommen = (text: string): boolean => ohneRueckfragenZeilen(text).length < text.trimEnd().length;
 
-/** Nachricht der Person aus den Antworten auf die Rückfragen */
+/** Nachricht der Person aus den Antworten auf die Rückfragen (offen gelassene optionale Fragen als „keine Angabe“) */
 export function rueckfragenAntwort(fragen: Rueckfrage[], antworten: string[]): string {
-  return ["Meine Antworten auf deine Rückfragen:", ...fragen.map((f, i) => `- ${f.frage} → ${antworten[i]}`)].join("\n");
+  return ["Meine Antworten auf deine Rückfragen:", ...fragen.map((f, i) => `- ${f.frage} → ${antworten[i]?.trim() || "keine Angabe"}`)].join("\n");
 }
