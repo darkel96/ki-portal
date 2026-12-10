@@ -9,7 +9,7 @@ const app = {
   blocks: [{ id: "p1", type: "seite", props: { titel: "Chat" }, children: [{ id: "c1", type: "chat", props: { titel: "Experte", quelle: "s1", begruessung: "Frag mich.", platzhalter: "Frage …", folgefragen: true } }] }],
 };
 
-async function kiNachbau(page: Page, antworten: string[]) {
+async function kiNachbau(page: Page, antworten: string[], props: Record<string, boolean> = {}) {
   const prompts: string[] = [];
   await page.route("https://api.anthropic.com/**", async (route) => {
     const body = route.request().postDataJSON() as { system?: string | { text: string }[]; messages?: { content: string | { type: string; text?: string }[] }[] };
@@ -25,7 +25,8 @@ async function kiNachbau(page: Page, antworten: string[]) {
     ].join("");
     await route.fulfill({ status: 200, headers: { "content-type": "text/event-stream", "access-control-allow-origin": "*" }, body: sse });
   });
-  await page.addInitScript((a) => { localStorage.setItem("kihub-anthropic-key", "sk-ant-test"); localStorage.setItem("kihub-apps-v3", JSON.stringify([a])); }, app);
+  const a = { ...app, blocks: [{ ...app.blocks[0], children: [{ ...app.blocks[0].children[0], props: { ...app.blocks[0].children[0].props, ...props } }] }] };
+  await page.addInitScript((a) => { localStorage.setItem("kihub-anthropic-key", "sk-ant-test"); localStorage.setItem("kihub-apps-v3", JSON.stringify([a])); }, a);
   return prompts;
 }
 
@@ -113,4 +114,28 @@ test("Rückfragen: Abbrechen schließt die Karte, ohne etwas zu senden", async (
   await chat.getByRole("button", { name: "Senden" }).click();
   await expect.poll(() => prompts.length).toBe(2);
   await expect(karte).toHaveCount(0);
+});
+
+test("Rückfragen sind ein eigener Schalter: auch ohne Folgefragen, und aus heißt aus", async ({ page, context }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  // Nur Rückfragen: Karte da, keine Folgefragen-Regel in der Anfrage, Regel gegen doppelte Fragen steht drin
+  const an = await kiNachbau(page, [ANTWORT_RUECK], { folgefragen: false });
+  await page.goto("/app/rueck-app");
+  const chat = page.locator(".o-chat");
+  await chat.getByLabel("Frage", { exact: true }).fill("Hilf mir bitte.");
+  await chat.getByRole("button", { name: "Senden" }).click();
+  await expect(chat.getByRole("form", { name: "Rückfragen des Experten" })).toBeVisible();
+  expect(an[0]).toContain("Frage nie nach etwas, das im Gespräch schon beantwortet wurde");
+  expect(an[0]).not.toContain("FOLGEFRAGEN-Zeile");
+  expect(an[0]).not.toContain("Folgefragen: Beende jede Antwort");
+  // Aus: weder Regel noch Karte
+  const neu = await context.newPage();
+  const aus = await kiNachbau(neu, [ANTWORT_RUECK], { folgefragen: false, rueckfragen: false });
+  await neu.goto("/app/rueck-app");
+  const chat2 = neu.locator(".o-chat");
+  await chat2.getByLabel("Frage", { exact: true }).fill("Hilf mir bitte.");
+  await chat2.getByRole("button", { name: "Senden" }).click();
+  await expect(chat2.getByText("Dafür brauche ich noch ein paar Angaben.")).toBeVisible();
+  expect(aus[0]).not.toContain("RÜCKFRAGE:");
+  await expect(chat2.getByRole("form", { name: "Rückfragen des Experten" })).toHaveCount(0);
 });

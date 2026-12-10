@@ -72,7 +72,7 @@ export const GERUESTE: Geruest[] = [
         rolle: "Du bist Fachexpertin bzw. Fachexperte für [Thema]. Du antwortest kurz und kollegial, nur aus den hinterlegten Unterlagen, und nennst am Ende die Quelle als Link. Was dort nicht steht, sagst du in einem Satz.",
         prompt: "Bisheriger Verlauf:\n{{verlauf}}\n\nFrage: {{frage}}" }],
       blocks: [seite("g-p1", "Chat", [h1("g-b1", "Fachexperte"),
-        { id: "g-b2", type: "chat", props: { titel: "Experte", quelle: "g-s1", begruessung: "Frag mich zu [Thema]. Ich antworte aus den hinterlegten Unterlagen und nenne die Quelle.", platzhalter: "Deine Frage …", folgefragen: false, autostart: false } }])],
+        { id: "g-b2", type: "chat", props: { titel: "Experte", quelle: "g-s1", begruessung: "Frag mich zu [Thema]. Ich antworte aus den hinterlegten Unterlagen und nenne die Quelle.", platzhalter: "Deine Frage …", folgefragen: false, rueckfragen: true, autostart: false } }])],
     }),
   },
   {
