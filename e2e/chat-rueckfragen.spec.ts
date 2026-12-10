@@ -40,6 +40,7 @@ test("Rückfragen: Zeilen werden ausgeschnitten, begrenzt und von den Folgefrage
       fett: m.rueckfragenAus("Text\n**RÜCKFRAGE:** Welcher Kunde? :: Amcor | Printus | Amcor\nRUECKFRAGE: ab :: x").fragen,
       viele: m.rueckfragenAus(["RÜCKFRAGE: Frage eins?", "RÜCKFRAGE: Frage zwei?", "RÜCKFRAGE: Frage drei?", "RÜCKFRAGE: Frage vier?"].join("\n")).fragen.length,
       stream: [m.ohneRueckfragenZeilen("Text\nRÜCKFRAGE: Wel"), m.ohneRueckfragenZeilen("Text\nRÜCK"), m.ohneRueckfragenZeilen("Text\nRÜCKFRAGE"), m.ohneRueckfragenZeilen("Rückblick auf das Projekt")],
+      kommen: [m.rueckfragenKommen("Text\nRÜCKFRAGE: Wel"), m.rueckfragenKommen("Text\nRÜCK"), m.rueckfragenKommen("Text, der noch läuft"), m.rueckfragenKommen("Rückblick")],
       antwort: m.rueckfragenAntwort([{ frage: "A?", optionen: [] }, { frage: "B?", optionen: ["x"] }], ["eins", "zwei"]),
     };
   }, ANTWORT_RUECK);
@@ -49,6 +50,7 @@ test("Rückfragen: Zeilen werden ausgeschnitten, begrenzt und von den Folgefrage
   expect(r.fett).toEqual([{ frage: "Welcher Kunde?", optionen: ["Amcor", "Printus"] }]);   // „ab“ ist zu kurz, doppelte Option entfällt
   expect(r.viele).toBe(3);
   expect(r.stream).toEqual(["Text", "Text", "Text", "Rückblick auf das Projekt"]);
+  expect(r.kommen).toEqual([true, true, false, false]);   // schon beim Schreiben der ersten Zeile erscheint der Platzhalter
   expect(r.antwort).toBe("Meine Antworten auf deine Rückfragen:\n- A? → eins\n- B? → zwei");
 });
 
@@ -65,6 +67,8 @@ test("Rückfragen: Karte mit Auswahl und eigener Antwort, Antworten gehen gebün
   await expect(chat.getByText("Dafür brauche ich noch ein paar Angaben.")).toBeVisible();
   await expect(chat.getByText("RÜCKFRAGE")).toHaveCount(0);           // die Zeilen sind ausgeblendet
   await expect(chat.locator(".o-chat-karte")).toHaveCount(0);        // keine Vorschlagskarten neben den Rückfragen
+  await expect(chat.getByRole("button", { name: "Antwort war hilfreich" })).toHaveCount(0);   // eine reine Rückfrage wird nicht bewertet, nicht „kürzer“ gestellt
+  await expect(chat.getByRole("button", { name: "Kürzer" })).toHaveCount(0);
   await expect(karte.getByText("Produkt oder Projekt?")).toBeVisible();
   const gruppe = karte.getByRole("radiogroup", { name: "Produkt oder Projekt?" });
   await expect(gruppe.getByRole("radio")).toHaveText(["Produkt", "Kundenprojekt", "Eigene Antwort …"]);
@@ -101,6 +105,7 @@ test("Rückfragen: Abbrechen schließt die Karte, ohne etwas zu senden", async (
   await expect(karte).toBeVisible();
   await karte.getByRole("button", { name: "Abbrechen" }).click();
   await expect(karte).toHaveCount(0);
+  await expect(chat.getByRole("button", { name: "Kürzer" })).toBeVisible();   // nach „Abbrechen“ gilt die Antwort wieder wie jede andere
   await expect(chat.getByLabel("Frage", { exact: true })).toBeFocused();
   expect(prompts.length).toBe(1);
   // Danach kann man frei weiterschreiben

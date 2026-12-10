@@ -13,7 +13,7 @@ const MAX_OPTION = 80;
 export type Rueckfrage = { frage: string; optionen: string[] };
 
 /** Regel für den Experten (wird an die Rolle gehängt, wenn der Chat Folgefragen anbietet) */
-export const RUECKFRAGEN_REGEL = `Rückfragen: Brauchst du Angaben, bevor du sinnvoll antworten kannst, stelle sie nicht als Liste im Text, sondern pro Frage mit einer eigenen Zeile am Ende: ${MARKE} <Frage> :: <Option 1> | <Option 2> | <Option 3>. Optionen nur, wenn es echte Auswahlmöglichkeiten gibt (höchstens ${MAX_OPTIONEN}, kurz); bei freien Angaben wie Namen oder Kunde schreibe nur ${MARKE} <Frage>. Höchstens ${MAX_RUECKFRAGEN} Rückfragen; davor im Text nur ein kurzer Satz. Mit Rückfragen schreibst du keine FOLGEFRAGEN-Zeile. Die Person beantwortet sie über Karten, du bekommst die Antworten als nächste Nachricht.`;
+export const RUECKFRAGEN_REGEL = `Rückfragen: Brauchst du Angaben, bevor du sinnvoll antworten kannst, schreibe NUR einen kurzen Satz (höchstens 15 Wörter, keine Erklärung, keine Quellen, noch keine fachliche Antwort) und danach pro Frage eine eigene Zeile: ${MARKE} <Frage> :: <Option 1> | <Option 2> | <Option 3>. Jede Frage fragt genau eine Sache: keine zwei Fragen in einer, kein „Falls …“ oder „Wenn …“; hängt eine Frage von einer Antwort ab, stellst du sie erst in der nächsten Runde. Gib Optionen vor, wann immer es sinnvolle Auswahlmöglichkeiten gibt (2 bis ${MAX_OPTIONEN}, kurz, ohne „Sonstiges“, eigene Antworten bietet der Chat selbst an); nur bei echten Freitext-Angaben wie Namen schreibe ${MARKE} <Frage> ohne „::“. Höchstens ${MAX_RUECKFRAGEN} Rückfragen. Mit Rückfragen schreibst du keine FOLGEFRAGEN-Zeile. Die Person beantwortet sie über Karten, du bekommst die Antworten als nächste Nachricht.`;
 
 /** Erinnerung für Folgefragen im laufenden Gespräch, wo die Rolle nicht noch einmal mitgeht */
 export const RUECKFRAGEN_ERINNERUNG = `(Rückfragen wie vereinbart als Zeilen ${MARKE} <Frage> :: <Option 1> | <Option 2>.)`;
@@ -46,6 +46,9 @@ export function ohneRueckfragenZeilen(text: string): string {
   if (letzte.length >= 3 && (MARKE.startsWith(letzte) || "RUECKFRAGE:".startsWith(letzte))) return text.slice(0, text.lastIndexOf("\n") + 1).trimEnd();
   return text;
 }
+
+/** Kommen in der wachsenden Antwort gerade Rückfragen (Zeile oder angefangene Marke)? Dann zeigt der Chat schon einen Platzhalter */
+export const rueckfragenKommen = (text: string): boolean => ohneRueckfragenZeilen(text).length < text.trimEnd().length;
 
 /** Nachricht der Person aus den Antworten auf die Rückfragen */
 export function rueckfragenAntwort(fragen: Rueckfrage[], antworten: string[]): string {
