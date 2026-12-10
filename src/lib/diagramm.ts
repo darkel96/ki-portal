@@ -103,7 +103,7 @@ const reihenVon = (el: Element | null) => (el ? [...el.querySelectorAll("tspan.r
 const ROLLEN = {
   start: { fill: "#f0eeea", stroke: "#a8a29b", titel: "#2b2926", text: "#5c5a58" },
   schritt: { fill: "#e7f3ed", stroke: "#78b394", titel: "#0d4a33", text: "#2f6650" },
-  entscheidung: { fill: "#2b2f36", stroke: "#2b2f36", titel: "#ffffff", text: "#e6e2dc" },
+  entscheidung: { fill: "#fff1e0", stroke: "#fe8623", titel: "#7a3a00", text: "#8a5a2a" },   // Körber-Orange, hell: hebt sich ab, ohne den Ablauf zu erdrücken
   ende: { fill: "#eceafb", stroke: "#8f86d8", titel: "#33288a", text: "#5b52a8" },
 } as const;
 
