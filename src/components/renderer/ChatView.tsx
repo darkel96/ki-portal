@@ -24,6 +24,7 @@ import { glaetterNeu } from "@/lib/glaetter";
 import { diagrammTeile } from "@/lib/diagrammquelle";
 import { abschnitte } from "@/lib/abschnitte";
 import { feinjustierungErinnerung } from "@/lib/agentenlogik";
+import { brauchtBibliothek, mitBibliotheksAgenten } from "@/lib/agenten";
 import { zeitenText, type Zeiten } from "@/lib/zeiten";
 import { FOLGEFRAGEN_ERINNERUNG, FOLGEFRAGEN_REGEL, FOLGEFRAGEN_START, folgefragenAus, ohneFolgefragenZeile } from "@/lib/folgefragen";
 
@@ -103,8 +104,17 @@ const diktatMoeglich = () => { const w = window as unknown as Record<string, unk
  * Schlüssel, Simulation, verfallenes Gespräch) bekommt jede Anfrage den Verlauf als Text mit. Der Verlauf bleibt im
  * Fenster, bis die Person ihn löscht oder die App verlässt.
  */
-export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type: "chat" }>; mode: Mode }) {
+export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extract<Block, { type: "chat" }>; mode: Mode }) {
   const run = useRun();
+  // Ist ein Agent aus der Bibliothek verknüpft, gilt seine aktuelle Rolle samt Feinjustierung, nicht die in der App gespeicherte Kopie
+  const [live, setLive] = useState<{ von: App; app: App } | null>(null);
+  useEffect(() => {
+    let weg = false;
+    void mitBibliotheksAgenten(appGespeichert).then((a) => { if (!weg) setLive({ von: appGespeichert, app: a }); });
+    return () => { weg = true; };
+  }, [appGespeichert]);
+  const bereit = !brauchtBibliothek(appGespeichert) || live?.von === appGespeichert;
+  const app = live?.von === appGespeichert ? live.app : appGespeichert;
   const step = app.steps.find((s) => s.id === b.props.quelle);
   const [verlauf, setVerlauf] = useState<Nachricht[]>([]);
   const [frage, setFrage] = useState("");
@@ -164,11 +174,11 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
   // Eröffnung beim Öffnen (Timer, damit der doppelte Aufruf der Entwicklungsansicht nur einmal startet)
   const eroeffnet = useRef(false);
   useEffect(() => {
-    if (!b.props.autostart || mode === "edit" || !step || !run || eroeffnet.current) return;
+    if (!b.props.autostart || mode === "edit" || !step || !run || !bereit || eroeffnet.current) return;
     const t = window.setTimeout(() => { eroeffnet.current = true; void senden({ start: true, basis: [] }); }, 0);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [b.props.autostart, mode, !!step, !!run]);
+  }, [b.props.autostart, mode, !!step, !!run, bereit]);
 
   /** Dateien anhängen: Dokumente als Text, Bilder verkleinert als Daten-URL */
   const anhaengen = async (dateien: File[]) => {
@@ -219,7 +229,7 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
   const senden = async (opts: { ohneFaq?: boolean; text?: string; basis?: Nachricht[]; start?: boolean } = {}) => {
     if (hoert) erkennung.current?.stop();
     const f = opts.start ? `${START_AUFTRAG}${b.props.folgefragen ? ` ${FOLGEFRAGEN_START}` : ""}` : (opts.text ?? frage).trim() || (anhaenge.length ? "Sieh dir bitte die Anhänge an." : "");
-    if (!f || !step || laeuft || liest || !run) return;
+    if (!f || !step || laeuft || liest || !run || !bereit) return;
     const neu = opts.start || opts.text !== undefined ? [] : anhaenge;
     unten.current = true;   // eine neue Frage holt die Ansicht wieder nach unten
     const bisher = opts.basis ?? verlauf;
