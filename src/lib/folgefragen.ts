@@ -7,7 +7,7 @@ const MAX_FRAGEN = 4;
 const MAX_LAENGE = 200;
 
 /** Regel für den Experten (wird an die Rolle gehängt, wenn der Chat Folgefragen anbietet) */
-export const FOLGEFRAGEN_REGEL = `Folgefragen: Beende jede Antwort mit genau einer letzten Zeile ${MARKE} <Frage 1> | <Frage 2> | <Frage 3>. Es sind drei kurze Fragen (höchstens ${MAX_LAENGE} Zeichen), die die Person als Nächstes stellen könnte, so formuliert, wie sie sie selbst stellen würde (Ich-Form oder neutral), passend zu deiner Antwort und zu deinen Unterlagen. Frage nur, was du mit deinen Unterlagen und im Rahmen deiner Rolle belegt beantworten kannst; keine Fragen, bei denen du nur deine Grenze nennen könntest. Keine Aufzählung, keine Anführungszeichen, nichts nach dieser Zeile.`;
+export const FOLGEFRAGEN_REGEL = `Folgefragen: Beende jede Antwort mit genau einer letzten Zeile ${MARKE} <Frage 1> | <Frage 2> | <Frage 3>. Es sind drei sehr kurze Fragen (höchstens acht Wörter je Frage, jedes Wort kostet Wartezeit), die die Person als Nächstes stellen könnte, so formuliert, wie sie sie selbst stellen würde (Ich-Form oder neutral), passend zu deiner Antwort und zu deinen Unterlagen. Frage nur, was du mit deinen Unterlagen und im Rahmen deiner Rolle belegt beantworten kannst; keine Fragen, bei denen du nur deine Grenze nennen könntest. Keine Aufzählung, keine Anführungszeichen, nichts nach dieser Zeile.`;
 
 /** Auftrag-Zusatz bei der Eröffnung: Die Einstiegsfragen kommen als Karten, nicht als Liste im Text */
 export const FOLGEFRAGEN_START = `Gib die Einstiegsfragen nicht im Text aus, sondern nur in der letzten Zeile ${MARKE} <Frage 1> | <Frage 2> | <Frage 3> | <Frage 4>.`;
@@ -38,3 +38,6 @@ export function ohneFolgefragenZeile(text: string): string {
   if (letzte.length >= 3 && MARKE.startsWith(letzte)) return text.slice(0, text.lastIndexOf("\n") + 1).trimEnd();
   return text;
 }
+
+/** Kommt in der wachsenden Antwort gerade die Folgefragen-Zeile (oder ihre angefangene Marke)? Dann zeigt der Chat einen Platzhalter */
+export const folgefragenKommen = (text: string): boolean => ohneFolgefragenZeile(text).length < text.trimEnd().length;

@@ -28,7 +28,7 @@ import { RueckfrageKarte } from "./RueckfrageKarte";
 import { feinjustierungErinnerung } from "@/lib/agentenlogik";
 import { brauchtBibliothek, mitBibliotheksAgenten } from "@/lib/agenten";
 import { zeitenText, type Zeiten } from "@/lib/zeiten";
-import { FOLGEFRAGEN_ERINNERUNG, FOLGEFRAGEN_REGEL, FOLGEFRAGEN_START, folgefragenAus, ohneFolgefragenZeile } from "@/lib/folgefragen";
+import { FOLGEFRAGEN_ERINNERUNG, FOLGEFRAGEN_REGEL, FOLGEFRAGEN_START, folgefragenAus, folgefragenKommen, ohneFolgefragenZeile } from "@/lib/folgefragen";
 
 import { useRun } from "./runContext";
 import type { Mode } from "./BlockContent";
@@ -126,7 +126,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
   const [liest, setLiest] = useState(0);   // Anhänge, die gerade gelesen werden
   const [laeuft, setLaeuft] = useState(false);
   const [stand, setStand] = useState("");
-  const [rueckKommt, setRueckKommt] = useState(false);   // die Antwort enthält schon Rückfragen, die Karte folgt, sobald sie fertig ist
+  const [kommt, setKommt] = useState<"rueck" | "folgen" | null>(null);   // der Text ist fertig, die Karten-Zeile (Rück- oder Folgefragen) wird noch geschrieben
   const [hoert, setHoert] = useState(false);
   const ctl = useRef<AbortController | null>(null);
   const gespraech = useRef<string | null>(null);   // weitergeführtes Copilot-Gespräch
@@ -261,7 +261,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
     ctl.current = c;
     // Zeitmessung: Klick bis erstes Wort, Vorbereitung (Quellen lesen), Copilot-Phasen, gesamt
     const t0 = performance.now();
-    const z = { vorbereitung: 0, bisErstes: null as number | null, durchlaeufe: 0, auszuege: 0, anweisung: 0, art: "voll" as "voll" | "kurz", pause: 0, zuletzt: null as number | null };
+    const z = { vorbereitung: 0, bisErstes: null as number | null, durchlaeufe: 0, auszuege: 0, anweisung: 0, art: "voll" as "voll" | "kurz", pause: 0, zuletzt: null as number | null, nachlaufAb: null as number | null };
     const vorbereiten = async (...a: Parameters<typeof anfrageVorbereiten>) => { const s = performance.now(); try { return await anfrageVorbereiten(...a); } finally { z.vorbereitung += performance.now() - s; } };
     let bisherText = "";   // schon gestreamter Teil der Antwort (bleibt beim Stoppen stehen)
     const setzeAntwort = (patch: Partial<Nachricht>) => setVerlauf((v) => v.map((n, i) => (i === v.length - 1 ? { ...n, ...patch } : n)));
@@ -314,12 +314,12 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
     let gelesene: WissenAuszug[] = [];   // Auszüge des letzten Durchlaufs dieser Frage
     const senden = (req: Awaited<ReturnType<typeof voll>>) => {
       gelesene = req.auszuege ?? [];
-      z.durchlaeufe++; z.zuletzt = null; z.art = req.system ? "voll" : "kurz"; z.anweisung = req.system.length; z.auszuege = (req.auszuege ?? []).reduce((s, a) => s + a.text.length, 0);
+      z.durchlaeufe++; z.zuletzt = null; z.nachlaufAb = null; z.art = req.system ? "voll" : "kurz"; z.anweisung = req.system.length; z.auszuege = (req.auszuege ?? []).reduce((s, a) => s + a.text.length, 0);
       for (const l of req.diagnose?.links ?? []) if (!linkverzeichnis.current.some((x) => x.link === l.link)) linkverzeichnis.current = [...linkverzeichnis.current, l];
       setzeAntwort({ diagnose: { suche: req.diagnose?.suche ?? "", gelesen: !!req.diagnose?.gelesen, auszuege: req.diagnose?.auszuege ?? [], hausregeln: /Hausregeln und Kontext/.test(req.system), gespraech: !!gespraech.current, system: req.system.length } });
       setStand(req.bilder?.length ? "Bilder werden übergeben\u00a0…" : "");
       // Eine „NACHSCHLAGEN:“-Zeile ist keine Antwort und wird nicht angezeigt
-      return kiSenden(req, c.signal, (t) => { if (!c.signal.aborted && !NACHSCHLAGEN.test(t.trim().slice(0, 40))) { bisherText = folgen || rueckAn ? (folgen ? ohneFolgefragenZeile : (x: string) => x)(rueckAn ? ohneRueckfragenZeilen(t) : t) : t; if (rueckAn) setRueckKommt(rueckfragenKommen(t)); if (z.bisErstes === null && t.trim()) z.bisErstes = performance.now() - t0; if (t.trim()) { const jetzt = performance.now(); if (z.zuletzt !== null) z.pause = Math.max(z.pause, jetzt - z.zuletzt); z.zuletzt = jetzt; } zeigeBald(bisherText); } }, { gespraech: gespraech.current ?? undefined, onGespraech: (id) => { gespraech.current = id; } });
+      return kiSenden(req, c.signal, (t) => { if (!c.signal.aborted && !NACHSCHLAGEN.test(t.trim().slice(0, 40))) { bisherText = folgen || rueckAn ? (folgen ? ohneFolgefragenZeile : (x: string) => x)(rueckAn ? ohneRueckfragenZeilen(t) : t) : t; const k = rueckAn && rueckfragenKommen(t) ? "rueck" : folgen && folgefragenKommen(t) ? "folgen" : null; setKommt(k); if (k && z.nachlaufAb === null) z.nachlaufAb = performance.now(); if (z.bisErstes === null && t.trim()) z.bisErstes = performance.now() - t0; if (t.trim()) { const jetzt = performance.now(); if (z.zuletzt !== null) z.pause = Math.max(z.pause, jetzt - z.zuletzt); z.zuletzt = jetzt; } zeigeBald(bisherText); } }, { gespraech: gespraech.current ?? undefined, onGespraech: (id) => { gespraech.current = id; } });
     };
     try {
       let text: string;
@@ -347,7 +347,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
       const zeiten: Zeiten = {
         art: z.art, eroeffnung: !!opts.start, bisErstes: z.bisErstes, vorbereitung: z.vorbereitung, anmeldung: cm?.anmeldung ?? null, gespraech: cm?.gespraech ?? null,
         ersteCopilot: cm?.ersteZeichen ?? null, schreiben: cm ? cm.antwort - (cm.ersteZeichen ?? 0) : null, vorrat: !!cm?.ausVorrat, durchlaeufe: z.durchlaeufe,
-        gesamt: performance.now() - t0, zeichenAntwort: sauber.length, zeichenAuszuege: z.auszuege, zeichenAnweisung: z.anweisung, laengstePause: z.zuletzt !== null ? z.pause : null,
+        gesamt: performance.now() - t0, zeichenAntwort: sauber.length, zeichenAuszuege: z.auszuege, zeichenAnweisung: z.anweisung, laengstePause: z.zuletzt !== null ? z.pause : null, nachlauf: z.nachlaufAb !== null ? performance.now() - z.nachlaufAb : null,
       };
       setzeAntwort({ text: linksBenennen(quellenVerlinken(verweiseAufloesen(sauber), linkverzeichnis.current), linkverzeichnis.current), folgen: rueck.fragen.length ? [] : fragen, rueck: rueck.fragen.length ? rueck.fragen : undefined, zeiten });
       messungMelden({ app: app.id, ...zeiten });
@@ -360,7 +360,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
     } finally {
       taktStop();
       setStand("");
-      setRueckKommt(false);
+      setKommt(null);
       setLaeuft(false);
       ctl.current = null;
       eingabe.current?.focus();
@@ -508,7 +508,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
             {n.simulation !== undefined
               ? <><p className="o-muted">Simulation: Diese Anfrage würde an die zentrale KI-Anbindung gehen.</p><pre className="code o-sim">{n.simulation}</pre></>
               : n.von === "experte"
-                ? <>{n.text ? (laeuft && i === verlauf.length - 1 ? diagrammTeile(n.text).map((t, k) => (t.wartet ? <div key={k} className="o-diagramm-wartet" role="status"><span className="o-punkte" aria-hidden="true"><i /><i /><i /></span>Diagramm wird gezeichnet …</div> : <MdStrom key={k} text={t.text} />)) : <Md text={n.text} />) : <p className="o-muted"><span className="o-punkte" aria-hidden="true"><i /><i /><i /></span>{stand || "Denkt nach …"}</p>}{laeuft && i === verlauf.length - 1 && !!n.text && <span className="o-chat-puls" aria-hidden="true" />}{quellenHinweis(n, i)}{download(n, i)}{feedback(n, i)}{nachbessern(n, i)}{diagnose(n, i)}</>
+                ? <>{n.text ? (laeuft && i === verlauf.length - 1 ? diagrammTeile(n.text).map((t, k) => (t.wartet ? <div key={k} className="o-diagramm-wartet" role="status"><span className="o-punkte" aria-hidden="true"><i /><i /><i /></span>Diagramm wird gezeichnet …</div> : <MdStrom key={k} text={t.text} />)) : <Md text={n.text} />) : <p className="o-muted"><span className="o-punkte" aria-hidden="true"><i /><i /><i /></span>{stand || "Denkt nach …"}</p>}{laeuft && i === verlauf.length - 1 && !!n.text && !kommt && <span className="o-chat-puls" aria-hidden="true" />}{quellenHinweis(n, i)}{download(n, i)}{feedback(n, i)}{nachbessern(n, i)}{diagnose(n, i)}</>
                 : <>
                     <p>{n.text}</p>
                     {!!n.anhaenge?.length && <ul className="o-chat-anhaenge" aria-label="Anhänge">
@@ -517,7 +517,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
                   </>}
           </div>
         ))}
-        {laeuft && rueckKommt && <div className="o-rueck wartet" role="status"><span className="o-punkte" aria-hidden="true"><i /><i /><i /></span>Rückfragen werden vorbereitet …</div>}
+        {laeuft && kommt && <div className="o-rueck wartet" role="status"><span className="o-punkte" aria-hidden="true"><i /><i /><i /></span>{kommt === "rueck" ? "Rückfragen werden vorbereitet …" : "Vorschläge werden vorbereitet …"}</div>}
         {!laeuft && (verlauf[verlauf.length - 1]?.rueck?.length ?? 0) > 0 && !verlauf[verlauf.length - 1].rueckZu && (
           <RueckfrageKarte key={verlauf.length} fragen={verlauf[verlauf.length - 1].rueck!} onAntwort={(text) => void senden({ text })}
             onAbbrechen={() => { setVerlauf((alt) => alt.map((x, k) => (k === alt.length - 1 ? { ...x, rueckZu: true } : x))); eingabe.current?.focus(); }} />
