@@ -11,7 +11,7 @@ import type { WissenAuszug } from "@/lib/request";
 import { diagrammeZeichnen } from "@/lib/diagramm";
 import { ohneQuelle, vorschlagAnlegen, type Bewertung } from "@/lib/lernen";
 import { rueckmeldungSpeichern, vorschlagEinreichen } from "@/lib/lernenBrowser";
-import { faqTreffer } from "@/lib/faq";
+import { faqFolgefragen, faqTreffer } from "@/lib/faq";
 import { DateiKnoepfe } from "./OutputView";
 import { slug } from "@/lib/model";
 import { FILE_ACCEPT, UnsupportedFormatError, loadImage, readFileInfo } from "@/lib/files";
@@ -217,7 +217,11 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
     // Häufige Frage mit freigegebener Antwort: sofort antworten, ohne KI (die Person kann trotzdem die KI fragen)
     const treffer = !opts.ohneFaq && !opts.start && !neu.length ? faqTreffer(step, f) : null;
     if (treffer) {
-      setVerlauf([...bisher, { von: "mensch", text: f, anhaenge: [] }, { von: "experte", text: treffer.eintrag.antwort, faq: { id: treffer.eintrag.id, datum: treffer.eintrag.datum } }]);
+      // Gespeicherte Antworten haben keine Folgefragen von der KI: Karten aus noch offenen Vorschlägen und passenden häufigen Fragen
+      const folgen = b.props.folgefragen
+        ? faqFolgefragen(step, treffer.eintrag, [...bisher.filter((x) => x.von === "mensch").map((x) => x.text), f], [...bisher].reverse().find((x) => x.folgen?.length)?.folgen ?? [])
+        : undefined;
+      setVerlauf([...bisher, { von: "mensch", text: f, anhaenge: [] }, { von: "experte", text: treffer.eintrag.antwort, faq: { id: treffer.eintrag.id, datum: treffer.eintrag.datum }, folgen }]);
       setFrage("");
       diktiert.current = false;
       gespraech.current = null;   // Copilot kennt diesen Austausch nicht: die nächste Frage geht mit vollem Verlauf
