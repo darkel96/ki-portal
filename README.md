@@ -53,6 +53,7 @@ Voreinstellung, Zeitplan (täglich, werktags, wöchentlich, monatlich) und ein Z
   Berechtigung. Nachrichten in den eigenen Chat gehen im eigenen Namen raus, Teams zeigt dafür weder Hinweisfenster
   noch Zähler; wer benachrichtigt werden will, nimmt den Webhook (dann schreibt der Workflows-Bot) oder die E-Mail.
 
+Mermaid-Ablaufdiagramme zeichnet der Hub mit weichen S-Kurven (`curve: "bumpY"` in `src/lib/diagramm.ts`) statt mit Treppenlinien; das macht Abzweigungen an Entscheidungen ruhiger.
 Diagramme im Ergebnis (Mermaid, SVG) kommen in Mail und Teams-Chat als eingebettetes Bild an, so wie der Hub sie
 zeichnet; im Hub-Dienst übernimmt das ein Headless-Chromium im Container (`HUB_CHROMIUM`, siehe `SERVER.md`). Lehnt
 Microsoft die Bilder ab, geht die Nachricht mit dem Quelltext raus. Webhook-Karten zeigen statt des Diagramms einen
