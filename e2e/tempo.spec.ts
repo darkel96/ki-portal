@@ -174,3 +174,29 @@ test("Copilot hängt eine überarbeitete Fassung mit längeren Quellenlinks an: 
   expect(r.html).toContain(">01 Allgemeines.md</a>");
   expect(r.echteFortsetzung).toContain("Weitere Hinweise");
 });
+
+test("Copilot-Stream: ist die Antwort vollständig und tut sich nichts mehr, endet das Lesen früh", async ({ page }) => {
+  await page.goto("/");
+  const r = await page.evaluate(async () => {
+    const c = await import("/src/lib/ki/copilot.ts");
+    const f = await import("/src/lib/folgefragen.ts");
+    const conv = (t: string) => `data: ${JSON.stringify({ id: "c1", messages: [{ text: "FRAGE" }, { text: t }] })}\n\n`;
+    // Copilot lässt den Stream nach dem letzten Text noch 6 s offen
+    const haengt = (events: string[]) => new Response(new ReadableStream({
+      start(ctl) { const enc = new TextEncoder(); for (const e of events) ctl.enqueue(enc.encode(e)); setTimeout(() => { try { ctl.close(); } catch { /* schon abgebrochen */ } }, 6000); },
+    }), { headers: { "content-type": "text/event-stream" } });
+    const pruefen = (t: string) => { const q = f.folgefragenAus(t).fragen; return q.length >= 3 && q.every((x: string) => x.endsWith("?")); };
+    const messen = async (events: string[], mitFertig: boolean) => {
+      const t0 = performance.now();
+      const text = await c.streamLesen(haengt(events), "FRAGE", () => {}, 0, {}, () => {}, undefined, mitFertig ? { pruefen, ruheMs: 800 } : undefined);
+      return { text, ms: performance.now() - t0 };
+    };
+    const voll = [conv("Antwort."), conv("Antwort.\nFOLGEFRAGEN: Erste Frage? | Zweite Frage? | Dritte Frage?")];
+    const abgeschnitten = [conv("Antwort."), conv("Antwort.\nFOLGEFRAGEN: Erste Frage? | Zweite Frage? | Dritte Fra")];
+    return { frueh: await messen(voll, true), ohne: await messen(voll, false), unvollstaendig: await messen(abgeschnitten, true) };
+  });
+  expect(r.frueh.text).toContain("Dritte Frage?");
+  expect(r.frueh.ms).toBeLessThan(3000);            // Ruhefenster, nicht die 6 s bis zum Stream-Ende
+  expect(r.ohne.ms).toBeGreaterThan(5500);          // ohne Prüfung wartet das Lesen bis zum Ende
+  expect(r.unvollstaendig.ms).toBeGreaterThan(5500); // eine angefangene letzte Frage gilt nicht als fertig
+});

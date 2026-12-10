@@ -5,7 +5,7 @@
  */
 import { combinedMessage, type KiRequest } from "../request";
 import { copilotKonfiguriert } from "./config";
-import { copilotFragen } from "./copilot";
+import { copilotFragen, type FertigPruefung } from "./copilot";
 export { GespraechVerfallen } from "./copilot";
 import { claudeFragen, imClaudeViewer } from "./claudeTest";
 import { apiSchluessel, claudeApiFragen } from "./claudeApi";
@@ -23,7 +23,7 @@ export class KiSimulation extends Error {
  * Sendet eine neutrale Anfrage. Wirft KiSimulation, wenn keine KI angebunden ist.
  * onTeil bekommt den bisher geschriebenen Text, solange die Antwort entsteht (Copilot und eigener Schlüssel).
  */
-export type Gespraech = { gespraech?: string; onGespraech?: (id: string) => void };
+export type Gespraech = { gespraech?: string; onGespraech?: (id: string) => void; fertig?: FertigPruefung };
 export async function kiSenden(req: KiRequest, signal?: AbortSignal, onTeil?: (text: string) => void, gespraech: Gespraech = {}): Promise<string> {
   const modus = kiModus();
   if (modus === "simulation") throw new KiSimulation(req);
