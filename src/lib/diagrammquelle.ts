@@ -34,3 +34,25 @@ export function diagrammArt(sprache: string, text: string): "mermaid" | "svg" | 
   if (sprache === "drawio" || /^(<\?xml[^>]*>\s*)?<(mxfile|mxGraphModel)[\s>]/i.test(t)) return "drawio";
   return null;
 }
+
+/**
+ * Text einer Antwort, die gerade geschrieben wird, in Stücke teilen: Diagramm-Codeblöcke (auch noch offene) werden
+ * zu einem Platzhalter, damit während des Schreibens nicht der Quelltext erscheint. Das Diagramm selbst zeichnet der
+ * Chat, sobald die Antwort fertig ist.
+ */
+export function diagrammTeile(text: string): { text: string; wartet: boolean }[] {
+  const teile: { text: string; wartet: boolean }[] = [];
+  const re = /(^|\n)```([^\n]*)\n([\s\S]*?)(?:\n```[ \t]*(?=\n|$)|$)/g;
+  let ab = 0, m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    if (!diagrammQuelle(m[2].trim().toLowerCase(), m[3])) continue;
+    const von = m.index + m[1].length;
+    if (von > ab) teile.push({ text: text.slice(ab, m.index), wartet: false });
+    teile.push({ text: "", wartet: true });
+    ab = m.index + m[0].length;
+    if (m[0].length === 0) re.lastIndex++;
+  }
+  if (!teile.length) return [{ text, wartet: false }];
+  if (ab < text.length) teile.push({ text: text.slice(ab), wartet: false });
+  return teile;
+}
