@@ -167,3 +167,50 @@ test("Apps nutzen auf Full-HD-Bildschirmen die ganze Breite", async ({ page }, i
   const rahmen = (await page.locator(".app-frame").boundingBox())!, innen = (await page.locator(".app-inner").boundingBox())!;
   expect(innen.width).toBeGreaterThan(rahmen.width - 4);
 });
+
+test("Chat: Diagramm in großer Ansicht öffnen, zoomen, einpassen, schließen", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  const prompts: string[] = [];
+  await page.route("https://api.anthropic.com/**", async (route) => {
+    prompts.push(JSON.stringify(route.request().postDataJSON()));
+    const ev = (type: string, data: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
+    const sse = [
+      ev("message_start", { message: { id: "m", type: "message", role: "assistant", model: "x", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } }),
+      ev("content_block_start", { index: 0, content_block: { type: "text", text: "" } }),
+      ev("content_block_delta", { index: 0, delta: { type: "text_delta", text: ANTWORT } }),
+      ev("content_block_stop", { index: 0 }), ev("message_delta", { delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 2 } }), ev("message_stop", {}),
+    ].join("");
+    await route.fulfill({ status: 200, headers: { "content-type": "text/event-stream", "access-control-allow-origin": "*" }, body: sse });
+  });
+  await page.addInitScript(() => localStorage.setItem("kihub-anthropic-key", "sk-ant-test"));
+  await page.goto("/app/cra-experte");
+  const chat = page.locator(".o-chat");
+  await chat.getByLabel("Frage", { exact: true }).fill("Zeichne den Ablauf für KI-Ideen");
+  await chat.getByRole("button", { name: "Senden" }).click();
+  const fig = chat.locator("figure.o-diagramm");
+  await expect(fig).toHaveAttribute("data-stand", "fertig", { timeout: 20_000 });
+  // Größenregel steht in der Anfrage
+  expect(prompts[0]).toContain("höchstens etwa 15 Kästen je Diagramm");
+
+  await fig.getByRole("button", { name: /in großer Ansicht öffnen/ }).click();
+  const dlg = page.locator("dialog.o-dia-dialog");
+  await expect(dlg).toBeVisible();
+  await expect(dlg.locator("svg")).toContainText("Lokal umsetzbar?");
+  const prozent = dlg.locator(".o-dia-prozent");
+  const start = parseInt((await prozent.textContent()) ?? "0", 10);
+  expect(start).toBeGreaterThan(0);
+  await dlg.getByRole("button", { name: "Vergrößern" }).click();
+  expect(parseInt((await prozent.textContent()) ?? "0", 10)).toBeGreaterThan(start);
+  await dlg.getByRole("button", { name: "Originalgröße" }).click();
+  await expect(prozent).toHaveText("100 %");
+  await dlg.getByRole("button", { name: "Ins Fenster einpassen" }).click();
+  await expect(prozent).toHaveText(`${start} %`);
+  await page.screenshot({ path: `screenshots/${info.project.name}-diagramm-ansicht.png` });
+  await page.keyboard.press("Escape");
+  await expect(dlg).toHaveCount(0);
+  // Klick auf das Bild öffnet ebenfalls; der Schließen-Knopf schließt
+  await fig.locator(".o-diagramm-bild").click();
+  await expect(dlg).toBeVisible();
+  await dlg.getByRole("button", { name: "Große Ansicht schließen" }).click();
+  await expect(dlg).toHaveCount(0);
+});
