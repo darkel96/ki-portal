@@ -30,6 +30,8 @@ export type Zeiten = {
   nachlauf?: number | null;
   /** davon: von der Marke bis alle Karten-Fragen vollständig da waren (der Rest ist das Warten auf das Stream-Ende) */
   kartenZeile?: number | null;
+  /** Folgefragen als eigene Anfrage: Zeit vom Ende der Antwort bis die Karten da waren (die Person konnte schon weiterarbeiten) */
+  folgenNach?: number | null;
 };
 
 const sek = (ms: number | null) => (ms == null ? "–" : `${(ms / 1000).toFixed(1).replace(".", ",")} s`);
@@ -44,6 +46,7 @@ export function zeitenText(z: Zeiten): string {
     `gesamt ${sek(z.gesamt)}`,
     z.laengstePause != null ? `längste Pause beim Schreiben ${sek(z.laengstePause)}` : "",
     z.nachlauf != null ? `Karten-Nachlauf ${sek(z.nachlauf)}${z.kartenZeile != null ? ` (Fragen nach ${sek(z.kartenZeile)}, danach noch ${sek(z.nachlauf - z.kartenZeile)} bis zum Ende)` : ""}` : "",
+    z.folgenNach != null ? `Vorschläge nach dem Ende der Antwort ${sek(z.folgenNach)} (eigene Anfrage, ohne Wartezeit für die Person)` : "",
     `${zahl(z.zeichenAntwort)} Zeichen Antwort`,
     `${zahl(z.zeichenAuszuege)} Zeichen Auszüge`,
     z.durchlaeufe > 1 ? `${z.durchlaeufe - 1}× nachgeschlagen` : "",

@@ -155,7 +155,7 @@ test("Rückfragen sind ein eigener Schalter: auch ohne Folgefragen, und aus hei�
 test("Rückfragen: eine Frage mit „wenn“ erscheint nur bei der passenden früheren Antwort", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "einmal reicht");
   const text = "Ich brauche Angaben.\nRÜCKFRAGE: Produkt oder Kundenprojekt? :: Produkt | Kundenprojekt\nRÜCKFRAGE (wenn 1 = Kundenprojekt): Welcher Kunde?\nRÜCKFRAGE (optional, wenn 1 = Kundenprojekt): In welchem Land? :: Deutschland | Anderes";
-  const prompts = await kiNachbau(page, [text, ANTWORT_NORMAL, text, ANTWORT_NORMAL]);
+  const prompts = await kiNachbau(page, [text, ANTWORT_NORMAL, text, ANTWORT_NORMAL], { folgefragen: false });   // ohne Folgefragen: sonst verbraucht deren eigene Anfrage eine Antwort der Reihe
   await page.goto("/app/rueck-app");
   const chat = page.locator(".o-chat");
   const karte = chat.getByRole("form", { name: "Rückfragen des Experten" });
