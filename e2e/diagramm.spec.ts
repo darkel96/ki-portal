@@ -45,7 +45,7 @@ test("Chat: Diagramm wird gezeichnet und als SVG, PNG und draw.io angeboten", as
   expect((await dl).suggestedFilename()).toMatch(/\.drawio$/);
   expect(drawio).toContain("<mxfile");
   // Titel fett, Erläuterung kleiner; Farben nach Rolle (Start grau, Entscheidung dunkel, Ergebnis violett)
-  expect(drawio).toContain('value="&lt;b&gt;Lokal umsetzbar?&lt;/b&gt;" style="rhombus;whiteSpace=wrap;html=1;fillColor=#2b2f36;');
+  expect(drawio).toContain('value="&lt;b&gt;Lokal umsetzbar?&lt;/b&gt;" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff1e0;');
   expect(drawio).toMatch(/value="&lt;b&gt;Mitarbeitende&lt;\/b&gt;&lt;br&gt;&lt;font[^"]*&gt;Idee, Frage oder Problem&lt;\/font&gt;" style="rounded=1;[^"]*fillColor=#f0eeea;/);
   expect(drawio).toMatch(/Umsetzung in Leingarten[^"]*" style="[^"]*fillColor=#eceafb;/);
   expect(drawio.match(/edge="1"/g)?.length).toBe(5);
@@ -149,7 +149,7 @@ test("Diagramme: Gestaltung nach Rolle, Titel fett, lange Fragen umbrochen, Text
     };
   }, ABLAUF);
   expect(r.start).toBe("rgb(240, 238, 234)");
-  expect(r.raute).toBe("rgb(43, 47, 54)");
+  expect(r.raute).toBe("rgb(255, 241, 224)");
   expect(r.schritt).toBe("rgb(231, 243, 237)");
   expect(r.reihenStart).toEqual([{ text: "Mitarbeitende", gewicht: "700", groesse: "" }, { text: "Idee, Frage oder Problem", gewicht: "400", groesse: "0.84em" }]);
   expect(r.reihenLang.every((x) => x.gewicht === "700" && !x.groesse)).toBe(true);
