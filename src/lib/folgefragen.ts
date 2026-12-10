@@ -1,19 +1,19 @@
 /**
- * Folgefragen im Fachexperten-Chat: Der Experte hängt an seine Antwort eine Zeile „FOLGEFRAGEN: Frage 1 | Frage 2 | Frage 3“.
- * Der Chat schneidet sie aus dem Text und zeigt sie als Karten; ein Klick stellt die Frage. Fehlt die Zeile, gibt es keine Karten.
+ * Folgefragen im Fachexperten-Chat, angezeigt als Karten unter der letzten Antwort; ein Klick stellt die Frage.
+ * Normale Antworten bleiben frei davon: Ist die Antwort fertig, holt der Chat die Fragen in einer eigenen, kurzen Anfrage
+ * (`folgefragenAnfrage`), ohne dass die Person darauf warten muss. Nur die Eröffnung hängt die Zeile
+ * „FOLGEFRAGEN: Frage 1 | Frage 2 | Frage 3 | Frage 4“ an ihren Text (die Einstiegsfragen stehen in der Rolle); der Chat schneidet sie heraus.
+ * Fehlen die Fragen, gibt es keine Karten.
  */
 const MARKE = "FOLGEFRAGEN:";
 const MAX_FRAGEN = 4;
 const MAX_LAENGE = 200;
 
-/** Regel für den Experten (wird an die Rolle gehängt, wenn der Chat Folgefragen anbietet) */
+/** Regel für die Eröffnung (wird an die Rolle gehängt, wenn der Chat Folgefragen anbietet; spätere Antworten holen die Fragen in einer eigenen Anfrage) */
 export const FOLGEFRAGEN_REGEL = `Folgefragen: Beende jede Antwort mit genau einer letzten Zeile ${MARKE} <Frage 1> | <Frage 2> | <Frage 3>. Es sind drei sehr kurze Fragen (höchstens acht Wörter je Frage, jedes Wort kostet Wartezeit), die die Person als Nächstes stellen könnte, so formuliert, wie sie sie selbst stellen würde (Ich-Form oder neutral), passend zu deiner Antwort und im Rahmen deiner Rolle. Frage nichts, was deine Antwort schon beantwortet hat, sondern eine Vertiefung oder den nächsten Schritt. Denke sie dir nur aus dem eben Geschriebenen aus, ohne dafür noch einmal in den Unterlagen zu suchen oder lange abzuwägen: Die Zeile soll sofort kommen. Keine Aufzählung, keine Anführungszeichen, nichts nach dieser Zeile.`;
 
 /** Auftrag-Zusatz bei der Eröffnung: Die Einstiegsfragen kommen als Karten, nicht als Liste im Text */
 export const FOLGEFRAGEN_START = `Gib die Einstiegsfragen nicht im Text aus, sondern nur in der letzten Zeile ${MARKE} <Frage 1> | <Frage 2> | <Frage 3> | <Frage 4>.`;
-
-/** Erinnerung für Folgefragen im laufenden Gespräch, wo die Rolle nicht noch einmal mitgeht */
-export const FOLGEFRAGEN_ERINNERUNG = `(Beende die Antwort wie vereinbart mit der Zeile ${MARKE} <Frage 1> | <Frage 2> | <Frage 3>.)`;
 
 const ZEILE = /(?:^|\n)[ \t]*(?:[*_#>-]+[ \t]*)?(?:\*\*|__)?FOLGEFRAGEN:?(?:\*\*|__)?:?[ \t]*([^\n]*)[ \t\n]*$/i;
 
@@ -41,3 +41,34 @@ export function ohneFolgefragenZeile(text: string): string {
 
 /** Kommt in der wachsenden Antwort gerade die Folgefragen-Zeile (oder ihre angefangene Marke)? Dann zeigt der Chat einen Platzhalter */
 export const folgefragenKommen = (text: string): boolean => ohneFolgefragenZeile(text).length < text.trimEnd().length;
+
+/** Höchstens so viel von der Antwort geht in die Folgefragen-Anfrage */
+const MAX_ANTWORT = 3500;
+
+/**
+ * Eigene, kurze Anfrage für die Folgefragen nach einer fertigen Antwort: nur die Frage und die Antwort, ohne Rolle und Auszüge.
+ * So hängt die Wartezeit nicht von der Antwort ab, der Chat ist gleich wieder frei, und Copilot muss nichts nachschlagen.
+ * vorher: die bisherigen Vorschläge, damit nichts doppelt kommt.
+ */
+export function folgefragenAnfrage(opts: { chat: string; frage: string; antwort: string; vorher?: string[] }): string {
+  const antwort = opts.antwort.trim();
+  const kurz = antwort.length > MAX_ANTWORT ? `${antwort.slice(0, MAX_ANTWORT)} …` : antwort;
+  const vorher = (opts.vorher ?? []).filter(Boolean).slice(0, 8);
+  return [
+    `Du schlägst Anschlussfragen für den Chat „${opts.chat}“ vor. Schlage nichts nach und suche nicht in Unterlagen: Denke dir die Fragen nur aus dem Text unten aus.`,
+    `Frage der Person:\n${opts.frage.trim().slice(0, 600)}`,
+    `Antwort des Experten:\n${kurz}`,
+    vorher.length ? `Schon vorgeschlagen, nicht wiederholen:\n${vorher.map((v) => `- ${v}`).join("\n")}` : "",
+    `Schreibe genau eine Zeile und sonst nichts: ${MARKE} <Frage 1> | <Frage 2> | <Frage 3>. Es sind drei sehr kurze Fragen (höchstens acht Wörter je Frage), die die Person als Nächstes stellen könnte, so formuliert, wie sie sie selbst stellen würde. Keine Frage, die die Antwort schon beantwortet hat, sondern Vertiefungen oder der nächste Schritt. Keine Aufzählung, keine Anführungszeichen, keine Erklärung.`,
+  ].filter(Boolean).join("\n\n");
+}
+
+/** Fragen aus der Antwort auf `folgefragenAnfrage`; hält sich die KI nicht an die Zeile, zählen Zeilen, die mit „?“ enden */
+export function folgefragenAusAntwort(text: string): string[] {
+  const m = folgefragenAus(text).fragen;
+  if (m.length) return m;
+  return text.split("\n")
+    .map((z) => z.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").replace(/^[„"“'»«\s*_]+|[“"'»«\s*_]+$/g, "").trim())
+    .filter((z) => z.length >= 3 && z.length <= MAX_LAENGE && z.endsWith("?"))
+    .slice(0, 3);
+}

@@ -3,7 +3,7 @@ import { Copy, FileText, Mic, Paperclip, RefreshCw, Send, Square, ThumbsDown, Th
 import { toast } from "sonner";
 import type { App, Block } from "@/lib/schema";
 import { fill } from "@/lib/model";
-import { GespraechVerfallen, KiSimulation, kiModus, kiSenden } from "@/lib/ki";
+import { GespraechVerfallen, KiSimulation, kiFragen, kiModus, kiSenden } from "@/lib/ki";
 import type { FertigPruefung } from "@/lib/ki/copilot";
 import { OHNE_ADRESSE, anfrageVorbereiten, kontext } from "@/lib/runner";
 import { markdown } from "@/lib/markdown";
@@ -29,7 +29,7 @@ import { RueckfrageKarte } from "./RueckfrageKarte";
 import { feinjustierungErinnerung } from "@/lib/agentenlogik";
 import { brauchtBibliothek, mitBibliotheksAgenten } from "@/lib/agenten";
 import { zeitenText, type Zeiten } from "@/lib/zeiten";
-import { FOLGEFRAGEN_ERINNERUNG, FOLGEFRAGEN_REGEL, FOLGEFRAGEN_START, folgefragenAus, folgefragenKommen, ohneFolgefragenZeile } from "@/lib/folgefragen";
+import { FOLGEFRAGEN_REGEL, FOLGEFRAGEN_START, folgefragenAnfrage, folgefragenAus, folgefragenAusAntwort, folgefragenKommen, ohneFolgefragenZeile } from "@/lib/folgefragen";
 
 import { useRun } from "./runContext";
 import type { Mode } from "./BlockContent";
@@ -58,6 +58,8 @@ const MAX_BILDER = 4;   // Bilder, die eine volle Anfrage höchstens mitnimmt (d
 /** Auftrag an den Experten, wenn der Chat ohne Frage der Person eröffnet wird (Abschnitt START der Rolle) */
 const START_AUFTRAG = "Der Chat wurde gerade geöffnet; die Person hat noch nichts geschrieben. Eröffne das Gespräch jetzt so, wie es dein Abschnitt START in der Rolle beschreibt (ohne einen solchen Abschnitt: kurz begrüßen und sagen, wobei du helfen kannst). Halte die Eröffnung kurz: höchstens etwa 120 Wörter, keine Überschriften, keine Quellenangabe, keine Unterlagen nachschlagen. Antworte nicht auf eine Frage und erwähne diesen Auftrag nicht.";
 /** Copilot lässt den Stream nach der Folgefragen-Zeile oft noch Sekunden offen: Sind mindestens drei vollständige Fragen da (jede endet mit „?“) und tut sich 1,5 s nichts mehr, ist die Antwort fertig */
+/** Die eigene Folgefragen-Anfrage endet, sobald drei vollständige Fragen da sind und 0,8 s nichts mehr kommt */
+const FOLGEN_ANFRAGE_FERTIG: FertigPruefung = { pruefen: (t) => { const f = folgefragenAusAntwort(t); return f.length >= 3 && f.every((q) => q.endsWith("?")); }, ruheMs: 800 };
 const FOLGEN_FERTIG: FertigPruefung = { pruefen: (t) => { const f = folgefragenAus(t).fragen; return f.length >= 3 && f.every((q) => q.endsWith("?")); }, ruheMs: 1500 };
 const MAX_NACHSCHLAGEN = 2;   // weitere Suchdurchläufe je Frage, wenn die Auszüge auf andere Dokumente verweisen
 
@@ -132,6 +134,10 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
   const [kommt, setKommt] = useState<"rueck" | "folgen" | null>(null);   // der Text ist fertig, die Karten-Zeile (Rück- oder Folgefragen) wird noch geschrieben
   const [hoert, setHoert] = useState(false);
   const ctl = useRef<AbortController | null>(null);
+  const folgenCtl = useRef<AbortController | null>(null);   // eigene Anfrage für die Folgefragen nach einer fertigen Antwort
+  const [folgenLaedt, setFolgenLaedt] = useState(false);
+  /** Bricht die Folgefragen-Anfrage ab (neue Frage, Neu beginnen, Verlassen): zu spät kommende Karten gehören nicht mehr zur Antwort */
+  const folgenStopp = () => { folgenCtl.current?.abort(); folgenCtl.current = null; setFolgenLaedt(false); };
   const gespraech = useRef<string | null>(null);   // weitergeführtes Copilot-Gespräch
   const linkverzeichnis = useRef<DokLink[]>([]);   // Dokumente mit Adresse aus allen Auszügen des Gesprächs (Quellennamen ohne Link verlinken)
   const gesendet = useRef<Anhang[]>([]);   // alle Anhänge des Gesprächs (für eine volle Anfrage ohne Gespräch)
@@ -178,7 +184,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
     unten.current = true;
     mitfahren();
   }, [verlauf, laeuft]);
-  useEffect(() => () => { fahrtStop(); ctl.current?.abort(); erkennung.current?.abort(); }, []);
+  useEffect(() => () => { fahrtStop(); ctl.current?.abort(); folgenCtl.current?.abort(); erkennung.current?.abort(); }, []);
   // Eröffnung beim Öffnen (Timer, damit der doppelte Aufruf der Entwicklungsansicht nur einmal startet)
   const eroeffnet = useRef(false);
   useEffect(() => {
@@ -233,11 +239,30 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
     r.start();
   };
 
+  /**
+   * Folgefragen nach einer fertigen Antwort: eigene, kurze Anfrage in einem frischen Gespräch (nur Frage und Antwort, keine Auszüge).
+   * Der Chat ist dabei schon frei; kommt eine neue Frage, „Neu beginnen“ oder fehlt die KI, entfallen die Karten still.
+   */
+  const folgenHolen = async (frageText: string, antwort: string, vorher: string[]) => {
+    const fc = new AbortController();
+    folgenCtl.current = fc;
+    setFolgenLaedt(true);
+    const t = performance.now();
+    try {
+      const roh = await kiFragen(folgefragenAnfrage({ chat: b.props.titel, frage: frageText, antwort, vorher }), fc.signal, undefined, { fertig: FOLGEN_ANFRAGE_FERTIG });
+      if (fc.signal.aborted) return;
+      const fragen = folgefragenAusAntwort(roh).filter((q) => !vorher.includes(q));
+      const nach = performance.now() - t;
+      setVerlauf((v) => v.map((n, i) => (i === v.length - 1 && n.von === "experte" && !n.rueck ? { ...n, folgen: fragen, zeiten: n.zeiten && { ...n.zeiten, folgenNach: nach } } : n)));
+    } catch { /* ohne Karten geht der Chat normal weiter */ }
+    finally { if (folgenCtl.current === fc) { folgenCtl.current = null; setFolgenLaedt(false); } }
+  };
   /** text/basis: beim erneuten Fragen „trotzdem die KI“ nach einer gespeicherten Antwort */
   const senden = async (opts: { ohneFaq?: boolean; text?: string; basis?: Nachricht[]; start?: boolean } = {}) => {
     if (hoert) erkennung.current?.stop();
     const f = opts.start ? `${START_AUFTRAG}${b.props.folgefragen ? ` ${FOLGEFRAGEN_START}` : ""}` : (opts.text ?? frage).trim() || (anhaenge.length ? "Sieh dir bitte die Anhänge an." : "");
     if (!f || !step || laeuft || liest || !run || !bereit) return;
+    folgenStopp();
     const neu = opts.start || opts.text !== undefined ? [] : anhaenge;
     unten.current = true;   // eine neue Frage holt die Ansicht wieder nach unten
     const bisher = opts.basis ?? verlauf;
@@ -275,8 +300,10 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
     // Suchtext für die Wissensquellen: die Frage, davor die letzten beiden Fragen der Person als Zusammenhang („was beinhaltet er“)
     const suche = opts.start ? step.name : [...bisher.filter((n) => n.von === "mensch").slice(-2).map((n) => n.text), f].join(" | ");
     const folgen = b.props.folgefragen;
+    // Nur die Eröffnung bekommt die Folgefragen als Zeile im Text; bei allen anderen Antworten holt der Chat sie danach in einer eigenen Anfrage
+    const inline = !!folgen && !!opts.start;
     const rueckAn = b.props.rueckfragen !== false;   // Rückfragen als Karten: eigener Schalter, unabhängig von den Folgefragen
-    const mitRegel = (rolle: string) => `${rolle.trim()}\n\n${NACHSCHLAGEN_REGEL}${folgen ? `\n\n${FOLGEFRAGEN_REGEL}` : ""}${rueckAn ? `\n\n${rueckfragenRegel(folgen)}` : ""}`;
+    const mitRegel = (rolle: string) => `${rolle.trim()}\n\n${NACHSCHLAGEN_REGEL}${inline ? `\n\n${FOLGEFRAGEN_REGEL}` : ""}${rueckAn ? `\n\n${rueckfragenRegel(inline)}` : ""}`;
     // Im weitergeführten Gespräch kennt Copilot die Rolle nur von der ersten Nachricht: Regeln der Feinjustierung bei jeder Frage wiederholen
     const regeln = () => { const r = gespraech.current ? feinjustierungErinnerung(step.rolle) : ""; return r ? `\n\n${r}` : ""; };
     const mitAnhang = (prompt: string, a: Anhang[]) => (a.length ? `${prompt.trim()}\n\n${anhangText(a)}` : prompt);
@@ -310,7 +337,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
     // Folgefrage im weitergeführten Gespräch: nur die Frage, neue Anhänge und passende Auszüge, keine Rolle und kein Verlauf
     const kurz = async () => {
       const ctx = { ...kontext(app, run.werte, run.files), frage: frageText, verlauf: "" };
-      const chatStep = { ...step, rolle: mitRegel(step.rolle), prompt: mitAnhang(`Frage: ${frageText}${regeln()}${folgen || rueckAn ? `\n\n${[folgen && FOLGEFRAGEN_ERINNERUNG, rueckAn && RUECKFRAGEN_ERINNERUNG].filter(Boolean).join(" ")}` : ""}`, neu), format: "markdown" as const, quellen: [...step.quellen, ...linkQuellen(f)] };
+      const chatStep = { ...step, rolle: mitRegel(step.rolle), prompt: mitAnhang(`Frage: ${frageText}${regeln()}${rueckAn ? `\n\n${RUECKFRAGEN_ERINNERUNG}` : ""}`, neu), format: "markdown" as const, quellen: [...step.quellen, ...linkQuellen(f)] };
       const req = await vorbereiten(app, chatStep, ctx, run.files, c.signal, (m) => setStand(m), suche);
       return { ...req, system: "", bilder: bilderVon(neu) };
     };
@@ -322,7 +349,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
       setzeAntwort({ diagnose: { suche: req.diagnose?.suche ?? "", gelesen: !!req.diagnose?.gelesen, auszuege: req.diagnose?.auszuege ?? [], hausregeln: /Hausregeln und Kontext/.test(req.system), gespraech: !!gespraech.current, system: req.system.length } });
       setStand(req.bilder?.length ? "Bilder werden übergeben\u00a0…" : "");
       // Eine „NACHSCHLAGEN:“-Zeile ist keine Antwort und wird nicht angezeigt
-      return kiSenden(req, c.signal, (t) => { if (!c.signal.aborted && !NACHSCHLAGEN.test(t.trim().slice(0, 40))) { bisherText = folgen || rueckAn ? (folgen ? ohneFolgefragenZeile : (x: string) => x)(rueckAn ? ohneRueckfragenZeilen(t) : t) : t; const k = rueckAn && rueckfragenKommen(t) ? "rueck" : folgen && folgefragenKommen(t) ? "folgen" : null; setKommt(k); if (k && z.nachlaufAb === null) z.nachlaufAb = performance.now(); if (k === "folgen" && z.kartenKomplett === null && FOLGEN_FERTIG.pruefen(t)) z.kartenKomplett = performance.now(); if (z.bisErstes === null && t.trim()) z.bisErstes = performance.now() - t0; if (t.trim()) { const jetzt = performance.now(); if (z.zuletzt !== null) z.pause = Math.max(z.pause, jetzt - z.zuletzt); z.zuletzt = jetzt; } zeigeBald(bisherText); } }, { gespraech: gespraech.current ?? undefined, onGespraech: (id) => { gespraech.current = id; }, fertig: folgen ? FOLGEN_FERTIG : undefined });
+      return kiSenden(req, c.signal, (t) => { if (!c.signal.aborted && !NACHSCHLAGEN.test(t.trim().slice(0, 40))) { bisherText = inline || rueckAn ? (inline ? ohneFolgefragenZeile : (x: string) => x)(rueckAn ? ohneRueckfragenZeilen(t) : t) : t; const k = rueckAn && rueckfragenKommen(t) ? "rueck" : inline && folgefragenKommen(t) ? "folgen" : null; setKommt(k); if (k && z.nachlaufAb === null) z.nachlaufAb = performance.now(); if (k === "folgen" && z.kartenKomplett === null && FOLGEN_FERTIG.pruefen(t)) z.kartenKomplett = performance.now(); if (z.bisErstes === null && t.trim()) z.bisErstes = performance.now() - t0; if (t.trim()) { const jetzt = performance.now(); if (z.zuletzt !== null) z.pause = Math.max(z.pause, jetzt - z.zuletzt); z.zuletzt = jetzt; } zeigeBald(bisherText); } }, { gespraech: gespraech.current ?? undefined, onGespraech: (id) => { gespraech.current = id; }, fertig: inline ? FOLGEN_FERTIG : undefined });
     };
     try {
       let text: string;
@@ -345,7 +372,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
       taktStop();
       gesendet.current = [...gesendet.current, ...neu];
       const rueck = rueckAn ? rueckfragenAus(text) : { text, fragen: [] as Rueckfrage[] };
-      const { text: sauber, fragen } = folgen ? folgefragenAus(rueck.text) : { text, fragen: [] as string[] };
+      const { text: sauber, fragen } = inline ? folgefragenAus(rueck.text) : { text: rueck.text, fragen: [] as string[] };
       const cm = kiModus() === "copilot" ? letzteMessung : null;
       const zeiten: Zeiten = {
         art: z.art, eroeffnung: !!opts.start, bisErstes: z.bisErstes, vorbereitung: z.vorbereitung, anmeldung: cm?.anmeldung ?? null, gespraech: cm?.gespraech ?? null,
@@ -354,6 +381,8 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
       };
       setzeAntwort({ text: linksBenennen(quellenVerlinken(verweiseAufloesen(sauber), linkverzeichnis.current), linkverzeichnis.current), folgen: rueck.fragen.length ? [] : fragen, rueck: rueck.fragen.length ? rueck.fragen : undefined, zeiten });
       messungMelden({ app: app.id, ...zeiten });
+      // Folgefragen: eigene kurze Anfrage, die Person kann schon weiterarbeiten (ohne Rückfragen und ohne leere Antwort)
+      if (folgen && !opts.start && !rueck.fragen.length && sauber.trim()) void folgenHolen(f, sauber, [...bisher].reverse().find((x) => x.folgen?.length)?.folgen ?? []);
     } catch (e) {
       taktStop();
       if (e instanceof KiSimulation) setzeAntwort({ text: "", simulation: "nachricht" in e.req ? e.req.nachricht : "" });
@@ -500,7 +529,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
         <span className="o-out-t">{b.props.titel}</span>
         <span className="flex-1" />
         {verlauf.length > 0 && <button type="button" className="o-chat-knopf" onClick={kopieren} title="Ganzen Verlauf kopieren"><Copy size={14} aria-hidden="true" />Alles kopieren</button>}
-        {verlauf.length > 0 && !laeuft && <button type="button" className="o-chat-knopf" onClick={() => { setVerlauf([]); gespraech.current = null; gesendet.current = []; linkverzeichnis.current = []; if (b.props.autostart) void senden({ start: true, basis: [] }); }} title="Neu beginnen"><Trash2 size={14} aria-hidden="true" />Neu beginnen</button>}
+        {verlauf.length > 0 && !laeuft && <button type="button" className="o-chat-knopf" onClick={() => { folgenStopp(); setVerlauf([]); gespraech.current = null; gesendet.current = []; linkverzeichnis.current = []; if (b.props.autostart) void senden({ start: true, basis: [] }); }} title="Neu beginnen"><Trash2 size={14} aria-hidden="true" />Neu beginnen</button>}
       </div>
       <div className="o-chat-verlauf" ref={liste} onScroll={amEnde} onWheel={fahrtStop} onTouchStart={fahrtStop} onPointerDown={fahrtStop} onKeyDown={fahrtStop} role="log" aria-live="polite" aria-label="Gesprächsverlauf">
         {!verlauf[0]?.start && <div className="o-chat-n von-experte"><div className="o-body" dangerouslySetInnerHTML={{ __html: markdown(b.props.begruessung) }} /></div>}
@@ -521,6 +550,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
           </div>
         ))}
         {laeuft && kommt && <div className="o-rueck wartet" role="status"><span className="o-punkte" aria-hidden="true"><i /><i /><i /></span>{kommt === "rueck" ? "Rückfragen werden vorbereitet …" : "Vorschläge werden vorbereitet …"}</div>}
+        {!laeuft && folgenLaedt && <div className="o-rueck wartet" role="status"><span className="o-punkte" aria-hidden="true"><i /><i /><i /></span>Vorschläge werden vorbereitet …</div>}
         {!laeuft && (verlauf[verlauf.length - 1]?.rueck?.length ?? 0) > 0 && !verlauf[verlauf.length - 1].rueckZu && (
           <RueckfrageKarte key={verlauf.length} fragen={verlauf[verlauf.length - 1].rueck!} onAntwort={(text) => void senden({ text })}
             onAbbrechen={() => { setVerlauf((alt) => alt.map((x, k) => (k === alt.length - 1 ? { ...x, rueckZu: true } : x))); eingabe.current?.focus(); }} />

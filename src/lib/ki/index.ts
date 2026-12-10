@@ -39,12 +39,12 @@ export async function kiSenden(req: KiRequest, signal?: AbortSignal, onTeil?: (t
 }
 
 /** Freie Anfrage (KI-Assistent, Moderation im Agenten-Team). json: Antwort soll JSON sein, Copilot liefert sie unverändert. */
-export async function kiFragen(text: string, signal?: AbortSignal, onTeil?: (text: string) => void, opts: { json?: boolean } = {}): Promise<string> {
+export async function kiFragen(text: string, signal?: AbortSignal, onTeil?: (text: string) => void, opts: { json?: boolean; fertig?: FertigPruefung } = {}): Promise<string> {
   const modus = kiModus();
   if (modus === "simulation") throw new KiSimulation({ nachricht: text });
   if (modus === "claude-test") return claudeFragen(text, { signal });
   if (modus === "claude-api") return claudeApiFragen(text, { signal, onTeil });
-  return copilotFragen(text, { signal, onTeil, json: opts.json });
+  return copilotFragen(text, { signal, onTeil, json: opts.json, fertig: opts.fertig });
 }
 
 /**

@@ -1,72 +1,180 @@
 import { test, expect, type Page } from "@playwright/test";
 
-/** Folgefragen: Der Experte liefert eine letzte Zeile FOLGEFRAGEN, der Chat zeigt sie als Karten; ein Klick stellt die Frage */
-const ANTWORT = "Die Vision 2035 steht auf Folie 12.\n\nFOLGEFRAGEN: Welche Ziele gelten 2026? | Wie hängt der Masterplan damit zusammen? | Was ist mit den Annahmen?";
+/**
+ * Folgefragen: Nach einer fertigen Antwort holt der Chat die Fragen in einer eigenen, kurzen Anfrage und zeigt sie als Karten;
+ * ein Klick stellt die Frage. Die Person kann in der Zwischenzeit schon weiterarbeiten. Nur die Eröffnung bekommt die Zeile
+ * FOLGEFRAGEN im Text der Antwort.
+ */
+const TEXT = "Die Vision 2035 steht auf Folie 12.";
+const ERÖFFNUNG = `${TEXT}\n\nFOLGEFRAGEN: Welche Ziele gelten 2026? | Wie hängt der Masterplan damit zusammen? | Was ist mit den Annahmen?`;
+const FOLGEN = [
+  "FOLGEFRAGEN: Welche Ziele gelten 2026? | Wie hängt der Masterplan damit zusammen? | Was ist mit den Annahmen?",
+  "FOLGEFRAGEN: Wer prüft die Annahmen? | Wann ist der nächste Review? | Wo liegen die Folien?",
+];
 const app = (folgefragen: boolean, autostart = false) => ({
   id: "folge-app", name: "Folge-Experte", bereich: "Recht", status: "freigegeben", version: 1,
   steps: [{ id: "s1", key: "experte", name: "Experte", rolle: "Du bist Experte.", prompt: "Verlauf:\n{{verlauf}}\n\nFrage: {{frage}}" }],
   blocks: [{ id: "p1", type: "seite", props: { titel: "Chat" }, children: [{ id: "c1", type: "chat", props: { titel: "Experte", quelle: "s1", begruessung: "Frag mich.", platzhalter: "Frage …", folgefragen, autostart } }] }],
 });
 
-async function kiNachbau(page: Page, a: ReturnType<typeof app>) {
+/** verzug: Wartezeit in ms je Folgefragen-Anfrage (der Reihe nach); fehler: die Folgefragen-Anfrage scheitert */
+async function kiNachbau(page: Page, a: ReturnType<typeof app>, opt: { verzug?: number[]; fehler?: boolean } = {}) {
   const prompts: string[] = [];
+  let folge = 0;
   await page.route("https://api.anthropic.com/**", async (route) => {
     const body = route.request().postDataJSON() as { system?: string; messages?: { content: string | { type: string; text?: string }[] }[] };
     const c = body?.messages?.[0]?.content ?? "";
-    prompts.push(`${typeof body.system === "string" ? body.system : JSON.stringify(body.system ?? "")}\n${typeof c === "string" ? c : c.map((t) => t.text ?? "").join("\n")}`);
+    const prompt = `${typeof body.system === "string" ? body.system : JSON.stringify(body.system ?? "")}\n${typeof c === "string" ? c : c.map((t) => t.text ?? "").join("\n")}`;
+    prompts.push(prompt);
+    const istFolge = prompt.includes("Anschlussfragen für den Chat");
+    let text = TEXT;
+    if (prompt.includes("Gib die Einstiegsfragen nicht im Text aus")) text = ERÖFFNUNG;
+    if (istFolge) {
+      const n = folge++;
+      text = FOLGEN[Math.min(n, FOLGEN.length - 1)];
+      if (opt.verzug?.[n]) await new Promise((r) => setTimeout(r, opt.verzug![n]));
+      if (opt.fehler) { await route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "nein" } }) }).catch(() => {}); return; }
+    }
     const ev = (type: string, data: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
     const sse = [
       ev("message_start", { message: { id: "m", type: "message", role: "assistant", model: "x", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } }),
       ev("content_block_start", { index: 0, content_block: { type: "text", text: "" } }),
-      ev("content_block_delta", { index: 0, delta: { type: "text_delta", text: ANTWORT } }),
+      ev("content_block_delta", { index: 0, delta: { type: "text_delta", text } }),
       ev("content_block_stop", { index: 0 }), ev("message_delta", { delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 2 } }), ev("message_stop", {}),
     ].join("");
-    await route.fulfill({ status: 200, headers: { "content-type": "text/event-stream", "access-control-allow-origin": "*" }, body: sse });
+    // Der Browser kann die Anfrage inzwischen abgebrochen haben (neue Frage): dann ist die Route nicht mehr offen
+    await route.fulfill({ status: 200, headers: { "content-type": "text/event-stream", "access-control-allow-origin": "*" }, body: sse }).catch(() => {});
   });
   await page.addInitScript((x) => { localStorage.setItem("kihub-anthropic-key", "sk-ant-test"); localStorage.setItem("kihub-apps-v3", JSON.stringify([x])); }, a);
   return prompts;
 }
 
-test("Folgefragen: Karten unter der Antwort, Zeile unsichtbar, Klick stellt die Frage", async ({ page }, info) => {
+test("Folgefragen: eigene Anfrage nach der Antwort, Karten unter der Antwort, Klick stellt die Frage", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "einmal reicht");
   const prompts = await kiNachbau(page, app(true));
   await page.goto("/app/folge-app");
   const chat = page.locator(".o-chat");
   await chat.getByLabel("Frage", { exact: true }).fill("Was ist die Vision?");
   await chat.getByRole("button", { name: "Senden" }).click();
-  await expect(chat.getByText("Die Vision 2035 steht auf Folie 12.")).toBeVisible();
-  expect(prompts[0]).toContain("FOLGEFRAGEN:");   // die Regel ging an die KI
-  await expect(chat.getByText("FOLGEFRAGEN")).toHaveCount(0);
+  await expect(chat.getByText(TEXT)).toBeVisible();
   const karten = chat.locator(".o-chat-karte");
   await expect(karten).toHaveCount(3);
   await expect(karten.first()).toHaveText("Welche Ziele gelten 2026?");
-  // Klick: Die Frage geht als nächste Frage raus, die alten Karten verschwinden und neue kommen
+  await expect(chat.getByText("FOLGEFRAGEN")).toHaveCount(0);
+  // Die Antwort bleibt frei von der Zeile: keine Regel in der Hauptanfrage, die Fragen kommen aus einer zweiten, kurzen
+  expect(prompts.length).toBe(2);
+  expect(prompts[0]).not.toContain("FOLGEFRAGEN:");
+  expect(prompts[1]).toContain("Anschlussfragen für den Chat");
+  expect(prompts[1]).toContain("Was ist die Vision?");
+  expect(prompts[1]).toContain(TEXT);
+  expect(prompts[1]).not.toContain("Du bist Experte.");   // ohne Rolle und Auszüge: kurz und schnell
+  // Klick: Die Frage geht als nächste Frage raus; die neuen Vorschläge wiederholen die alten nicht
   await karten.first().click();
-  await expect.poll(() => prompts.length).toBe(2);
-  expect(prompts[1]).toContain("Welche Ziele gelten 2026?");
+  await expect.poll(() => prompts.length).toBe(4);
+  expect(prompts[2]).toContain("Welche Ziele gelten 2026?");
+  expect(prompts[3]).toContain("Schon vorgeschlagen, nicht wiederholen");
+  expect(prompts[3]).toContain("- Welche Ziele gelten 2026?");
   await expect(chat.locator(".o-chat-n.von-mensch").nth(1)).toHaveText("Welche Ziele gelten 2026?");
+  await expect(chat.locator(".o-chat-karte")).toHaveCount(3);
+  await expect(chat.locator(".o-chat-karte").first()).toHaveText("Wer prüft die Annahmen?");
+});
+
+test("Folgefragen: die Person muss auf die Karten nicht warten, ein Platzhalter zeigt sie an", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  await kiNachbau(page, app(true), { verzug: [2000] });
+  await page.goto("/app/folge-app");
+  const chat = page.locator(".o-chat");
+  await chat.getByLabel("Frage", { exact: true }).fill("Was ist die Vision?");
+  await chat.getByRole("button", { name: "Senden" }).click();
+  await expect(chat.getByText(TEXT)).toBeVisible();
+  // Die Antwort ist fertig und der Chat frei, die Karten sind noch unterwegs
+  await expect(chat.getByText("Vorschläge werden vorbereitet")).toBeVisible();
+  await expect(chat.getByRole("button", { name: "Senden" })).toBeVisible();
+  await expect(chat.getByRole("button", { name: /Stoppen|Stopp/ })).toHaveCount(0);
+  await expect(chat.getByLabel("Frage", { exact: true })).toBeEnabled();
+  await expect(chat.locator(".o-chat-karte")).toHaveCount(0);
+  await expect(chat.locator(".o-chat-karte")).toHaveCount(3);
+  await expect(chat.getByText("Vorschläge werden vorbereitet")).toHaveCount(0);
+});
+
+test("Folgefragen: eine neue Frage während des Wartens verwirft die alten Vorschläge", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  await kiNachbau(page, app(true), { verzug: [2500] });
+  await page.goto("/app/folge-app");
+  const chat = page.locator(".o-chat");
+  await chat.getByLabel("Frage", { exact: true }).fill("Was ist die Vision?");
+  await chat.getByRole("button", { name: "Senden" }).click();
+  await expect(chat.getByText("Vorschläge werden vorbereitet")).toBeVisible();
+  await chat.getByLabel("Frage", { exact: true }).fill("Und der Masterplan?");
+  await chat.getByRole("button", { name: "Senden" }).click();
+  // Nur die Vorschläge zur zweiten Antwort erscheinen; die verspätete erste Antwort darf nichts mehr ändern
+  await expect(chat.locator(".o-chat-karte")).toHaveCount(3);
+  await expect(chat.locator(".o-chat-karte").first()).toHaveText("Wer prüft die Annahmen?");
+  await page.waitForTimeout(3000);
+  await expect(chat.locator(".o-chat-karte").first()).toHaveText("Wer prüft die Annahmen?");
   await expect(chat.locator(".o-chat-karte")).toHaveCount(3);
 });
 
-test("Folgefragen aus: keine Karten, keine Regel in der Anfrage", async ({ page }, info) => {
+test("Folgefragen: scheitert die eigene Anfrage, gibt es keine Karten und der Chat geht normal weiter", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  await kiNachbau(page, app(true), { fehler: true });
+  await page.goto("/app/folge-app");
+  const chat = page.locator(".o-chat");
+  await chat.getByLabel("Frage", { exact: true }).fill("Was ist die Vision?");
+  await chat.getByRole("button", { name: "Senden" }).click();
+  await expect(chat.getByText(TEXT)).toBeVisible();
+  await expect(chat.getByText("Vorschläge werden vorbereitet")).toHaveCount(0, { timeout: 15000 });
+  await expect(chat.locator(".o-chat-karte")).toHaveCount(0);
+  await expect(chat.locator(".o-err, .o-chat-fehler")).toHaveCount(0);
+  await expect(chat.getByLabel("Frage", { exact: true })).toBeEnabled();
+});
+
+test("Folgefragen aus: keine Karten, keine zweite Anfrage", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "einmal reicht");
   const prompts = await kiNachbau(page, app(false));
   await page.goto("/app/folge-app");
   const chat = page.locator(".o-chat");
   await chat.getByLabel("Frage", { exact: true }).fill("Was ist die Vision?");
   await chat.getByRole("button", { name: "Senden" }).click();
-  await expect(chat.getByText("Die Vision 2035 steht auf Folie 12.")).toBeVisible();
-  expect(prompts[0]).not.toContain("Folgefragen: Beende jede Antwort");
+  await expect(chat.getByText(TEXT)).toBeVisible();
+  await page.waitForTimeout(800);
+  expect(prompts.length).toBe(1);
+  expect(prompts[0]).not.toContain("FOLGEFRAGEN");
   await expect(chat.locator(".o-chat-karte")).toHaveCount(0);
+  await expect(chat.getByText("Vorschläge werden vorbereitet")).toHaveCount(0);
 });
 
-test("Folgefragen bei der Eröffnung: Einstiegsfragen als Karten", async ({ page }, info) => {
+test("Folgefragen bei der Eröffnung: Einstiegsfragen als Karten aus der Zeile im Text, ohne zweite Anfrage", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "einmal reicht");
   const prompts = await kiNachbau(page, app(true, true));
   await page.goto("/app/folge-app");
   const chat = page.locator(".o-chat");
   await expect(chat.locator(".o-chat-karte")).toHaveCount(3);
   expect(prompts[0]).toContain("Gib die Einstiegsfragen nicht im Text aus");
+  await page.waitForTimeout(500);
+  expect(prompts.length).toBe(1);
+});
+
+test("Folgefragen: Anfrage und Auswertung (kurze Anfrage, Zeile oder Fragezeilen, nichts doppelt)", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  await page.goto("/");
+  const r = await page.evaluate(async () => {
+    const f = await import("/src/lib/folgefragen.ts");
+    const lang = "Absatz zur Antwort. ".repeat(600);
+    return {
+      lang: f.folgefragenAnfrage({ chat: "CRA-Experte", frage: "Wie geht das?", antwort: lang }).length,
+      mit: f.folgefragenAnfrage({ chat: "CRA-Experte", frage: "Wie geht das?", antwort: "Kurz.", vorher: ["Was ist das?"] }),
+      zeile: f.folgefragenAusAntwort("FOLGEFRAGEN: Wie klassifiziere ich KBS? | Welche Nachweise brauche ich? | Wer unterstützt mich?"),
+      liste: f.folgefragenAusAntwort("Hier drei Vorschläge:\n- Wie klassifiziere ich KBS?\n2. Welche Nachweise brauche ich?\nDas war es."),
+      leer: f.folgefragenAusAntwort("Ich kann dazu nichts sagen."),
+    };
+  });
+  expect(r.lang).toBeLessThan(4500);   // die Antwort wird gekürzt, die Anfrage bleibt klein
+  expect(r.mit).toContain("Schon vorgeschlagen, nicht wiederholen:\n- Was ist das?");
+  expect(r.mit).toContain("Schlage nichts nach");
+  expect(r.zeile).toEqual(["Wie klassifiziere ich KBS?", "Welche Nachweise brauche ich?", "Wer unterstützt mich?"]);
+  expect(r.liste).toEqual(["Wie klassifiziere ich KBS?", "Welche Nachweise brauche ich?"]);
+  expect(r.leer).toEqual([]);
 });
 
 test("Folgefragen nach gespeicherter Antwort: offene Karten von vorher und passende häufige Fragen, nichts doppelt", async ({ page }, info) => {
