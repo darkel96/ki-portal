@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
 /** Rückfragen: Der Experte hängt Zeilen „RÜCKFRAGE: Frage :: Option | Option“ an, der Chat zeigt sie als Karte; die Antworten gehen gebündelt zurück */
-const ANTWORT_RUECK = "Dafür brauche ich noch ein paar Angaben.\nRÜCKFRAGE: Produkt oder Projekt? :: Produkt | Kundenprojekt\nRÜCKFRAGE: Welcher Kunde und welches Land?\nFOLGEFRAGEN: Sollte nicht erscheinen? | Auch nicht?";
+const ANTWORT_RUECK = "Dafür brauche ich noch ein paar Angaben.\nRÜCKFRAGE: Produkt oder Projekt? :: Produkt | Kundenprojekt\nRÜCKFRAGE: Welcher Kunde und welches Land?\nRÜCKFRAGE (optional): Gibt es eine Frist? :: Ja | Nein\nFOLGEFRAGEN: Sollte nicht erscheinen? | Auch nicht?";
 const ANTWORT_NORMAL = "Alles klar.\nFOLGEFRAGEN: Weiter? | Und dann? | Noch etwas?";
 const app = {
   id: "rueck-app", name: "Rück-Experte", bereich: "Recht", status: "freigegeben", version: 1,
@@ -39,20 +39,22 @@ test("Rückfragen: Zeilen werden ausgeschnitten, begrenzt und von den Folgefrage
       ganz: m.rueckfragenAus(t),
       ohne: m.rueckfragenAus("Nur Text.\n\nFOLGEFRAGEN: A | B"),
       fett: m.rueckfragenAus("Text\n**RÜCKFRAGE:** Welcher Kunde? :: Amcor | Printus | Amcor\nRUECKFRAGE: ab :: x").fragen,
-      viele: m.rueckfragenAus(["RÜCKFRAGE: Frage eins?", "RÜCKFRAGE: Frage zwei?", "RÜCKFRAGE: Frage drei?", "RÜCKFRAGE: Frage vier?"].join("\n")).fragen.length,
+      viele: m.rueckfragenAus(["RÜCKFRAGE: Frage eins?", "RÜCKFRAGE: Frage zwei?", "RÜCKFRAGE: Frage drei?", "RÜCKFRAGE: Frage vier?", "RÜCKFRAGE: Frage fünf?"].join("\n")).fragen.length,
+      opt: m.rueckfragenAus("RÜCKFRAGE (optional): Frist? :: ja\n**RÜCKFRAGE (freiwillig):** Budget?\nRÜCKFRAGE: Pflicht?").fragen.map((f) => f.optional),
       stream: [m.ohneRueckfragenZeilen("Text\nRÜCKFRAGE: Wel"), m.ohneRueckfragenZeilen("Text\nRÜCK"), m.ohneRueckfragenZeilen("Text\nRÜCKFRAGE"), m.ohneRueckfragenZeilen("Rückblick auf das Projekt")],
       kommen: [m.rueckfragenKommen("Text\nRÜCKFRAGE: Wel"), m.rueckfragenKommen("Text\nRÜCK"), m.rueckfragenKommen("Text, der noch läuft"), m.rueckfragenKommen("Rückblick")],
-      antwort: m.rueckfragenAntwort([{ frage: "A?", optionen: [] }, { frage: "B?", optionen: ["x"] }], ["eins", "zwei"]),
+      antwort: m.rueckfragenAntwort([{ frage: "A?", optionen: [], optional: false }, { frage: "B?", optionen: ["x"], optional: true }, { frage: "C?", optionen: [], optional: true }], ["eins", "zwei", ""]),
     };
   }, ANTWORT_RUECK);
   expect(r.ganz.text).toBe("Dafür brauche ich noch ein paar Angaben.\nFOLGEFRAGEN: Sollte nicht erscheinen? | Auch nicht?");
-  expect(r.ganz.fragen).toEqual([{ frage: "Produkt oder Projekt?", optionen: ["Produkt", "Kundenprojekt"] }, { frage: "Welcher Kunde und welches Land?", optionen: [] }]);
+  expect(r.ganz.fragen).toEqual([{ frage: "Produkt oder Projekt?", optionen: ["Produkt", "Kundenprojekt"], optional: false }, { frage: "Welcher Kunde und welches Land?", optionen: [], optional: false }, { frage: "Gibt es eine Frist?", optionen: ["Ja", "Nein"], optional: true }]);
   expect(r.ohne).toEqual({ text: "Nur Text.\n\nFOLGEFRAGEN: A | B", fragen: [] });
-  expect(r.fett).toEqual([{ frage: "Welcher Kunde?", optionen: ["Amcor", "Printus"] }]);   // „ab“ ist zu kurz, doppelte Option entfällt
-  expect(r.viele).toBe(3);
+  expect(r.fett).toEqual([{ frage: "Welcher Kunde?", optionen: ["Amcor", "Printus"], optional: false }]);   // „ab“ ist zu kurz, doppelte Option entfällt
+  expect(r.viele).toBe(4);
+  expect(r.opt).toEqual([true, true, false]);
   expect(r.stream).toEqual(["Text", "Text", "Text", "Rückblick auf das Projekt"]);
   expect(r.kommen).toEqual([true, true, false, false]);   // schon beim Schreiben der ersten Zeile erscheint der Platzhalter
-  expect(r.antwort).toBe("Meine Antworten auf deine Rückfragen:\n- A? → eins\n- B? → zwei");
+  expect(r.antwort).toBe("Meine Antworten auf deine Rückfragen:\n- A? → eins\n- B? → zwei\n- C? → keine Angabe");
 });
 
 test("Rückfragen: Karte mit Auswahl und eigener Antwort, Antworten gehen gebündelt zurück", async ({ page }, info) => {
@@ -65,22 +67,29 @@ test("Rückfragen: Karte mit Auswahl und eigener Antwort, Antworten gehen gebün
   const karte = chat.getByRole("form", { name: "Rückfragen des Experten" });
   await expect(karte).toBeVisible();
   expect(prompts[0]).toContain("RÜCKFRAGE:");   // die Regel ging an die KI
+  expect(prompts[0]).toContain("RÜCKFRAGE (optional):");
   await expect(chat.getByText("Dafür brauche ich noch ein paar Angaben.")).toBeVisible();
-  await expect(chat.getByText("RÜCKFRAGE")).toHaveCount(0);           // die Zeilen sind ausgeblendet
+  await expect(chat.getByText(/RÜCKFRAGE/)).toHaveCount(0);           // die Zeilen sind ausgeblendet
   await expect(chat.locator(".o-chat-karte")).toHaveCount(0);        // keine Vorschlagskarten neben den Rückfragen
   await expect(chat.getByRole("button", { name: "Antwort war hilfreich" })).toHaveCount(0);   // eine reine Rückfrage wird nicht bewertet, nicht „kürzer“ gestellt
   await expect(chat.getByRole("button", { name: "Kürzer" })).toHaveCount(0);
   await expect(karte.getByText("Produkt oder Projekt?")).toBeVisible();
   const gruppe = karte.getByRole("radiogroup", { name: "Produkt oder Projekt?" });
   await expect(gruppe.getByRole("radio")).toHaveText(["Produkt", "Kundenprojekt", "Eigene Antwort …"]);
+  await expect(karte.getByText("0 von 3 beantwortet")).toBeVisible();
+  await expect(karte.getByText("Noch 2 Pflichtangaben offen")).toBeVisible();
+  await expect(karte.locator(".o-rueck-tag")).toHaveText(["optional"]);   // nur die dritte Frage ist optional
   const senden = karte.getByRole("button", { name: "Antworten" });
   await expect(senden).toBeDisabled();
   // Vorschlag wählen, die zweite Frage hat nur ein Textfeld
   await gruppe.getByRole("radio", { name: "Kundenprojekt" }).click();
   await expect(gruppe.getByRole("radio", { name: "Kundenprojekt" })).toHaveAttribute("aria-checked", "true");
+  await gruppe.getByRole("radio", { name: "Kundenprojekt" }).click();   // nochmal klicken nimmt die Wahl zurück
+  await expect(gruppe.getByRole("radio", { name: "Kundenprojekt" })).toHaveAttribute("aria-checked", "false");
+  await gruppe.getByRole("radio", { name: "Kundenprojekt" }).click();
   await expect(senden).toBeDisabled();
   await karte.getByLabel("Antwort auf: Welcher Kunde und welches Land?").fill("Lager X in Deutschland");
-  await expect(senden).toBeEnabled();
+  await expect(senden).toBeEnabled();   // die optionale Frage darf offen bleiben
   // Eigene Antwort statt Vorschlag
   await gruppe.getByRole("radio", { name: "Eigene Antwort …" }).click();
   await expect(senden).toBeDisabled();
@@ -90,6 +99,7 @@ test("Rückfragen: Karte mit Auswahl und eigener Antwort, Antworten gehen gebün
   expect(prompts[1]).toContain("Meine Antworten auf deine Rückfragen:");
   expect(prompts[1]).toContain("- Produkt oder Projekt? → Retrofit einer Bestandsanlage");
   expect(prompts[1]).toContain("- Welcher Kunde und welches Land? → Lager X in Deutschland");
+  expect(prompts[1]).toContain("- Gibt es eine Frist? → keine Angabe");
   await expect(chat.locator(".o-chat-n.von-mensch").nth(1)).toContainText("Retrofit einer Bestandsanlage");
   await expect(karte).toHaveCount(0);
   await expect(chat.locator(".o-chat-karte")).toHaveCount(3);        // nach der normalen Antwort wieder Vorschlagskarten
@@ -125,7 +135,7 @@ test("Rückfragen sind ein eigener Schalter: auch ohne Folgefragen, und aus hei�
   await chat.getByLabel("Frage", { exact: true }).fill("Hilf mir bitte.");
   await chat.getByRole("button", { name: "Senden" }).click();
   await expect(chat.getByRole("form", { name: "Rückfragen des Experten" })).toBeVisible();
-  expect(an[0]).toContain("Frage nie nach etwas, das im Gespräch schon beantwortet wurde");
+  expect(an[0]).toContain("Frage nichts, was in den Unterlagen steht, im Gespräch schon beantwortet wurde");
   expect(an[0]).not.toContain("FOLGEFRAGEN-Zeile");
   expect(an[0]).not.toContain("Folgefragen: Beende jede Antwort");
   // Aus: weder Regel noch Karte
