@@ -356,6 +356,9 @@ a.tile:hover .tile-go svg { transform: translateX(5px); }
 .o-muted { color: var(--app-muted); font-size: 14px; margin: 0; }
 .o-body { font-size: 15px; overflow-wrap: anywhere; min-width: 0; }
 .o-body > :first-child { margin-top: 0; } .o-body > :last-child { margin-bottom: 0; }
+/* Abschnitte einer wachsenden Antwort: im Layout wie ein einziger Text (Rand nur am ersten und letzten Element ganz außen) */
+.o-teil { display: contents; }
+.o-body > .o-teil:first-child > :first-child { margin-top: 0; } .o-body > .o-teil:last-child > :last-child { margin-bottom: 0; }
 .o-body h3, .o-body h4, .o-body h5 { font-size: 16px; margin: 16px 0 6px; font-family: inherit; font-weight: 600; letter-spacing: 0; }
 .o-body p { margin: 0 0 10px; }
 .o-body a { color: var(--app-accent); text-decoration: underline; text-underline-offset: 2px; }
