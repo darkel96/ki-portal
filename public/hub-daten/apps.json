@@ -8,7 +8,7 @@
     "bereich": "CRA",
     "beschreibung": "Beantwortet Fragen zum Cyber Resilience Act (CRA) wie ein Kollege aus der Produktsicherheit: kurz, nur aus den hinterlegten Unterlagen, mit Quelle als Link. Was nicht belegt ist, sagt er.",
     "theme": {
-      "accent": "#0f2f5f",
+      "accent": "#0060ff",
       "bg": "",
       "font": "sans",
       "radius": "m",
@@ -202,8 +202,8 @@
       "nutzen": []
     },
     "schutz": "oeffentlich",
-    "version": 11,
-    "geaendert": "2026-12-09T18:31:28.913Z"
+    "version": 12,
+    "geaendert": "2026-12-10T10:10:24.710Z"
   },
   "app-mvjcen1ky7ur": {
     "id": "app-mvjcen1ky7ur",
