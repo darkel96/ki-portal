@@ -43,6 +43,7 @@ test("Rückfragen: Zeilen werden ausgeschnitten, begrenzt und von den Folgefrage
       opt: m.rueckfragenAus("RÜCKFRAGE (optional): Frist? :: ja\n**RÜCKFRAGE (freiwillig):** Budget?\nRÜCKFRAGE: Pflicht?").fragen.map((f) => f.optional),
       stream: [m.ohneRueckfragenZeilen("Text\nRÜCKFRAGE: Wel"), m.ohneRueckfragenZeilen("Text\nRÜCK"), m.ohneRueckfragenZeilen("Text\nRÜCKFRAGE"), m.ohneRueckfragenZeilen("Rückblick auf das Projekt")],
       kommen: [m.rueckfragenKommen("Text\nRÜCKFRAGE: Wel"), m.rueckfragenKommen("Text\nRÜCK"), m.rueckfragenKommen("Text, der noch läuft"), m.rueckfragenKommen("Rückblick")],
+      wenn: m.rueckfragenAus("RÜCKFRAGE: Art? :: Produkt | Kundenprojekt\nRÜCKFRAGE (wenn 1 = Kundenprojekt): Welcher Kunde?\nRÜCKFRAGE (optional, wenn 1 = Kundenprojekt): Land?\nRÜCKFRAGE (wenn 5 = x): Unsinn?\nRÜCKFRAGE (wenn 1 =): Leer?").fragen.map((f) => ({ o: f.optional, w: f.wenn })),
       antwort: m.rueckfragenAntwort([{ frage: "A?", optionen: [], optional: false }, { frage: "B?", optionen: ["x"], optional: true }, { frage: "C?", optionen: [], optional: true }], ["eins", "zwei", ""]),
     };
   }, ANTWORT_RUECK);
@@ -54,6 +55,7 @@ test("Rückfragen: Zeilen werden ausgeschnitten, begrenzt und von den Folgefrage
   expect(r.opt).toEqual([true, true, false]);
   expect(r.stream).toEqual(["Text", "Text", "Text", "Rückblick auf das Projekt"]);
   expect(r.kommen).toEqual([true, true, false, false]);   // schon beim Schreiben der ersten Zeile erscheint der Platzhalter
+  expect(r.wenn).toEqual([{ o: false }, { o: false, w: { frage: 0, wert: "Kundenprojekt" } }, { o: true, w: { frage: 0, wert: "Kundenprojekt" } }, { o: false }]);   // ein ungültiger Verweis wird zur normalen Frage, mehr als vier gibt es nie
   expect(r.antwort).toBe("Meine Antworten auf deine Rückfragen:\n- A? → eins\n- B? → zwei\n- C? → keine Angabe");
 });
 
@@ -148,4 +150,39 @@ test("Rückfragen sind ein eigener Schalter: auch ohne Folgefragen, und aus hei�
   await expect(chat2.getByText("Dafür brauche ich noch ein paar Angaben.")).toBeVisible();
   expect(aus[0]).not.toContain("RÜCKFRAGE:");
   await expect(chat2.getByRole("form", { name: "Rückfragen des Experten" })).toHaveCount(0);
+});
+
+test("Rückfragen: eine Frage mit „wenn“ erscheint nur bei der passenden früheren Antwort", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  const text = "Ich brauche Angaben.\nRÜCKFRAGE: Produkt oder Kundenprojekt? :: Produkt | Kundenprojekt\nRÜCKFRAGE (wenn 1 = Kundenprojekt): Welcher Kunde?\nRÜCKFRAGE (optional, wenn 1 = Kundenprojekt): In welchem Land? :: Deutschland | Anderes";
+  const prompts = await kiNachbau(page, [text, ANTWORT_NORMAL, text, ANTWORT_NORMAL]);
+  await page.goto("/app/rueck-app");
+  const chat = page.locator(".o-chat");
+  const karte = chat.getByRole("form", { name: "Rückfragen des Experten" });
+  const senden = karte.getByRole("button", { name: "Antworten" });
+  const frage = async (t: string) => { await chat.getByLabel("Frage", { exact: true }).fill(t); await chat.getByRole("button", { name: "Senden" }).click(); };
+  // Produkt: nur eine Frage, die anderen gelten nicht und sind keine Pflicht
+  await frage("Erste Runde");
+  await expect(karte.getByText("0 von 1 beantwortet")).toBeVisible();
+  await expect(karte.getByText("Welcher Kunde?")).toHaveCount(0);
+  await karte.getByRole("radio", { name: "Produkt", exact: true }).click();
+  await expect(senden).toBeEnabled();
+  await senden.click();
+  await expect.poll(() => prompts.length).toBe(2);
+  expect(prompts[1]).toContain("- Produkt oder Kundenprojekt? → Produkt");
+  expect(prompts[1]).not.toContain("Welcher Kunde?");   // nicht gestellte Fragen gehen auch nicht zurück
+  // Kundenprojekt: die abhängigen Fragen erscheinen, der Kunde ist Pflicht, das Land optional
+  await frage("Zweite Runde");
+  await karte.getByRole("radio", { name: "Kundenprojekt" }).click();
+  await expect(karte.getByText("0 von 2 beantwortet")).toHaveCount(0);   // jetzt 1 von 3
+  await expect(karte.getByText("1 von 3 beantwortet")).toBeVisible();
+  await expect(karte.getByText("Welcher Kunde?")).toBeVisible();
+  await expect(karte.getByText("Noch 1 Pflichtangabe offen")).toBeVisible();
+  await expect(senden).toBeDisabled();
+  await karte.getByLabel("Antwort auf: Welcher Kunde?").fill("Printus");
+  await expect(senden).toBeEnabled();
+  await senden.click();
+  await expect.poll(() => prompts.length).toBe(4);
+  expect(prompts[3]).toContain("- Welcher Kunde? → Printus");
+  expect(prompts[3]).toContain("- In welchem Land? → keine Angabe");
 });

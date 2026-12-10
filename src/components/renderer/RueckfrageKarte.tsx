@@ -6,7 +6,7 @@ const EIGEN = "\u0000eigen";
 
 /**
  * Rückfragen des Experten als Karte: je Frage Vorschläge zum Anklicken (nochmal klicken nimmt die Wahl zurück) und „Eigene Antwort“,
- * ohne Vorschläge nur das Textfeld. Pflicht ist, was der Experte nicht als optional kennzeichnet; optionale Fragen dürfen offen bleiben
+ * ohne Vorschläge nur das Textfeld. Eine Frage mit „wenn“ erscheint erst, wenn die frühere Antwort passt. Pflicht ist, was der Experte nicht als optional kennzeichnet; optionale Fragen dürfen offen bleiben
  * und gehen als „keine Angabe“ zurück. „Antworten“ schickt alles gebündelt als eine Nachricht, „Abbrechen“ schließt die Karte.
  */
 export function RueckfrageKarte({ fragen, onAntwort, onAbbrechen }: { fragen: Rueckfrage[]; onAntwort: (text: string) => void; onAbbrechen: () => void }) {
@@ -14,21 +14,24 @@ export function RueckfrageKarte({ fragen, onAntwort, onAbbrechen }: { fragen: Ru
   const [eigen, setEigen] = useState<string[]>(() => fragen.map(() => ""));
   const frei = (i: number) => fragen[i].optionen.length === 0 || wahl[i] === EIGEN;
   const antwort = (i: number) => (frei(i) ? eigen[i].trim() : wahl[i] ?? "");
-  const beantwortet = fragen.filter((_, i) => !!antwort(i)).length;
-  const offenePflicht = fragen.filter((f, i) => !f.optional && !antwort(i)).length;
+  // Fragen, die nur bei einer bestimmten früheren Antwort gelten, erscheinen erst dann (und zählen vorher nicht als Pflicht)
+  const gilt = (i: number): boolean => { const w = fragen[i].wenn; return !w || (w.frage < i && gilt(w.frage) && antwort(w.frage).toLowerCase() === w.wert.toLowerCase()); };
+  const sichtbar = fragen.map((_, i) => i).filter(gilt);
+  const beantwortet = sichtbar.filter((i) => !!antwort(i)).length;
+  const offenePflicht = sichtbar.filter((i) => !fragen[i].optional && !antwort(i)).length;
   const fertig = offenePflicht === 0 && beantwortet > 0;
   const setzen = <T,>(liste: T[], i: number, v: T) => liste.map((x, k) => (k === i ? v : x));
-  const hinweis = offenePflicht > 0 ? `Noch ${offenePflicht} ${offenePflicht === 1 ? "Pflichtangabe" : "Pflichtangaben"} offen` : fragen.some((f, i) => f.optional && !antwort(i)) ? "Optionale Fragen dürfen offen bleiben" : "";
+  const hinweis = offenePflicht > 0 ? `Noch ${offenePflicht} ${offenePflicht === 1 ? "Pflichtangabe" : "Pflichtangaben"} offen` : sichtbar.some((i) => fragen[i].optional && !antwort(i)) ? "Optionale Fragen dürfen offen bleiben" : "";
   return (
-    <form className="o-rueck" aria-label="Rückfragen des Experten" onSubmit={(e) => { e.preventDefault(); if (fertig) onAntwort(rueckfragenAntwort(fragen, fragen.map((_, i) => antwort(i)))); }}>
+    <form className="o-rueck" aria-label="Rückfragen des Experten" onSubmit={(e) => { e.preventDefault(); if (fertig) onAntwort(rueckfragenAntwort(sichtbar.map((i) => fragen[i]), sichtbar.map(antwort))); }}>
       <div className="o-rueck-kopf">
         <strong>Rückfragen</strong>
-        <span aria-live="polite">{beantwortet} von {fragen.length} beantwortet</span>
+        <span aria-live="polite">{beantwortet} von {sichtbar.length} beantwortet</span>
       </div>
-      {fragen.map((f, i) => (
+      {fragen.map((f, i) => !gilt(i) ? null : (
         <div key={f.frage} className="o-rueck-frage">
           <div className="o-rueck-titel" id={`o-rueck-${i}`}>
-            <span className="o-rueck-nr" aria-hidden="true">{i + 1}</span>
+            <span className="o-rueck-nr" aria-hidden="true">{sichtbar.indexOf(i) + 1}</span>
             <span>{f.frage}</span>
             {f.optional && <span className="o-rueck-tag">optional</span>}
           </div>

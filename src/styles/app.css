@@ -336,7 +336,7 @@ a.tile:hover .tile-go svg { transform: translateX(5px); }
 .o-chat-folgen.start { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 560px) { .o-chat-folgen, .o-chat-folgen.start { padding-left: 0; grid-template-columns: 1fr; } }
 /* Rückfragen des Experten: Karte mit Vorschlägen, eigener Antwort und Abbrechen */
-.o-rueck { display: grid; gap: 0; flex-shrink: 0; margin-block: 4px 8px; margin-left: 44px; width: auto; border: 1px solid var(--app-line); border-radius: 12px; background: var(--app-bg); box-shadow: 0 1px 2px color-mix(in srgb, var(--app-ink) 6%, transparent); overflow: hidden; }
+.o-rueck { display: grid; gap: 0; flex-shrink: 0; margin-block: 4px 8px; margin-left: 44px; width: min(calc(100% - 44px), 760px); border: 1px solid var(--app-line); border-radius: 12px; background: var(--app-bg); box-shadow: 0 1px 2px color-mix(in srgb, var(--app-ink) 6%, transparent); overflow: hidden; }
 .o-rueck.wartet { display: flex; align-items: center; gap: 10px; padding: 12px 16px; font-size: 14px; color: var(--app-muted); }
 .o-rueck-kopf { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 11px 18px; background: var(--app-soft); border-bottom: 1px solid var(--app-line); font-size: 13px; }
 .o-rueck-kopf strong { font-size: 13px; font-weight: 650; letter-spacing: .02em; text-transform: uppercase; }
@@ -355,7 +355,7 @@ a.tile:hover .tile-go svg { transform: translateX(5px); }
 .o-rueck-hinweis { font-size: 12.5px; color: var(--app-muted); }
 .o-rueck-aktionen { display: flex; gap: 8px; margin-left: auto; }
 .o-rueck-aktionen .o-btn:disabled { opacity: .5; cursor: not-allowed; }
-@media (max-width: 560px) { .o-rueck { margin-left: 0; } .o-rueck-optionen { padding-left: 0; } .o-rueck-text { width: 100%; margin-left: 0; } }
+@media (max-width: 560px) { .o-rueck { margin-left: 0; width: 100%; } .o-rueck-optionen { padding-left: 0; } .o-rueck-text { width: 100%; margin-left: 0; } }
 .o-chat-karte { text-align: left; font: inherit; font-size: 13.5px; line-height: 1.4; max-width: 100%; padding: 8px 12px; border: 1px solid var(--app-line); border-radius: 12px; background: var(--app-bg); color: inherit; cursor: pointer; transition: border-color .15s, background-color .15s, box-shadow .15s; }
 .o-chat-folgen.start .o-chat-karte { font-size: 14px; padding: 12px 14px; min-height: 54px; box-shadow: 0 1px 2px color-mix(in srgb, var(--app-ink) 6%, transparent); }
 .o-chat-karte:hover { border-color: var(--app-accent); background: var(--app-soft); }
