@@ -12,11 +12,11 @@ const MAX_OPTION = 80;
 
 export type Rueckfrage = { frage: string; optionen: string[] };
 
-/** Regel für den Experten (wird an die Rolle gehängt, wenn der Chat Folgefragen anbietet) */
-export const RUECKFRAGEN_REGEL = `Rückfragen: Brauchst du Angaben, bevor du sinnvoll antworten kannst, schreibe NUR einen kurzen Satz (höchstens 15 Wörter, keine Erklärung, keine Quellen, noch keine fachliche Antwort) und danach pro Frage eine eigene Zeile: ${MARKE} <Frage> :: <Option 1> | <Option 2> | <Option 3>. Jede Frage fragt genau eine Sache: keine zwei Fragen in einer, kein „Falls …“ oder „Wenn …“; hängt eine Frage von einer Antwort ab, stellst du sie erst in der nächsten Runde. Gib Optionen vor, wann immer es sinnvolle Auswahlmöglichkeiten gibt (2 bis ${MAX_OPTIONEN}, kurz, ohne „Sonstiges“, eigene Antworten bietet der Chat selbst an); nur bei echten Freitext-Angaben wie Namen schreibe ${MARKE} <Frage> ohne „::“. Höchstens ${MAX_RUECKFRAGEN} Rückfragen. Mit Rückfragen schreibst du keine FOLGEFRAGEN-Zeile. Die Person beantwortet sie über Karten, du bekommst die Antworten als nächste Nachricht.`;
+/** Regel für den Experten (gilt für jeden Chat mit „Rückfragen als Karten“; mitFolgen: der Chat bietet auch Folgefragen an) */
+export const rueckfragenRegel = (mitFolgen: boolean) => `Rückfragen: Brauchst du Angaben, bevor du sinnvoll antworten kannst, schreibe NUR einen kurzen Satz (höchstens 15 Wörter, keine Erklärung, keine Quellen, noch keine fachliche Antwort) und danach pro Frage eine eigene Zeile: ${MARKE} <Frage> :: <Option 1> | <Option 2> | <Option 3>. Jede Frage fragt genau eine Sache: keine zwei Fragen in einer, kein „Falls …“ oder „Wenn …“; hängt eine Frage von einer Antwort ab, stellst du sie erst in der nächsten Runde. Frage nie nach etwas, das im Gespräch schon beantwortet wurde oder sich aus dem Verlauf ergibt. Gib Optionen vor, wann immer es sinnvolle Auswahlmöglichkeiten gibt (2 bis ${MAX_OPTIONEN}, kurz, ohne „Sonstiges“, eigene Antworten bietet der Chat selbst an); nur bei echten Freitext-Angaben wie Namen schreibe ${MARKE} <Frage> ohne „::“. Höchstens ${MAX_RUECKFRAGEN} Rückfragen.${mitFolgen ? " Mit Rückfragen schreibst du keine FOLGEFRAGEN-Zeile." : ""} Die Person beantwortet sie über Karten, du bekommst die Antworten als nächste Nachricht.`;
 
 /** Erinnerung für Folgefragen im laufenden Gespräch, wo die Rolle nicht noch einmal mitgeht */
-export const RUECKFRAGEN_ERINNERUNG = `(Rückfragen wie vereinbart als Zeilen ${MARKE} <Frage> :: <Option 1> | <Option 2>.)`;
+export const RUECKFRAGEN_ERINNERUNG = `(Rückfragen wie vereinbart als Zeilen ${MARKE} <Frage> :: <Option 1> | <Option 2>, je Frage eine Sache, nichts fragen, was schon beantwortet ist.)`;
 
 const ZEILE = /^[ \t]*(?:[*_#>-]+[ \t]*)?(?:\*\*|__)?R(?:Ü|UE)CKFRAGE:?(?:\*\*|__)?:?[ \t]*(.*)$/i;
 const sauber = (s: string) => s.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").replace(/^[„"“'»«\s]+|[“"'»«\s*_]+$/g, "").trim();

@@ -176,7 +176,7 @@ Antworte auf Deutsch. Bei Rückfragen beziehst du dich auf den Verlauf.`,
   });
   app.blocks = [neueSeite("Chat", [
     { id: "cra-b1", type: "heading", props: { text: "Fachexperte Cyber Resilience Act", level: 1, align: "left", color: "" } },
-    { id: "cra-b2", type: "chat", props: { titel: "CRA-Experte", quelle: "cra-s1", begruessung: "Ich beantworte Fragen zum Cyber Resilience Act ausschließlich aus den hinterlegten Unterlagen und nenne die Quelle. Was dort nicht steht, sage ich. Was möchtest du wissen?", platzhalter: "z. B. Welche Pflichten gelten für Hersteller ab wann?", folgefragen: false, autostart: false } },
+    { id: "cra-b2", type: "chat", props: { titel: "CRA-Experte", quelle: "cra-s1", begruessung: "Ich beantworte Fragen zum Cyber Resilience Act ausschließlich aus den hinterlegten Unterlagen und nenne die Quelle. Was dort nicht steht, sage ich. Was möchtest du wissen?", platzhalter: "z. B. Welche Pflichten gelten für Hersteller ab wann?", folgefragen: false, rueckfragen: true, autostart: false } },
   ])];
   return app;
 }

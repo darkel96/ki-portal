@@ -85,6 +85,7 @@ export const PropsSchemas = {
     begruessung: z.string().max(600).default("Was möchtest du wissen?").describe("erste Nachricht des Experten"),
     platzhalter: z.string().max(120).default("Frage stellen …"),
     folgefragen: z.boolean().default(false).describe("Unter jeder Antwort und der Eröffnung drei bis vier klickbare Folgefragen als Karten; der Experte liefert sie in einer letzten Zeile mit"),
+    rueckfragen: z.boolean().default(true).describe("Braucht der Experte Angaben, stellt er seine Rückfragen als Karte mit Auswahl, eigener Antwort und Abbrechen; unabhängig von den Folgefragen"),
     autostart: z.boolean().default(false).describe("Beim Öffnen und bei „Neu beginnen“ eröffnet der Experte das Gespräch selbst (Abschnitt START seiner Rolle) statt der festen Begrüßung; kostet je Öffnen eine KI-Anfrage"),
   }),
   postfach: z.object({
