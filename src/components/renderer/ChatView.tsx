@@ -22,6 +22,7 @@ import { letzteMessung } from "@/lib/ki/copilot";
 import { messungMelden } from "@/lib/dienst";
 import { glaetterNeu } from "@/lib/glaetter";
 import { diagrammTeile } from "@/lib/diagrammquelle";
+import { DiagrammVorschau, Platzhalter } from "./DiagrammVorschau";
 import { zeitenText, type Zeiten } from "@/lib/zeiten";
 import { FOLGEFRAGEN_ERINNERUNG, FOLGEFRAGEN_REGEL, FOLGEFRAGEN_START, folgefragenAus, ohneFolgefragenZeile } from "@/lib/folgefragen";
 
@@ -473,7 +474,7 @@ export function ChatView({ app, b, mode }: { app: App; b: Extract<Block, { type:
             {n.simulation !== undefined
               ? <><p className="o-muted">Simulation: Diese Anfrage würde an die zentrale KI-Anbindung gehen.</p><pre className="code o-sim">{n.simulation}</pre></>
               : n.von === "experte"
-                ? <>{n.text ? (laeuft && i === verlauf.length - 1 ? diagrammTeile(n.text).map((t, k) => (t.wartet ? <div key={k} className="o-diagramm-wartet" role="status"><span className="o-punkte" aria-hidden="true"><i /><i /><i /></span>Diagramm wird gezeichnet …</div> : <Md key={k} text={t.text} />)) : <Md text={n.text} />) : <p className="o-muted"><span className="o-punkte" aria-hidden="true"><i /><i /><i /></span>{stand || "Denkt nach …"}</p>}{laeuft && i === verlauf.length - 1 && !!n.text && <span className="o-chat-puls" aria-hidden="true" />}{quellenHinweis(n, i)}{download(n, i)}{feedback(n, i)}{nachbessern(n, i)}{diagnose(n, i)}</>
+                ? <>{n.text ? (laeuft && i === verlauf.length - 1 ? diagrammTeile(n.text).map((t, k) => (t.wartet ? (t.bild ? <DiagrammVorschau key={k} art={t.bild.art} code={t.bild.code} /> : <Platzhalter key={k} />) : <Md key={k} text={t.text} />)) : <Md text={n.text} />) : <p className="o-muted"><span className="o-punkte" aria-hidden="true"><i /><i /><i /></span>{stand || "Denkt nach …"}</p>}{laeuft && i === verlauf.length - 1 && !!n.text && <span className="o-chat-puls" aria-hidden="true" />}{quellenHinweis(n, i)}{download(n, i)}{feedback(n, i)}{nachbessern(n, i)}{diagnose(n, i)}</>
                 : <>
                     <p>{n.text}</p>
                     {!!n.anhaenge?.length && <ul className="o-chat-anhaenge" aria-label="Anhänge">

@@ -40,15 +40,18 @@ export function diagrammArt(sprache: string, text: string): "mermaid" | "svg" | 
  * zu einem Platzhalter, damit während des Schreibens nicht der Quelltext erscheint. Das Diagramm selbst zeichnet der
  * Chat, sobald die Antwort fertig ist.
  */
-export function diagrammTeile(text: string): { text: string; wartet: boolean }[] {
-  const teile: { text: string; wartet: boolean }[] = [];
+export type TextTeil = { text: string; wartet: boolean; bild?: { art: "mermaid" | "svg"; code: string } };
+export function diagrammTeile(text: string): TextTeil[] {
+  const teile: TextTeil[] = [];
   const re = /(^|\n)```([^\n]*)\n([\s\S]*?)(?:\n```[ \t]*(?=\n|$)|$)/g;
   let ab = 0, m: RegExpExecArray | null;
   while ((m = re.exec(text))) {
-    if (!diagrammQuelle(m[2].trim().toLowerCase(), m[3])) continue;
+    const q = diagrammQuelle(m[2].trim().toLowerCase(), m[3]);
+    if (!q) continue;
+    const geschlossen = /\n```[ \t]*$/.test(m[0]);
     const von = m.index + m[1].length;
     if (von > ab) teile.push({ text: text.slice(ab, m.index), wartet: false });
-    teile.push({ text: "", wartet: true });
+    teile.push({ text: "", wartet: true, bild: geschlossen && q.art !== "drawio" ? { art: q.art, code: q.code } : undefined });
     ab = m.index + m[0].length;
     if (m[0].length === 0) re.lastIndex++;
   }
