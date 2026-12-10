@@ -19,7 +19,7 @@ function mermaid(): Promise<Mermaid> {
       themeVariables: { primaryColor: "#eaf1ff", primaryBorderColor: "#7d9fdc", primaryTextColor: "#00050d", secondaryColor: "#f0eeea", tertiaryColor: "#fbfaf9", lineColor: "#8a857e", clusterBkg: "#fbfaf9", clusterBorder: "#c9c4bc", edgeLabelBackground: "#ffffff", fontSize: "16px" },
       themeCSS: ".node rect, .node path { rx: 10px; ry: 10px; } .edgeLabel { font-size: 13px; font-weight: 600; }",
       // Breite Kästen statt schmaler Textsäulen, großzügige Abstände
-      flowchart: { htmlLabels: false, useMaxWidth: true, curve: "step", padding: 18, nodeSpacing: 50, rankSpacing: 50, wrappingWidth: 400 },
+      flowchart: { htmlLabels: false, useMaxWidth: true, curve: "bumpY", padding: 18, nodeSpacing: 50, rankSpacing: 50, wrappingWidth: 400 },
     });
     return m;
   });
