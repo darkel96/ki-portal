@@ -186,3 +186,27 @@ test("Rückfragen: eine Frage mit „wenn“ erscheint nur bei der passenden fr�
   expect(prompts[3]).toContain("- Welcher Kunde? → Printus");
   expect(prompts[3]).toContain("- In welchem Land? → keine Angabe");
 });
+
+test("Rückfragen: wächst die Karte, bleiben die Knöpfe im Bild", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  await page.setViewportSize({ width: 1440, height: 640 });
+  const text = "Ich brauche Angaben.\nRÜCKFRAGE: Produkt oder Kundenprojekt? :: Produkt | Kundenprojekt\nRÜCKFRAGE: Wie heißt es?\nRÜCKFRAGE (wenn 1 = Kundenprojekt): Liefert Körber das Gesamtsystem? :: Ja | Nein | Noch unklar\nRÜCKFRAGE (wenn 1 = Kundenprojekt): Welcher Kunde?";
+  await kiNachbau(page, [text]);
+  await page.goto("/app/rueck-app");
+  const chat = page.locator(".o-chat");
+  await chat.getByLabel("Frage", { exact: true }).fill("Los");
+  await chat.getByRole("button", { name: "Senden" }).click();
+  const karte = chat.getByRole("form", { name: "Rückfragen des Experten" });
+  await expect(karte).toBeVisible();
+  const knopfImBild = async () => {
+    const k = await karte.getByRole("button", { name: "Antworten" }).boundingBox();
+    const e = await chat.locator(".o-chat-eingabe").boundingBox();
+    return !!k && !!e && k.y + k.height <= e.y + 1;
+  };
+  await expect.poll(knopfImBild).toBe(true);
+  await karte.getByRole("radio", { name: "Kundenprojekt" }).click();   // zwei Fragen kommen dazu
+  await expect(karte.getByText("Welcher Kunde?")).toBeVisible();
+  await expect.poll(knopfImBild).toBe(true);
+  await karte.getByRole("radio", { name: "Eigene Antwort …" }).first().click();   // ein Textfeld kommt dazu
+  await expect.poll(knopfImBild).toBe(true);
+});
