@@ -23,6 +23,8 @@ import { messungMelden } from "@/lib/dienst";
 import { glaetterNeu } from "@/lib/glaetter";
 import { diagrammTeile } from "@/lib/diagrammquelle";
 import { abschnitte } from "@/lib/abschnitte";
+import { RUECKFRAGEN_ERINNERUNG, RUECKFRAGEN_REGEL, ohneRueckfragenZeilen, rueckfragenAus, type Rueckfrage } from "@/lib/rueckfragen";
+import { RueckfrageKarte } from "./RueckfrageKarte";
 import { feinjustierungErinnerung } from "@/lib/agentenlogik";
 import { brauchtBibliothek, mitBibliotheksAgenten } from "@/lib/agenten";
 import { zeitenText, type Zeiten } from "@/lib/zeiten";
@@ -40,6 +42,8 @@ type Nachricht = { von: "mensch" | "experte"; text: string; simulation?: string;
   zeiten?: Zeiten;
   /** Folgefragen, die der Experte vorschlägt (Karten unter der letzten Antwort) */
   folgen?: string[];
+  /** Rückfragen des Experten (Karte mit Auswahl und eigener Antwort); rueckZu = abgebrochen */
+  rueck?: Rueckfrage[]; rueckZu?: boolean;
   /** Lernschicht: Daumen gegeben („schlecht“ wartet auf den Kommentar), „gesendet“ = abgelegt; vermerk = Antwort ohne Fundstelle */
   bewertung?: Bewertung | "gesendet"; vermerk?: boolean; gut?: boolean;
   /** Antwort aus den häufigen Fragen (ohne KI); gemerkt = als häufige Frage vorgeschlagen */
@@ -267,7 +271,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
     // Suchtext für die Wissensquellen: die Frage, davor die letzten beiden Fragen der Person als Zusammenhang („was beinhaltet er“)
     const suche = opts.start ? step.name : [...bisher.filter((n) => n.von === "mensch").slice(-2).map((n) => n.text), f].join(" | ");
     const folgen = b.props.folgefragen;
-    const mitRegel = (rolle: string) => `${rolle.trim()}\n\n${NACHSCHLAGEN_REGEL}${folgen ? `\n\n${FOLGEFRAGEN_REGEL}` : ""}`;
+    const mitRegel = (rolle: string) => `${rolle.trim()}\n\n${NACHSCHLAGEN_REGEL}${folgen ? `\n\n${FOLGEFRAGEN_REGEL}\n\n${RUECKFRAGEN_REGEL}` : ""}`;
     // Im weitergeführten Gespräch kennt Copilot die Rolle nur von der ersten Nachricht: Regeln der Feinjustierung bei jeder Frage wiederholen
     const regeln = () => { const r = gespraech.current ? feinjustierungErinnerung(step.rolle) : ""; return r ? `\n\n${r}` : ""; };
     const mitAnhang = (prompt: string, a: Anhang[]) => (a.length ? `${prompt.trim()}\n\n${anhangText(a)}` : prompt);
@@ -301,7 +305,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
     // Folgefrage im weitergeführten Gespräch: nur die Frage, neue Anhänge und passende Auszüge, keine Rolle und kein Verlauf
     const kurz = async () => {
       const ctx = { ...kontext(app, run.werte, run.files), frage: frageText, verlauf: "" };
-      const chatStep = { ...step, rolle: mitRegel(step.rolle), prompt: mitAnhang(`Frage: ${frageText}${regeln()}${folgen ? `\n\n${FOLGEFRAGEN_ERINNERUNG}` : ""}`, neu), format: "markdown" as const, quellen: [...step.quellen, ...linkQuellen(f)] };
+      const chatStep = { ...step, rolle: mitRegel(step.rolle), prompt: mitAnhang(`Frage: ${frageText}${regeln()}${folgen ? `\n\n${FOLGEFRAGEN_ERINNERUNG} ${RUECKFRAGEN_ERINNERUNG}` : ""}`, neu), format: "markdown" as const, quellen: [...step.quellen, ...linkQuellen(f)] };
       const req = await vorbereiten(app, chatStep, ctx, run.files, c.signal, (m) => setStand(m), suche);
       return { ...req, system: "", bilder: bilderVon(neu) };
     };
@@ -313,7 +317,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
       setzeAntwort({ diagnose: { suche: req.diagnose?.suche ?? "", gelesen: !!req.diagnose?.gelesen, auszuege: req.diagnose?.auszuege ?? [], hausregeln: /Hausregeln und Kontext/.test(req.system), gespraech: !!gespraech.current, system: req.system.length } });
       setStand(req.bilder?.length ? "Bilder werden übergeben\u00a0…" : "");
       // Eine „NACHSCHLAGEN:“-Zeile ist keine Antwort und wird nicht angezeigt
-      return kiSenden(req, c.signal, (t) => { if (!c.signal.aborted && !NACHSCHLAGEN.test(t.trim().slice(0, 40))) { bisherText = folgen ? ohneFolgefragenZeile(t) : t; if (z.bisErstes === null && t.trim()) z.bisErstes = performance.now() - t0; if (t.trim()) { const jetzt = performance.now(); if (z.zuletzt !== null) z.pause = Math.max(z.pause, jetzt - z.zuletzt); z.zuletzt = jetzt; } zeigeBald(bisherText); } }, { gespraech: gespraech.current ?? undefined, onGespraech: (id) => { gespraech.current = id; } });
+      return kiSenden(req, c.signal, (t) => { if (!c.signal.aborted && !NACHSCHLAGEN.test(t.trim().slice(0, 40))) { bisherText = folgen ? ohneFolgefragenZeile(ohneRueckfragenZeilen(t)) : t; if (z.bisErstes === null && t.trim()) z.bisErstes = performance.now() - t0; if (t.trim()) { const jetzt = performance.now(); if (z.zuletzt !== null) z.pause = Math.max(z.pause, jetzt - z.zuletzt); z.zuletzt = jetzt; } zeigeBald(bisherText); } }, { gespraech: gespraech.current ?? undefined, onGespraech: (id) => { gespraech.current = id; } });
     };
     try {
       let text: string;
@@ -335,14 +339,15 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
       await abbrechbar(glatt.ausschreiben(), c.signal);   // Rest zügig ausschreiben, dann erst die fertige Antwort mit Quellen und Karten setzen
       taktStop();
       gesendet.current = [...gesendet.current, ...neu];
-      const { text: sauber, fragen } = folgen ? folgefragenAus(text) : { text, fragen: [] as string[] };
+      const rueck = folgen ? rueckfragenAus(text) : { text, fragen: [] as Rueckfrage[] };
+      const { text: sauber, fragen } = folgen ? folgefragenAus(rueck.text) : { text, fragen: [] as string[] };
       const cm = kiModus() === "copilot" ? letzteMessung : null;
       const zeiten: Zeiten = {
         art: z.art, eroeffnung: !!opts.start, bisErstes: z.bisErstes, vorbereitung: z.vorbereitung, anmeldung: cm?.anmeldung ?? null, gespraech: cm?.gespraech ?? null,
         ersteCopilot: cm?.ersteZeichen ?? null, schreiben: cm ? cm.antwort - (cm.ersteZeichen ?? 0) : null, vorrat: !!cm?.ausVorrat, durchlaeufe: z.durchlaeufe,
         gesamt: performance.now() - t0, zeichenAntwort: sauber.length, zeichenAuszuege: z.auszuege, zeichenAnweisung: z.anweisung, laengstePause: z.zuletzt !== null ? z.pause : null,
       };
-      setzeAntwort({ text: linksBenennen(quellenVerlinken(verweiseAufloesen(sauber), linkverzeichnis.current), linkverzeichnis.current), folgen: fragen, zeiten });
+      setzeAntwort({ text: linksBenennen(quellenVerlinken(verweiseAufloesen(sauber), linkverzeichnis.current), linkverzeichnis.current), folgen: rueck.fragen.length ? [] : fragen, rueck: rueck.fragen.length ? rueck.fragen : undefined, zeiten });
       messungMelden({ app: app.id, ...zeiten });
     } catch (e) {
       taktStop();
@@ -507,6 +512,10 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
                   </>}
           </div>
         ))}
+        {!laeuft && (verlauf[verlauf.length - 1]?.rueck?.length ?? 0) > 0 && !verlauf[verlauf.length - 1].rueckZu && (
+          <RueckfrageKarte key={verlauf.length} fragen={verlauf[verlauf.length - 1].rueck!} onAntwort={(text) => void senden({ text })}
+            onAbbrechen={() => { setVerlauf((alt) => alt.map((x, k) => (k === alt.length - 1 ? { ...x, rueckZu: true } : x))); eingabe.current?.focus(); }} />
+        )}
         {!laeuft && (verlauf[verlauf.length - 1]?.folgen?.length ?? 0) > 0 && (
           <div className={`o-chat-folgen${verlauf.length === 1 && verlauf[0].start ? " start" : ""}`} role="group" aria-label="Vorschläge für die nächste Frage">
             {verlauf[verlauf.length - 1].folgen!.map((q) => <button key={q} type="button" className="o-chat-karte" onClick={() => void senden({ text: q })}>{q}</button>)}
