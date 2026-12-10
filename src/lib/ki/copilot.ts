@@ -16,6 +16,11 @@ const GRAPH = `${KI_CONFIG.graph}/beta/copilot/conversations`;
 const VORRAT_MS = 5 * 60_000;
 
 /** Dauer der einzelnen Phasen des letzten Aufrufs (für „Verbindung testen“ und die Fehlersuche). */
+/**
+ * Copilot lässt den Stream nach der letzten Textänderung oft noch Sekunden offen. Ist die Antwort laut pruefen vollständig und
+ * ändert sich ruheMs lang nichts mehr, gilt sie als fertig: Der Stream wird beendet, statt auf sein Ende zu warten.
+ */
+export type FertigPruefung = { pruefen: (text: string) => boolean; ruheMs: number };
 export type Messung = { anmeldung: number; gespraech: number; ersteZeichen: number | null; antwort: number; gestreamt: boolean; ausVorrat: boolean };
 export let letzteMessung: Messung | null = null;
 /** Letzte Rohantwort von Graph, zum Prüfen der Antwortqualität (KI-Menü → Technische Angaben). */
@@ -213,7 +218,7 @@ export function gemeinsamerAnfang(a: string, b: string): number {
  * ausgabe.roh: die letzte vollständige Rohnachricht, für den Aufrufer selbst (im Hub-Dienst nie über die gemeinsame
  * Variable letzteRohantwort, die gleichzeitige Aufrufe anderer Personen überschreiben).
  */
-export async function streamLesen(res: Response, frage: string, onTeil: (t: string) => void, start: number, messung: Partial<Messung>, wach: () => void = () => {}, ausgabe?: { roh: string }): Promise<string> {
+export async function streamLesen(res: Response, frage: string, onTeil: (t: string) => void, start: number, messung: Partial<Messung>, wach: () => void = () => {}, ausgabe?: { roh: string }, fertig?: FertigPruefung): Promise<string> {
   if (!res.body || !/event-stream/i.test(res.headers.get("content-type") ?? "")) {
     const roh = await res.text();
     letzteRohantwort = roh;
@@ -222,6 +227,7 @@ export async function streamLesen(res: Response, frage: string, onTeil: (t: stri
   }
   const leser = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let puffer = "", text = "", roh = "";
+  let fertigTimer: ReturnType<typeof setTimeout> | undefined;
   /** Erste Fassung, sobald Copilot eine Zweitfassung anhängt: weitere Momentaufnahmen enthalten beide, gezeigt wird die zweite */
   let erste = "";
   const ereignis = (block: string) => {
@@ -253,7 +259,12 @@ export async function streamLesen(res: Response, frage: string, onTeil: (t: stri
     else text = t;   // umgeschriebener Gesamttext
     if (text === vorher) return;
     messung.ersteZeichen ??= performance.now() - start;
-    onTeil(wiederholungenEntfernen(text));
+    const gezeigt = wiederholungenEntfernen(text);
+    onTeil(gezeigt);
+    if (fertig) {
+      clearTimeout(fertigTimer);
+      fertigTimer = fertig.pruefen(gezeigt) ? setTimeout(() => { void leser.cancel().catch(() => {}); }, fertig.ruheMs) : undefined;
+    }
   };
   for (;;) {
     const { done, value } = await leser.read();
@@ -263,6 +274,7 @@ export async function streamLesen(res: Response, frage: string, onTeil: (t: stri
     bloecke.forEach(ereignis);
     if (done) break;
   }
+  clearTimeout(fertigTimer);
   letzteRohantwort = roh;
   if (ausgabe) ausgabe.roh = roh;
   return text;
@@ -285,6 +297,8 @@ export async function copilotFragen(frage: string, opts: {
    * schnitt den Anfang ab („{“ und „[“ fehlten).
    */
   json?: boolean;
+  /** Antwort früh abschließen, sobald sie vollständig ist und sich nichts mehr tut (Chat mit Karten) */
+  fertig?: FertigPruefung;
 } = {}): Promise<string> {
   const t0 = performance.now();
   const messung: Partial<Messung> = { ersteZeichen: null, ausVorrat: false };
@@ -320,7 +334,7 @@ export async function copilotFragen(frage: string, opts: {
     if (!streamingAus) {
       try {
         messung.gestreamt = true;
-        return await anfrage(`${url}/chatOverStream`, body, token, opts.signal, (res, wach) => streamLesen(res, frage, opts.onTeil ?? (() => {}), t2, messung, wach, ausgabe), "text/event-stream", KI_CONFIG.timeoutMs, ersteFrist);
+        return await anfrage(`${url}/chatOverStream`, body, token, opts.signal, (res, wach) => streamLesen(res, frage, opts.onTeil ?? (() => {}), t2, messung, wach, ausgabe, opts.fertig), "text/event-stream", KI_CONFIG.timeoutMs, ersteFrist);
       } catch (e) {
         // Bietet der Tenant kein Streaming an, dauerhaft auf /chat ausweichen
         if (!(e instanceof GraphFehler) || ![400, 404, 405, 501].includes(e.status)) throw e;

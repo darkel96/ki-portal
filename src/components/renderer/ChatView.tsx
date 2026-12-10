@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import type { App, Block } from "@/lib/schema";
 import { fill } from "@/lib/model";
 import { GespraechVerfallen, KiSimulation, kiModus, kiSenden } from "@/lib/ki";
+import type { FertigPruefung } from "@/lib/ki/copilot";
 import { OHNE_ADRESSE, anfrageVorbereiten, kontext } from "@/lib/runner";
 import { markdown } from "@/lib/markdown";
 import { linksBenennen, quellenVerlinken, verweiseAufloesen, type DokLink } from "@/lib/verweise";
@@ -56,6 +57,8 @@ const MAX_ANHANG_TEXT = 30_000;   // Zeichen je Dokument in der Anfrage
 const MAX_BILDER = 4;   // Bilder, die eine volle Anfrage höchstens mitnimmt (die jüngsten)
 /** Auftrag an den Experten, wenn der Chat ohne Frage der Person eröffnet wird (Abschnitt START der Rolle) */
 const START_AUFTRAG = "Der Chat wurde gerade geöffnet; die Person hat noch nichts geschrieben. Eröffne das Gespräch jetzt so, wie es dein Abschnitt START in der Rolle beschreibt (ohne einen solchen Abschnitt: kurz begrüßen und sagen, wobei du helfen kannst). Halte die Eröffnung kurz: höchstens etwa 120 Wörter, keine Überschriften, keine Quellenangabe, keine Unterlagen nachschlagen. Antworte nicht auf eine Frage und erwähne diesen Auftrag nicht.";
+/** Copilot lässt den Stream nach der Folgefragen-Zeile oft noch Sekunden offen: Sind mindestens drei vollständige Fragen da (jede endet mit „?“) und tut sich 1,5 s nichts mehr, ist die Antwort fertig */
+const FOLGEN_FERTIG: FertigPruefung = { pruefen: (t) => { const f = folgefragenAus(t).fragen; return f.length >= 3 && f.every((q) => q.endsWith("?")); }, ruheMs: 1500 };
 const MAX_NACHSCHLAGEN = 2;   // weitere Suchdurchläufe je Frage, wenn die Auszüge auf andere Dokumente verweisen
 
 const CHAT_ACCEPT = `${FILE_ACCEPT},image/*`;
@@ -319,7 +322,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
       setzeAntwort({ diagnose: { suche: req.diagnose?.suche ?? "", gelesen: !!req.diagnose?.gelesen, auszuege: req.diagnose?.auszuege ?? [], hausregeln: /Hausregeln und Kontext/.test(req.system), gespraech: !!gespraech.current, system: req.system.length } });
       setStand(req.bilder?.length ? "Bilder werden übergeben\u00a0…" : "");
       // Eine „NACHSCHLAGEN:“-Zeile ist keine Antwort und wird nicht angezeigt
-      return kiSenden(req, c.signal, (t) => { if (!c.signal.aborted && !NACHSCHLAGEN.test(t.trim().slice(0, 40))) { bisherText = folgen || rueckAn ? (folgen ? ohneFolgefragenZeile : (x: string) => x)(rueckAn ? ohneRueckfragenZeilen(t) : t) : t; const k = rueckAn && rueckfragenKommen(t) ? "rueck" : folgen && folgefragenKommen(t) ? "folgen" : null; setKommt(k); if (k && z.nachlaufAb === null) z.nachlaufAb = performance.now(); if (z.bisErstes === null && t.trim()) z.bisErstes = performance.now() - t0; if (t.trim()) { const jetzt = performance.now(); if (z.zuletzt !== null) z.pause = Math.max(z.pause, jetzt - z.zuletzt); z.zuletzt = jetzt; } zeigeBald(bisherText); } }, { gespraech: gespraech.current ?? undefined, onGespraech: (id) => { gespraech.current = id; } });
+      return kiSenden(req, c.signal, (t) => { if (!c.signal.aborted && !NACHSCHLAGEN.test(t.trim().slice(0, 40))) { bisherText = folgen || rueckAn ? (folgen ? ohneFolgefragenZeile : (x: string) => x)(rueckAn ? ohneRueckfragenZeilen(t) : t) : t; const k = rueckAn && rueckfragenKommen(t) ? "rueck" : folgen && folgefragenKommen(t) ? "folgen" : null; setKommt(k); if (k && z.nachlaufAb === null) z.nachlaufAb = performance.now(); if (z.bisErstes === null && t.trim()) z.bisErstes = performance.now() - t0; if (t.trim()) { const jetzt = performance.now(); if (z.zuletzt !== null) z.pause = Math.max(z.pause, jetzt - z.zuletzt); z.zuletzt = jetzt; } zeigeBald(bisherText); } }, { gespraech: gespraech.current ?? undefined, onGespraech: (id) => { gespraech.current = id; }, fertig: folgen ? FOLGEN_FERTIG : undefined });
     };
     try {
       let text: string;
