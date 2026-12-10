@@ -7,6 +7,7 @@
 import DOMPurify from "dompurify";
 import { saveFile } from "./files";
 import { slug } from "./model";
+import { diagrammOeffnen } from "./diagrammAnsicht";
 
 type Mermaid = typeof import("mermaid").default;
 let mermaidLaden: Promise<Mermaid> | null = null;
@@ -283,6 +284,17 @@ function aktionen(fig: HTMLElement, svg: SVGSVGElement | null, quelle: { name: s
       knopf("draw.io", `${titel || "Diagramm"} als draw.io-Datei herunterladen`, () => saveFile(`${name}.drawio`, alsDrawio(svg, titel), "application/vnd.jgraph.mxfile")),
     );
   }
+  // Große Ansicht mit Zoom und Verschieben (auch per Klick auf das Bild)
+  let oeffnenKnopf: HTMLButtonElement | null = null;
+  if (svg) {
+    const oeffnen = () => { const d = svgDatei(svg); diagrammOeffnen(d.text, d.breite, d.hoehe, titel); };
+    const o = knopf("Öffnen", `${titel || "Diagramm"} in großer Ansicht öffnen`, oeffnen);
+    o.classList.add("o-diagramm-zoom");
+    leiste.prepend(o);
+    oeffnenKnopf = o;
+    const bild = fig.querySelector<HTMLElement>(".o-diagramm-bild");
+    if (bild) { bild.classList.add("o-diagramm-klick"); bild.title = "Klicken für die große Ansicht"; bild.addEventListener("click", oeffnen); }
+  }
   // Im Chat: zwischen kompakter und voller Größe umschalten
   if (svg && fig.closest(".o-chat")) {
     const gross = knopf("Größer", `${titel || "Diagramm"} größer anzeigen`, () => {
@@ -292,6 +304,7 @@ function aktionen(fig: HTMLElement, svg: SVGSVGElement | null, quelle: { name: s
     });
     gross.classList.add("o-diagramm-zoom");
     leiste.prepend(gross);
+    if (oeffnenKnopf) leiste.prepend(oeffnenKnopf);   // Reihenfolge: Öffnen, Größer, Herunterladen …
   }
   if (quelle) leiste.append(knopf(quelle.name, `${titel || "Diagramm"} als ${quelle.name} herunterladen`, () => saveFile(`${name}.${quelle.endung}`, quelle.text, "text/plain;charset=utf-8")));
   fig.append(leiste);
