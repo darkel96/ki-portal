@@ -23,7 +23,7 @@ import { messungMelden } from "@/lib/dienst";
 import { glaetterNeu } from "@/lib/glaetter";
 import { diagrammTeile } from "@/lib/diagrammquelle";
 import { abschnitte } from "@/lib/abschnitte";
-import { RUECKFRAGEN_ERINNERUNG, RUECKFRAGEN_REGEL, ohneRueckfragenZeilen, rueckfragenAus, type Rueckfrage } from "@/lib/rueckfragen";
+import { RUECKFRAGEN_ERINNERUNG, RUECKFRAGEN_REGEL, ohneRueckfragenZeilen, rueckfragenAus, rueckfragenKommen, type Rueckfrage } from "@/lib/rueckfragen";
 import { RueckfrageKarte } from "./RueckfrageKarte";
 import { feinjustierungErinnerung } from "@/lib/agentenlogik";
 import { brauchtBibliothek, mitBibliotheksAgenten } from "@/lib/agenten";
@@ -126,6 +126,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
   const [liest, setLiest] = useState(0);   // Anhänge, die gerade gelesen werden
   const [laeuft, setLaeuft] = useState(false);
   const [stand, setStand] = useState("");
+  const [rueckKommt, setRueckKommt] = useState(false);   // die Antwort enthält schon Rückfragen, die Karte folgt, sobald sie fertig ist
   const [hoert, setHoert] = useState(false);
   const ctl = useRef<AbortController | null>(null);
   const gespraech = useRef<string | null>(null);   // weitergeführtes Copilot-Gespräch
@@ -317,7 +318,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
       setzeAntwort({ diagnose: { suche: req.diagnose?.suche ?? "", gelesen: !!req.diagnose?.gelesen, auszuege: req.diagnose?.auszuege ?? [], hausregeln: /Hausregeln und Kontext/.test(req.system), gespraech: !!gespraech.current, system: req.system.length } });
       setStand(req.bilder?.length ? "Bilder werden übergeben\u00a0…" : "");
       // Eine „NACHSCHLAGEN:“-Zeile ist keine Antwort und wird nicht angezeigt
-      return kiSenden(req, c.signal, (t) => { if (!c.signal.aborted && !NACHSCHLAGEN.test(t.trim().slice(0, 40))) { bisherText = folgen ? ohneFolgefragenZeile(ohneRueckfragenZeilen(t)) : t; if (z.bisErstes === null && t.trim()) z.bisErstes = performance.now() - t0; if (t.trim()) { const jetzt = performance.now(); if (z.zuletzt !== null) z.pause = Math.max(z.pause, jetzt - z.zuletzt); z.zuletzt = jetzt; } zeigeBald(bisherText); } }, { gespraech: gespraech.current ?? undefined, onGespraech: (id) => { gespraech.current = id; } });
+      return kiSenden(req, c.signal, (t) => { if (!c.signal.aborted && !NACHSCHLAGEN.test(t.trim().slice(0, 40))) { bisherText = folgen ? ohneFolgefragenZeile(ohneRueckfragenZeilen(t)) : t; if (folgen) setRueckKommt(rueckfragenKommen(t)); if (z.bisErstes === null && t.trim()) z.bisErstes = performance.now() - t0; if (t.trim()) { const jetzt = performance.now(); if (z.zuletzt !== null) z.pause = Math.max(z.pause, jetzt - z.zuletzt); z.zuletzt = jetzt; } zeigeBald(bisherText); } }, { gespraech: gespraech.current ?? undefined, onGespraech: (id) => { gespraech.current = id; } });
     };
     try {
       let text: string;
@@ -358,6 +359,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
     } finally {
       taktStop();
       setStand("");
+      setRueckKommt(false);
       setLaeuft(false);
       ctl.current = null;
       eingabe.current?.focus();
@@ -402,9 +404,11 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
     void vorschlagEinreichen(app.id, vorschlagAnlegen(step.id, { art: "faq", frage: f.text, antwort: n.text, begruendung: "Im Chat als häufige Frage vorgeschlagen.", belege: 1, herkunft: "chat" }))
       .then(() => toast.success("Vorgeschlagen. Freigegeben wird es im Baukasten unter „Lernen“."), () => toast.error("Der Vorschlag konnte nicht gespeichert werden."));
   };
+  /** Antwort, die nur Rückfragen stellt und deren Karte noch offen ist: Daumen, Download und „Kürzer“ ergeben dort keinen Sinn */
+  const offeneRueck = (n: Nachricht) => !!n.rueck?.length && !n.rueckZu;
   /** Antwort als Datei: bei einer Dokument-Anfrage Word als Hauptknopf, sonst bei längeren oder gegliederten Antworten ein Menü */
   const download = (n: Nachricht, i: number) => {
-    if (n.start || !n.text.trim() || n.fehler || n.gestoppt || n.simulation !== undefined || (laeuft && i === verlauf.length - 1)) return null;
+    if (offeneRueck(n) || n.start || !n.text.trim() || n.fehler || n.gestoppt || n.simulation !== undefined || (laeuft && i === verlauf.length - 1)) return null;
     const frageText = verlauf[i - 1]?.von === "mensch" ? verlauf[i - 1].text : "";
     const dokument = DOKUMENT_FRAGE.test(frageText);
     if (!dokument && n.text.length < 400 && !/^#{1,3} |^\|.*\|/m.test(n.text)) return null;
@@ -444,7 +448,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
   };
   /** Daumen unter einer fertigen Antwort; nach „nicht hilfreich“ ein kurzer, freiwilliger Kommentar */
   const feedback = (n: Nachricht, i: number) => {
-    if (n.start || !app.id || !n.text.trim() || n.fehler || n.gestoppt || n.simulation !== undefined || (laeuft && i === verlauf.length - 1)) return null;
+    if (offeneRueck(n) || n.start || !app.id || !n.text.trim() || n.fehler || n.gestoppt || n.simulation !== undefined || (laeuft && i === verlauf.length - 1)) return null;
     return (
       <div className="o-chat-feedback">
         {n.faq && <span className="o-chat-faq">Gespeicherte Antwort{n.faq.datum ? ` vom ${new Date(n.faq.datum).toLocaleDateString("de-DE")}` : ""}, freigegeben.
@@ -467,7 +471,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
 
   /** Unter der letzten fertigen Antwort: neu schreiben lassen, kürzer, ausführlicher */
   const nachbessern = (n: Nachricht, i: number) => {
-    if (laeuft || i !== verlauf.length - 1 || n.von !== "experte" || n.start || n.faq || n.fehler || n.gestoppt || n.simulation !== undefined || !n.text.trim()) return null;
+    if (offeneRueck(n) || laeuft || i !== verlauf.length - 1 || n.von !== "experte" || n.start || n.faq || n.fehler || n.gestoppt || n.simulation !== undefined || !n.text.trim()) return null;
     const frageDavor = verlauf[i - 1]?.von === "mensch" ? verlauf[i - 1] : null;
     return (
       <div className="o-chat-nachbessern" role="group" aria-label="Antwort anpassen">
@@ -512,6 +516,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
                   </>}
           </div>
         ))}
+        {laeuft && rueckKommt && <div className="o-rueck wartet" role="status"><span className="o-punkte" aria-hidden="true"><i /><i /><i /></span>Rückfragen werden vorbereitet …</div>}
         {!laeuft && (verlauf[verlauf.length - 1]?.rueck?.length ?? 0) > 0 && !verlauf[verlauf.length - 1].rueckZu && (
           <RueckfrageKarte key={verlauf.length} fragen={verlauf[verlauf.length - 1].rueck!} onAntwort={(text) => void senden({ text })}
             onAbbrechen={() => { setVerlauf((alt) => alt.map((x, k) => (k === alt.length - 1 ? { ...x, rueckZu: true } : x))); eingabe.current?.focus(); }} />

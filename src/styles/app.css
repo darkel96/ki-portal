@@ -337,6 +337,7 @@ a.tile:hover .tile-go svg { transform: translateX(5px); }
 @media (max-width: 560px) { .o-chat-folgen, .o-chat-folgen.start { padding-left: 0; grid-template-columns: 1fr; } }
 /* Rückfragen des Experten: Karte mit Vorschlägen, eigener Antwort und Abbrechen */
 .o-rueck { display: grid; gap: 14px; padding: 14px 16px; margin-block: 4px 8px; margin-left: 44px; width: auto; border: 1px solid var(--app-line); border-radius: 14px; background: var(--app-soft); }
+.o-rueck.wartet { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--app-muted, inherit); }
 .o-rueck-frage { display: grid; gap: 8px; }
 .o-rueck-titel { font-size: 14px; font-weight: 600; line-height: 1.4; }
 .o-rueck-optionen { display: flex; flex-wrap: wrap; gap: 8px; }
