@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Check } from "lucide-react";
 import { rueckfragenAntwort, type Rueckfrage } from "@/lib/rueckfragen";
 
@@ -20,6 +20,13 @@ export function RueckfrageKarte({ fragen, onAntwort, onAbbrechen }: { fragen: Ru
   const beantwortet = sichtbar.filter((i) => !!antwort(i)).length;
   const offenePflicht = sichtbar.filter((i) => !fragen[i].optional && !antwort(i)).length;
   const fertig = offenePflicht === 0 && beantwortet > 0;
+  // Wächst die Karte (Frage kommt dazu, Textfeld für „Eigene Antwort“), bleiben die Knöpfe im Bild
+  const felder = sichtbar.filter(frei).length;
+  const fuss = useRef<HTMLDivElement>(null), erst = useRef(true);
+  useEffect(() => {
+    if (erst.current) { erst.current = false; return; }
+    fuss.current?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [sichtbar.length, felder]);
   const setzen = <T,>(liste: T[], i: number, v: T) => liste.map((x, k) => (k === i ? v : x));
   const hinweis = offenePflicht > 0 ? `Noch ${offenePflicht} ${offenePflicht === 1 ? "Pflichtangabe" : "Pflichtangaben"} offen` : sichtbar.some((i) => fragen[i].optional && !antwort(i)) ? "Optionale Fragen dürfen offen bleiben" : "";
   return (
@@ -51,7 +58,7 @@ export function RueckfrageKarte({ fragen, onAntwort, onAbbrechen }: { fragen: Ru
           )}
         </div>
       ))}
-      <div className="o-rueck-fuss">
+      <div className="o-rueck-fuss" ref={fuss}>
         <span className="o-rueck-hinweis" role="status">{hinweis}</span>
         <div className="o-rueck-aktionen">
           <button type="button" className="o-chat-knopf" onClick={onAbbrechen}>Abbrechen</button>
