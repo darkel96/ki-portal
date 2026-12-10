@@ -264,7 +264,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
     ctl.current = c;
     // Zeitmessung: Klick bis erstes Wort, Vorbereitung (Quellen lesen), Copilot-Phasen, gesamt
     const t0 = performance.now();
-    const z = { vorbereitung: 0, bisErstes: null as number | null, durchlaeufe: 0, auszuege: 0, anweisung: 0, art: "voll" as "voll" | "kurz", pause: 0, zuletzt: null as number | null, nachlaufAb: null as number | null };
+    const z = { vorbereitung: 0, bisErstes: null as number | null, durchlaeufe: 0, auszuege: 0, anweisung: 0, art: "voll" as "voll" | "kurz", pause: 0, zuletzt: null as number | null, nachlaufAb: null as number | null, kartenKomplett: null as number | null };
     const vorbereiten = async (...a: Parameters<typeof anfrageVorbereiten>) => { const s = performance.now(); try { return await anfrageVorbereiten(...a); } finally { z.vorbereitung += performance.now() - s; } };
     let bisherText = "";   // schon gestreamter Teil der Antwort (bleibt beim Stoppen stehen)
     const setzeAntwort = (patch: Partial<Nachricht>) => setVerlauf((v) => v.map((n, i) => (i === v.length - 1 ? { ...n, ...patch } : n)));
@@ -317,12 +317,12 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
     let gelesene: WissenAuszug[] = [];   // Auszüge des letzten Durchlaufs dieser Frage
     const senden = (req: Awaited<ReturnType<typeof voll>>) => {
       gelesene = req.auszuege ?? [];
-      z.durchlaeufe++; z.zuletzt = null; z.nachlaufAb = null; z.art = req.system ? "voll" : "kurz"; z.anweisung = req.system.length; z.auszuege = (req.auszuege ?? []).reduce((s, a) => s + a.text.length, 0);
+      z.durchlaeufe++; z.zuletzt = null; z.nachlaufAb = null; z.kartenKomplett = null; z.art = req.system ? "voll" : "kurz"; z.anweisung = req.system.length; z.auszuege = (req.auszuege ?? []).reduce((s, a) => s + a.text.length, 0);
       for (const l of req.diagnose?.links ?? []) if (!linkverzeichnis.current.some((x) => x.link === l.link)) linkverzeichnis.current = [...linkverzeichnis.current, l];
       setzeAntwort({ diagnose: { suche: req.diagnose?.suche ?? "", gelesen: !!req.diagnose?.gelesen, auszuege: req.diagnose?.auszuege ?? [], hausregeln: /Hausregeln und Kontext/.test(req.system), gespraech: !!gespraech.current, system: req.system.length } });
       setStand(req.bilder?.length ? "Bilder werden übergeben\u00a0…" : "");
       // Eine „NACHSCHLAGEN:“-Zeile ist keine Antwort und wird nicht angezeigt
-      return kiSenden(req, c.signal, (t) => { if (!c.signal.aborted && !NACHSCHLAGEN.test(t.trim().slice(0, 40))) { bisherText = folgen || rueckAn ? (folgen ? ohneFolgefragenZeile : (x: string) => x)(rueckAn ? ohneRueckfragenZeilen(t) : t) : t; const k = rueckAn && rueckfragenKommen(t) ? "rueck" : folgen && folgefragenKommen(t) ? "folgen" : null; setKommt(k); if (k && z.nachlaufAb === null) z.nachlaufAb = performance.now(); if (z.bisErstes === null && t.trim()) z.bisErstes = performance.now() - t0; if (t.trim()) { const jetzt = performance.now(); if (z.zuletzt !== null) z.pause = Math.max(z.pause, jetzt - z.zuletzt); z.zuletzt = jetzt; } zeigeBald(bisherText); } }, { gespraech: gespraech.current ?? undefined, onGespraech: (id) => { gespraech.current = id; }, fertig: folgen ? FOLGEN_FERTIG : undefined });
+      return kiSenden(req, c.signal, (t) => { if (!c.signal.aborted && !NACHSCHLAGEN.test(t.trim().slice(0, 40))) { bisherText = folgen || rueckAn ? (folgen ? ohneFolgefragenZeile : (x: string) => x)(rueckAn ? ohneRueckfragenZeilen(t) : t) : t; const k = rueckAn && rueckfragenKommen(t) ? "rueck" : folgen && folgefragenKommen(t) ? "folgen" : null; setKommt(k); if (k && z.nachlaufAb === null) z.nachlaufAb = performance.now(); if (k === "folgen" && z.kartenKomplett === null && FOLGEN_FERTIG.pruefen(t)) z.kartenKomplett = performance.now(); if (z.bisErstes === null && t.trim()) z.bisErstes = performance.now() - t0; if (t.trim()) { const jetzt = performance.now(); if (z.zuletzt !== null) z.pause = Math.max(z.pause, jetzt - z.zuletzt); z.zuletzt = jetzt; } zeigeBald(bisherText); } }, { gespraech: gespraech.current ?? undefined, onGespraech: (id) => { gespraech.current = id; }, fertig: folgen ? FOLGEN_FERTIG : undefined });
     };
     try {
       let text: string;
@@ -350,7 +350,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
       const zeiten: Zeiten = {
         art: z.art, eroeffnung: !!opts.start, bisErstes: z.bisErstes, vorbereitung: z.vorbereitung, anmeldung: cm?.anmeldung ?? null, gespraech: cm?.gespraech ?? null,
         ersteCopilot: cm?.ersteZeichen ?? null, schreiben: cm ? cm.antwort - (cm.ersteZeichen ?? 0) : null, vorrat: !!cm?.ausVorrat, durchlaeufe: z.durchlaeufe,
-        gesamt: performance.now() - t0, zeichenAntwort: sauber.length, zeichenAuszuege: z.auszuege, zeichenAnweisung: z.anweisung, laengstePause: z.zuletzt !== null ? z.pause : null, nachlauf: z.nachlaufAb !== null ? performance.now() - z.nachlaufAb : null,
+        gesamt: performance.now() - t0, zeichenAntwort: sauber.length, zeichenAuszuege: z.auszuege, zeichenAnweisung: z.anweisung, laengstePause: z.zuletzt !== null ? z.pause : null, nachlauf: z.nachlaufAb !== null ? performance.now() - z.nachlaufAb : null, kartenZeile: z.nachlaufAb !== null && z.kartenKomplett !== null ? z.kartenKomplett - z.nachlaufAb : null,
       };
       setzeAntwort({ text: linksBenennen(quellenVerlinken(verweiseAufloesen(sauber), linkverzeichnis.current), linkverzeichnis.current), folgen: rueck.fragen.length ? [] : fragen, rueck: rueck.fragen.length ? rueck.fragen : undefined, zeiten });
       messungMelden({ app: app.id, ...zeiten });

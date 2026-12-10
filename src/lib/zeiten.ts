@@ -28,6 +28,8 @@ export type Zeiten = {
   laengstePause?: number | null;
   /** Zeit, in der der Text schon fertig aussah und nur noch die Karten-Zeile (Folge- oder Rückfragen) geschrieben wurde */
   nachlauf?: number | null;
+  /** davon: von der Marke bis alle Karten-Fragen vollständig da waren (der Rest ist das Warten auf das Stream-Ende) */
+  kartenZeile?: number | null;
 };
 
 const sek = (ms: number | null) => (ms == null ? "–" : `${(ms / 1000).toFixed(1).replace(".", ",")} s`);
@@ -41,7 +43,7 @@ export function zeitenText(z: Zeiten): string {
     z.gespraech != null ? `Copilot: Gespräch ${sek(z.gespraech)}${z.vorrat ? " (vorbereitet)" : ""}, erstes Zeichen nach ${sek(z.ersteCopilot)}, Schreiben ${sek(z.schreiben)}` : "",
     `gesamt ${sek(z.gesamt)}`,
     z.laengstePause != null ? `längste Pause beim Schreiben ${sek(z.laengstePause)}` : "",
-    z.nachlauf != null ? `Karten-Nachlauf ${sek(z.nachlauf)}` : "",
+    z.nachlauf != null ? `Karten-Nachlauf ${sek(z.nachlauf)}${z.kartenZeile != null ? ` (Fragen nach ${sek(z.kartenZeile)}, danach noch ${sek(z.nachlauf - z.kartenZeile)} bis zum Ende)` : ""}` : "",
     `${zahl(z.zeichenAntwort)} Zeichen Antwort`,
     `${zahl(z.zeichenAuszuege)} Zeichen Auszüge`,
     z.durchlaeufe > 1 ? `${z.durchlaeufe - 1}× nachgeschlagen` : "",
