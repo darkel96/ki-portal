@@ -68,3 +68,29 @@ test("Folgefragen bei der Eröffnung: Einstiegsfragen als Karten", async ({ page
   await expect(chat.locator(".o-chat-karte")).toHaveCount(3);
   expect(prompts[0]).toContain("Gib die Einstiegsfragen nicht im Text aus");
 });
+
+test("Folgefragen nach gespeicherter Antwort: offene Karten von vorher und passende häufige Fragen, nichts doppelt", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  const a = app(true, true);
+  (a.steps[0] as Record<string, unknown>).faq = { eintraege: [
+    { id: "f1", frage: "Welche Ziele gelten 2026?", varianten: [], antwort: "Die Ziele 2026 stehen auf Folie 14.", datum: "2026-10-10", quelle: "hand" },
+    { id: "f2", frage: "Welche Ziele gelten 2027?", varianten: [], antwort: "Folie 15.", datum: "2026-10-10", quelle: "hand" },
+    { id: "f3", frage: "Wer verantwortet den Masterplan?", varianten: [], antwort: "Die Geschäftsleitung.", datum: "2026-10-10", quelle: "hand" },
+  ] };
+  const prompts = await kiNachbau(page, a);
+  await page.goto("/app/folge-app");
+  const chat = page.locator(".o-chat");
+  await expect(chat.locator(".o-chat-karte")).toHaveCount(3);
+  // Eine Frage tippen, die zu einer gespeicherten Antwort passt: sofort beantwortet, ohne KI
+  await chat.getByLabel("Frage", { exact: true }).fill("Welche Ziele gelten 2026?");
+  await chat.getByRole("button", { name: "Senden" }).click();
+  await expect(chat.getByText("Die Ziele 2026 stehen auf Folie 14.")).toBeVisible();
+  expect(prompts.length).toBe(1);   // nur die Eröffnung ging an die KI
+  const karten = chat.locator(".o-chat-karte");
+  await expect(karten).toHaveCount(3);
+  const texte = await karten.allInnerTexts();
+  expect(texte).not.toContain("Welche Ziele gelten 2026?");                 // schon gestellt
+  expect(texte).toContain("Wie hängt der Masterplan damit zusammen?");      // offene Karte von vorher
+  expect(texte).toContain("Welche Ziele gelten 2027?");                     // passende häufige Frage
+  expect(new Set(texte).size).toBe(3);
+});

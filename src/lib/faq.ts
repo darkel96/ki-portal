@@ -45,3 +45,20 @@ export function faqTreffer(step: Pick<Step, "faq">, frage: string): { eintrag: F
 export function faqEintrag(frage: string, antwort: string, quelle: FaqEintrag["quelle"]): FaqEintrag {
   return { id: `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`, frage: frage.trim().slice(0, 300), varianten: [], antwort: antwort.trim().slice(0, 4000), datum: new Date().toISOString().slice(0, 10), quelle };
 }
+
+/**
+ * Vorschläge für die nächste Frage nach einer gespeicherten Antwort (die KI hat keine Folgefragen geliefert):
+ * zuerst die noch nicht gestellten Karten von vorher, dann andere häufige Fragen, die zum Thema passen.
+ * Schon gestellte Fragen und die gerade beantwortete kommen nicht noch einmal vor.
+ */
+export function faqFolgefragen(step: Pick<Step, "faq">, treffer: FaqEintrag, gestellt: string[], vorherige: string[], max = 3): string[] {
+  const gesehen = gestellt.map(wortliste).filter((w) => w.length);
+  const neu = (t: string) => { const w = wortliste(t); return w.length > 0 && !gesehen.some((g) => g.join(" ") === w.join(" ") || aehnlichkeit(g, w) >= FAQ_SCHWELLE); };
+  const thema = wortliste(`${treffer.frage} ${treffer.antwort}`);
+  const faq = step.faq.eintraege.filter((e) => e.id !== treffer.id && e.frage.trim())
+    .map((e) => ({ frage: e.frage.trim(), wert: aehnlichkeit(thema, wortliste(e.frage)) }))
+    .sort((a, b) => b.wert - a.wert).map((e) => e.frage);
+  const aus: string[] = [];
+  for (const q of [...vorherige, ...faq]) if (aus.length < max && neu(q) && !aus.some((a) => wortliste(a).join(" ") === wortliste(q).join(" "))) aus.push(q);
+  return aus;
+}

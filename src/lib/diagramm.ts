@@ -79,7 +79,7 @@ const hex = (farbe: string, ersatz: string) => {
 
 /* ---------- Aufbau eines gezeichneten Ablaufdiagramms ---------- */
 type Knoten = { mid: string; g: Element; form: Element };
-type Kante = { id: string; von: string; nach: string };
+type Kante = { id: string; von: string; nach: string; pfad: Element };
 /** Knoten und Kanten eines von Mermaid gezeichneten Flowcharts (leer bei anderen Diagrammarten) */
 function graphAus(svg: SVGSVGElement): { knoten: Map<string, Knoten>; kanten: Kante[] } {
   const knoten = new Map<string, Knoten>();
@@ -94,7 +94,7 @@ function graphAus(svg: SVGSVGElement): { knoten: Map<string, Knoten>; kanten: Ka
     const id = p.getAttribute("data-id") ?? p.getAttribute("id") ?? "";
     const kern = id.replace(/^.*?L[_-]/, "").replace(/[_-]\d+$/, "");
     const von = ids.find((a) => kern.startsWith(a + "_") && knoten.has(kern.slice(a.length + 1)));
-    if (von) kanten.push({ id, von, nach: kern.slice(von.length + 1) });
+    if (von) kanten.push({ id, von, nach: kern.slice(von.length + 1), pfad: p });
   });
   return { knoten, kanten };
 }
@@ -122,9 +122,38 @@ function beschriftungIm(code: string, mid: string): string | null {
   return (ende < 0 ? rest : rest.slice(0, ende)).replace(/^"|"$/g, "").trim();
 }
 
+/**
+ * Pfeile, die an der Seitenwand eines Kastens enden, laufen waagerecht ein. Mermaid setzt das Linienende auf den Rand;
+ * kommt die Linie von der Seite, endet die S-Kurve dort aber senkrecht und die Pfeilspitze zeigt schräg nach unten.
+ */
+function pfeileAnsetzen(knoten: Map<string, Knoten>, kanten: Kante[]): void {
+  for (const k of kanten) {
+    const ziel = knoten.get(k.nach);
+    const d = k.pfad.getAttribute("d") ?? "";
+    if (!ziel || ziel.form.tagName !== "rect" || !/^M[^A-Za-z]*(C[^A-Za-z]*)+$/.test(d)) continue;
+    const zahlen = d.match(/-?\d*\.?\d+(?:e-?\d+)?/gi)?.map(Number);
+    if (!zahlen || zahlen.length < 8) continue;
+    const n = zahlen.length;
+    const [x0, y0, , , , , xe, ye] = [zahlen[n - 8], zahlen[n - 7], 0, 0, 0, 0, zahlen[n - 2], zahlen[n - 1]];
+    const t = /translate\(\s*(-?[\d.]+)[ ,]+(-?[\d.]+)/.exec(ziel.g.getAttribute("transform") ?? "");
+    if (!t) continue;
+    const bb = (ziel.form as SVGGraphicsElement).getBBox();
+    const links = Number(t[1]) + bb.x, rechts = links + bb.width, oben = Number(t[2]) + bb.y, unten = oben + bb.height;
+    if (ye < oben + 3 || ye > unten - 3) continue;            // oben oder unten am Kasten: senkrecht ist richtig
+    const vonLinks = Math.abs(xe - links) < 4 && x0 < xe - 4, vonRechts = Math.abs(xe - rechts) < 4 && x0 > xe + 4;
+    if (!vonLinks && !vonRechts) continue;
+    const weich = Math.max(12, Math.min(40, Math.abs(xe - x0) * 0.6)) * (vonLinks ? -1 : 1);
+    const f = (v: number) => String(Math.round(v * 1000) / 1000);
+    const letzte = `C${f(x0)},${f(y0 + (ye - y0) * 0.55)},${f(xe + weich)},${f(ye)},${f(xe)},${f(ye)}`;
+    const ab = d.lastIndexOf("C");
+    k.pfad.setAttribute("d", d.slice(0, ab) + letzte);
+  }
+}
+
 export function gestalten(svg: SVGSVGElement, code = ""): void {
   const eigeneFarben = /^\s*(style|classDef|class|linkStyle)\s/m.test(code);
   const { knoten, kanten } = graphAus(svg);
+  pfeileAnsetzen(knoten, kanten);
   const rein = new Set(kanten.map((k) => k.nach)), raus = new Set(kanten.map((k) => k.von));
   knoten.forEach((k) => {
     const rolle = k.form.tagName === "polygon" ? "entscheidung" : !rein.has(k.mid) && raus.size ? "start" : !raus.has(k.mid) && rein.size ? "ende" : "schritt";
