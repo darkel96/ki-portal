@@ -314,6 +314,10 @@ test("Folgefragen: Quellenblock am Ende erkennen, schon beim Beginn, mitten im T
       nurStrich: e("Antwort.\n\nQuellen:\n\n- [A](https://x.org/a.docx)\n-"),
       nurMarke: e("Antwort.\n\nQuellen:"),
       einzeilig: e("Antwort.\n\nQuelle: [CRA FAQ, Kapitel 6](https://x.org/faq.md)"),
+      klammer: e("Antwort.\n\nQuellen (Dokumentenstand):\n\n* [A, Stand 29.09.2026](https://x.org/a.md)\n* Verordnung (EU) 2024/2847, Art. 14"),
+      klammerFett: e("Antwort.\n\n**Quellen (Stand 07.07.2026):**\n- [A](https://x.org/a.docx)"),
+      klammerAngefangen: e("Antwort.\n\nQuellen (Dokumen"),
+      klammerSatz: e("Antwort.\n\nQuellen (siehe oben) sind wichtig"),
       ohne: e("Antwort ohne Quellen, mitten im Text (Art. 14)"),
       danach: e("Quellen:\n- [A](https://x.org/a)\n\nNoch ein Absatz danach."),
       satz: e("Antwort.\n\nQuellen sind wichtig"),
@@ -331,6 +335,10 @@ test("Folgefragen: Quellenblock am Ende erkennen, schon beim Beginn, mitten im T
   expect(r.nurStrich).toBe(true);    // nächster Eintrag gerade begonnen
   expect(r.nurMarke).toBe(true);
   expect(r.einzeilig).toBe(true);
+  expect(r.klammer).toBe(true);           // so live geschrieben: „Quellen (Dokumentenstand):“
+  expect(r.klammerFett).toBe(true);
+  expect(r.klammerAngefangen).toBe(true); // Klammer wächst noch: der Block bleibt erkannt, die Ruhe läuft weiter
+  expect(r.klammerSatz).toBe(false);
   expect(r.ohne).toBe(false);
   expect(r.danach).toBe(false);      // nach „Quellen:“ kommt wieder Fließtext: kein Quellenblock am Ende
   expect(r.satz).toBe(false);
