@@ -10,6 +10,7 @@
  */
 import { KI_CONFIG } from "./config";
 import { graphToken, graphTokenStill, nutzerKennung } from "./auth";
+import { quellenBlock } from "../folgefragen";
 
 const GRAPH = `${KI_CONFIG.graph}/beta/copilot/conversations`;
 /** So lange gilt ein vorab angelegtes Gespräch als frisch. */
@@ -29,8 +30,14 @@ export type SseMessung = {
   ereignisse: number;
   /** letzte tatsächliche Änderung des Antworttexts */
   textLetzte: number | null;
-  /** letzte Änderung des Quellenblocks im Text (ab „Quellen:“) */
+  /** erstes Auftreten und letzte Änderung des Quellenblocks im Text (ab „Quellen:“, wie ihn der Frühstart der Folgefragen erkennt) */
+  quelleTextErste: number | null;
   quelleTextLetzte: number | null;
+  /** längster Abstand zwischen zwei Textänderungen und Zahl der Textänderungen */
+  pause: number;
+  aenderungen: number;
+  /** der Chat hat den Strom selbst beendet (Antwort vollständig und Ruhezeit abgelaufen), statt auf sein Ende zu warten */
+  abbruchEigen: boolean;
   /** letzte Änderung der Quellen-Angaben (attributions) und erstes Auftreten */
   quelleLetzte: number | null;
   quellenErste: number | null;
@@ -288,7 +295,7 @@ export async function streamLesen(res: Response, frage: string, onTeil: (t: stri
   let puffer = "", text = "", roh = "";
   let fertigTimer: ReturnType<typeof setTimeout> | undefined;
   // Diagnose: nur Zeitpunkte und Zähler, nie Inhalte (die Vergleichswerte bleiben im Speicher dieser Funktion)
-  const sse: SseMessung = { ereignisse: 0, textLetzte: null, quelleTextLetzte: null, quelleLetzte: null, quellenErste: null, ende: null, nachText: 0, turnWechsel: 0, nameWechsel: 0, zustandWechsel: 0 };
+  const sse: SseMessung = { ereignisse: 0, textLetzte: null, quelleTextErste: null, quelleTextLetzte: null, pause: 0, aenderungen: 0, abbruchEigen: false, quelleLetzte: null, quellenErste: null, ende: null, nachText: 0, turnWechsel: 0, nameWechsel: 0, zustandWechsel: 0 };
   messung.sse = sse;
   const sseJetzt = () => performance.now() - start;
   let vorTurn: unknown, vorName: unknown, vorZustand: unknown, ersterStand = true, vorQuellen = "0:2", vorQuellenText = "";
@@ -301,8 +308,6 @@ export async function streamLesen(res: Response, frage: string, onTeil: (t: stri
     const sig = `${attr.length}:${JSON.stringify(attr).length}`;
     if (sig !== vorQuellen) { vorQuellen = sig; sse.quelleLetzte = sseJetzt(); if (attr.length && sse.quellenErste === null) sse.quellenErste = sse.quelleLetzte; }
   };
-  /** Der Quellenblock im Text: ab der letzten Zeile „Quellen:“ (leer, wenn es keinen gibt) */
-  const quellenTeil = (t: string) => { let i = -1; for (const m of t.matchAll(/(?:^|\n)[\s*_#>]*Quellen?\s*:?[\s*_]*(?=\n|$)/gi)) i = m.index ?? -1; return i < 0 ? "" : t.slice(i); };
   /** Erste Fassung, sobald Copilot eine Zweitfassung anhängt: weitere Momentaufnahmen enthalten beide, gezeigt wird die zweite */
   let erste = "";
   const ereignis = (block: string) => {
@@ -333,15 +338,18 @@ export async function streamLesen(res: Response, frage: string, onTeil: (t: stri
     else if (text.startsWith(t)) { /* kürzer als bekannt: nichts Neues */ }
     else text = t;   // umgeschriebener Gesamttext
     if (text === vorher) return;
-    sse.textLetzte = sseJetzt(); sse.nachText = 0;
-    const qt = quellenTeil(text);
-    if (qt !== vorQuellenText) { vorQuellenText = qt; sse.quelleTextLetzte = sse.textLetzte; }
+    const jetzt = sseJetzt();
+    if (sse.textLetzte !== null) sse.pause = Math.max(sse.pause, jetzt - sse.textLetzte);
+    sse.textLetzte = jetzt; sse.nachText = 0; sse.aenderungen++;
+    const qt = quellenBlock(text)?.quellen ?? "";
+    if (qt && sse.quelleTextErste === null) sse.quelleTextErste = jetzt;
+    if (qt !== vorQuellenText) { vorQuellenText = qt; sse.quelleTextLetzte = jetzt; }
     messung.ersteZeichen ??= performance.now() - start;
     const gezeigt = wiederholungenEntfernen(text);
     onTeil(gezeigt);
     if (fertig) {
       clearTimeout(fertigTimer);
-      fertigTimer = fertig.pruefen(gezeigt) ? setTimeout(() => { void leser.cancel().catch(() => {}); }, fertig.ruheMs) : undefined;
+      fertigTimer = fertig.pruefen(gezeigt) ? setTimeout(() => { sse.abbruchEigen = true; void leser.cancel().catch(() => {}); }, fertig.ruheMs) : undefined;
     }
   };
   try {

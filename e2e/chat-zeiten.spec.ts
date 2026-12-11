@@ -63,6 +63,7 @@ test("Zeiten: mit Folgefragen steht die Zeit der Vorschläge in der Diagnose, oh
   await chat.getByText("Was die KI bekommen hat").first().click();
   const erste = chat.locator(".o-chat-diagnose li", { hasText: "Zeiten:" }).first();
   await expect(erste).toContainText("Vorschläge nach dem Ende der Antwort");
+  await expect(erste).toContainText("Karten-Anfrage gesamt");   // die Phasen der Karten-Anfrage selbst
   await expect(erste).not.toContainText("Karten-Nachlauf");   // die Antwort selbst wartet nicht mehr auf die Zeile
   await chat.getByLabel("Frage", { exact: true }).fill("Zweite Frage");
   await chat.getByRole("button", { name: "Senden" }).click();

@@ -45,19 +45,31 @@ export function ohneFolgefragenZeile(text: string): string {
 /** Kommt in der wachsenden Antwort gerade die Folgefragen-Zeile (oder ihre angefangene Marke)? Dann zeigt der Chat einen Platzhalter */
 export const folgefragenKommen = (text: string): boolean => ohneFolgefragenZeile(text).length < text.trimEnd().length;
 
+/** Zeile, mit der der Quellenblock beginnt: „Quellen:“, „**Quellen**“, „### Quellen“ oder „Quelle: [Dokument](…)“ in einer Zeile */
+const QUELLEN_ZEILE = /^[\s*_#>]*Quellen?[\s*_]*(?::.*)?$/i;
+/** Zeile im Quellenblock: Aufzählungspunkt (auch erst angefangen, „-“) oder ein Link am Zeilenanfang */
+const QUELLEN_EINTRAG = /^(?:(?:[-*•]|\d+[.)])(?:\s+\S.*)?|\[.*)$/;
+
 /**
- * Endet der Text mit einem fertigen Quellenblock (Zeile „Quellen:“, danach nur Aufzählungspunkte, der letzte mit
- * vollständigem Link)? Dann ist die Antwort inhaltlich zu Ende; Copilot schließt dann noch die Quellenzeilen ab, das
- * dauert gemessen 7 bis 12 s. In dieser Zeit können die Folgefragen schon geholt werden. Mitten im Text zählt nie.
+ * Teilt den Text in Hauptteil und Quellenblock am Ende. Gemessen (#208): Copilot macht die lange Pause am Ende kurz vor der letzten
+ * Änderung des Quellenblocks, der Antworttext steht da schon. Deshalb zählt schon der Beginn des Blocks, auch wenn der letzte Link
+ * noch fehlt. Ein Block ist es nur, wenn er unter den letzten 15 Zeilen beginnt und danach nur Einträge kommen: Steht danach wieder
+ * Fließtext, ist es keiner (dann null). Ohne Hauptteil auch null.
  */
-export function endetMitQuellen(text: string): boolean {
-  const zeilen = text.trimEnd().split(/\r?\n/).map((z) => z.trim());
-  let i = zeilen.length - 1;
-  while (i >= 0 && !/^[\s*_#>]*Quellen?\s*:?[\s*_]*$/i.test(zeilen[i])) i--;
-  if (i < 0) return false;
-  const rest = zeilen.slice(i + 1).filter(Boolean);
-  return rest.length > 0 && rest.every((z) => /^(?:[-*•]|\d+[.)])\s+\S/.test(z)) && rest[rest.length - 1].endsWith(")");
+export function quellenBlock(text: string): { haupt: string; quellen: string } | null {
+  const zeilen = text.split(/\r?\n/);
+  for (let i = zeilen.length - 1; i >= 0 && i >= zeilen.length - 15; i--) {
+    if (!QUELLEN_ZEILE.test(zeilen[i].trim())) continue;
+    if (!zeilen.slice(i + 1).map((z) => z.trim()).filter(Boolean).every((z) => QUELLEN_EINTRAG.test(z))) return null;
+    const haupt = zeilen.slice(0, i).join("\n").trimEnd();
+    return haupt.trim() ? { haupt, quellen: zeilen.slice(i).join("\n") } : null;
+  }
+  return null;
 }
+/** Endet der Text mit einem (auch erst begonnenen) Quellenblock? Dann können die Folgefragen schon geholt werden */
+export const endetMitQuellen = (text: string): boolean => !!quellenBlock(text);
+/** Der Text ohne Quellenblock am Ende: Für die Folgefragen zählt nur der Inhalt, Links und Adressen machen die Anfrage nur länger */
+export const ohneQuellenblock = (text: string): string => quellenBlock(text)?.haupt ?? text;
 
 /** Höchstens so viel von der Antwort geht in die Folgefragen-Anfrage */
 const MAX_ANTWORT = 3500;
