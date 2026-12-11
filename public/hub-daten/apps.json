@@ -1890,5 +1890,175 @@
     "schutz": "vertraulich",
     "version": 26,
     "geaendert": "2026-12-10T12:49:35.452Z"
+  },
+  "app-mxivgmfn3q3s": {
+    "id": "app-mxivgmfn3q3s",
+    "v": 2,
+    "typ": "baukasten",
+    "url": "",
+    "name": "Ressourcenplan | MVP 1.0",
+    "bereich": "Projektmanagement",
+    "beschreibung": "Erstellt aus einer bestehenden HTML-Anwendung und der verbindlichen Excel-Ressourcenplanvorlage einen webbasierten Ressourcenplan mit Import, Gantt-Ansicht, Filtern und individuellen Ansichten.",
+    "theme": {
+      "accent": "#176B91",
+      "bg": "#F5F7FA",
+      "font": "sans",
+      "radius": "m",
+      "width": "l"
+    },
+    "wissen": {
+      "modus": "eingaben",
+      "text": "Die Excel-Vorlage ist die verbindliche fachliche Grundlage. Die HTML-Datei ist die technische und gestalterische Grundlage. Beide Originaldateien bleiben unverändert. Bestehende Bezeichnungen, Datenzusammenhänge, Funktionen und Designvorgaben erhalten. Keine erfundenen Planungsdaten oder unbegründeten Strukturannahmen. Widersprüche und Einschränkungen transparent dokumentieren. Ausschließlich MVP 1.0 implementieren.",
+      "quellen": []
+    },
+    "blocks": [
+      {
+        "id": "b0115lez",
+        "type": "seite",
+        "props": {
+          "titel": "Basisdateien"
+        },
+        "children": [
+          {
+            "id": "btyx53r5",
+            "type": "heading",
+            "props": {
+              "text": "Ressourcenplan | MVP 1.0",
+              "level": 1,
+              "align": "left",
+              "color": ""
+            }
+          },
+          {
+            "id": "b4xqhyn7",
+            "type": "text",
+            "props": {
+              "text": "Lade die bestehende HTML-Anwendung und die verbindliche Excel-Ressourcenplanvorlage hoch. Daraus wird eine lokal ausführbare MVP-Version entwickelt.",
+              "size": "m",
+              "align": "left",
+              "color": ""
+            }
+          },
+          {
+            "id": "b7q4c5ol",
+            "type": "section",
+            "props": {
+              "bg": "",
+              "pad": "m",
+              "border": true
+            },
+            "children": [
+              {
+                "id": "buijvnuo",
+                "type": "heading",
+                "props": {
+                  "text": "Verbindliche Ausgangsdateien",
+                  "level": 3,
+                  "align": "left",
+                  "color": ""
+                }
+              },
+              {
+                "id": "b1v2gozs",
+                "type": "file",
+                "props": {
+                  "label": "Bestehende HTML-Basisdatei",
+                  "key": "html_basis",
+                  "keyAuto": false,
+                  "pflicht": true,
+                  "hilfe": "Technische und gestalterische Grundlage. Bestehende Funktionen erhalten.",
+                  "beispiel": "",
+                  "placeholder": "",
+                  "aus": "",
+                  "uebergabe": "text"
+                }
+              },
+              {
+                "id": "bxkwkxz7",
+                "type": "file",
+                "props": {
+                  "label": "Excel-Ressourcenplanvorlage (.xlsx)",
+                  "key": "excel_vorlage",
+                  "keyAuto": false,
+                  "pflicht": true,
+                  "hilfe": "Verbindliche fachliche Grundlage. Zellfarben, verbundene Zellen, Positionen, Formeln und Tabellenstruktur berücksichtigen.",
+                  "beispiel": "",
+                  "placeholder": "",
+                  "aus": "",
+                  "uebergabe": "referenz"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "b3qjqsym",
+        "type": "seite",
+        "props": {
+          "titel": "MVP herunterladen"
+        },
+        "children": [
+          {
+            "id": "brnrtnvy",
+            "type": "heading",
+            "props": {
+              "text": "Ressourcenplan | Fertige MVP-Version",
+              "level": 1,
+              "align": "left",
+              "color": ""
+            }
+          },
+          {
+            "id": "bwq7ma4a",
+            "type": "output",
+            "props": {
+              "titel": "HTML-Anwendung, Dateien und Prüfbericht",
+              "quelle": "s1hdvv5c",
+              "stil": "card",
+              "pfad": ""
+            }
+          }
+        ]
+      }
+    ],
+    "steps": [
+      {
+        "id": "s1hdvv5c",
+        "name": "Ressourcenplan MVP entwickeln",
+        "key": "schritt1",
+        "art": "prompt",
+        "funktion": "",
+        "rolle": "Erfahrener Full-Stack-Entwickler und Softwarearchitekt für industrielle Ressourcenplanung, Excel-Datenintegration und browserbasierte Projektmanagementsysteme. Liefere ausführbaren, wartbaren Code statt Konzepten. Prüfe die tatsächliche Funktionsfähigkeit und kennzeichne nicht verifizierte Funktionen ausdrücklich.",
+        "agent": "",
+        "wissen": "Verbindliche Entwicklungsreihenfolge: 1. HTML-Basis und Excel-Vorlage analysieren. 2. Datenmodell aus der tatsächlichen Excel-Struktur ableiten. 3. MVP implementieren. 4. Import, Datenzuordnung, Zeiträume, Meilensteine, Filter und bestehende HTML-Funktionen prüfen. Bei fehlendem Zugriff auf strukturelle Excel-Merkmale keine erfolgreiche Prüfung behaupten. Keine Beispieldaten als echte Projektdaten ausgeben.",
+        "prompt": "Entwickle eine vollständige, lokal ausführbare HTML-Anwendung Ressourcenplan MVP 1.0.\n\nEINGABEN:\nHTML-Basis: {{html_basis}}\nExcel-Vorlage: {{excel_vorlage}}\n\n1. ANALYSE\n- Bestehende HTML-Struktur, Funktionen, Design, Skripte und Abhängigkeiten untersuchen.\n- Excel-Datei einschließlich Tabellenblättern, Zellwerten, Datumswerten, Formeln, Zellpositionen, Zellfarben und verbundenen Zellen analysieren, soweit technisch zugänglich.\n- Steuerungen, Gewerke, Ressourcenzeiträume, Submeilensteine und Projektmeilensteine anhand tatsächlicher Daten identifizieren.\n- Excel-Fachlogik hat Vorrang bei fachlichen Fragen; HTML-Basis bei Design und technischer Struktur.\n- Widersprüche dokumentieren, nicht eigenmächtig auflösen.\n\n2. DATENMODELL\n- Modulares internes Datenmodell auf Basis der ermittelten Excel-Struktur entwickeln.\n- Originalbezeichnungen und Zuordnungen unverändert übernehmen.\n- Datenimport, Datenmodell, Filterlogik, Darstellung und lokale Ansichten logisch trennen.\n- Erweiterbarkeit für spätere zentrale Datenhaltung berücksichtigen, aber nicht implementieren.\n\n3. EXCEL-IMPORT (P1)\n- Lokalen .xlsx-Dateiimport über Dateiauswahl implementieren.\n- Tatsächliche Struktur der bereitgestellten Vorlage unterstützen.\n- Zellfarben, verbundene Zellen und Zellpositionen auswerten, wenn diese fachliche Informationen tragen.\n- Steuerungen, Gewerke, Zeiträume und Meilensteine korrekt übernehmen.\n- Fehlende, ungültige und nicht unterstützte Daten erkennen und verständlich melden.\n- Keine Daten erfinden, ergänzen oder stillschweigend falsch zuordnen.\n- Originaldatei nicht verändern.\n\n4. VISUALISIERUNG (P1)\n- Interaktive, Gantt-ähnliche Ressourcenübersicht mit horizontal scrollbarerer Zeitachse implementieren.\n- Steuerungen und zugehörige Gewerke hierarchisch und übersichtlich darstellen.\n- Ressourcenzeiträume entsprechend der Excel-Fachlogik visualisieren.\n- Vorhandene Submeilensteine, Early Access, Go-Live und weitere Projektmeilensteine darstellen.\n- Meilensteine ohne vorhandene Daten nicht künstlich erzeugen.\n- Auch umfangreiche Projekte übersichtlich darstellen.\n- Vorhandenes HTML-Design und bestehende Funktionen möglichst unverändert erhalten.\n\n5. FILTER (P1/P2)\n- Mehrfachauswahl für Steuerungen aus importierten Excel-Daten (P1).\n- Zeitraum von/bis; alle zeitlich überschneidenden Aktivitäten anzeigen (P1).\n- Gewerbefilter (P1): ELKO, AUT-SW, Emulation, Visu-SW, Mechanik, INST, Grund-IBN, IBN Fremdanlagen, Visu, Integration MFR / Ramp Up sowie individuell benannte Gewerke.\n- Individuelle Gewerke als Filterkategorien ermöglichen, ohne Planungsdaten zu erfinden.\n- Filter für vorhandene Submeilensteine und Projektmeilensteine (P2).\n- Filter kombinierbar, jederzeit zurücksetzbar und ohne erneuten Import unmittelbar wirksam.\n\n6. INDIVIDUELLE ANSICHTEN (P2)\n- Ansichten erstellen, benennen, speichern, aufrufen, bearbeiten und löschen.\n- Filterkombinationen lokal im Browser speichern, beispielsweise über localStorage.\n- Gespeicherte Ansichten auf neu importierte Daten anwenden; nicht mehr vorhandene Filterwerte transparent behandeln.\n\n7. TECHNIK\n- Anwendung muss direkt als lokale HTML-Datei im Browser funktionieren.\n- Kein Server, keine Datenbank, kein Backend und keine Internetverbindung zur Laufzeit erforderlich.\n- Erforderliche Bibliotheken lokal einbinden oder technisch gleichwertig ersetzen.\n- Keine CDN-Pflicht und keine externen Laufzeitabhängigkeiten.\n- Datenverarbeitung vollständig im Browser.\n- Klare Trennung von Filterbereich und Ressourcenplan.\n- Verständliche Fehlermeldungen und intuitive Bedienung.\n- Modularer, nachvollziehbarer und erweiterbarer Code.\n\n8. NICHT IMPLEMENTIEREN\n- Bearbeitung der Ressourcenplanung.\n- Excel-Export.\n- Terminplanabgleich.\n- Automatische Ressourcenkonflikterkennung.\n- Datenbank, Mehrbenutzerbetrieb, Rechteverwaltung.\n- Excel-Synchronisierung und projektübergreifende Ressourcenplanung.\n\n9. QUALITÄTSSICHERUNG\n- Import anhand der tatsächlichen Excel-Vorlage prüfen.\n- Ressourcenzeiträume, Steuerungs- und Gewerkezuordnung mit Excel vergleichen.\n- Submeilensteine, Early Access und Go-Live prüfen.\n- Kombinierte Filter, Zeitraumüberschneidungen und Filter-Reset prüfen.\n- Erstellen, Laden, Bearbeiten und Löschen gespeicherter Ansichten prüfen.\n- Bestehende HTML-Funktionen auf Regressionen prüfen.\n- Nur tatsächlich durchgeführte Tests als bestanden dokumentieren.\n- Fehlende Dateiinformationen oder technisch nicht zugängliche Excel-Merkmale ausdrücklich nennen.\n\n10. LIEFERUNG\n- Erzeuge ein herunterladbares Dateipaket mit vollständiger, ausführbarer index.html und sämtlichen erforderlichen lokalen Abhängigkeiten.\n- Die HTML-Datei ist die Anwendung selbst, kein HTML-Druckdokument.\n- Erzeuge README.md mit kurzer Funktionsübersicht, lokalen Startanweisungen, nicht umgesetzten Anforderungen, technischen Einschränkungen und Empfehlung für die nächste Entwicklungsstufe.\n- Erzeuge pruefbericht.md mit tatsächlich geprüften Funktionen, Ergebnissen, offenen Punkten und gegebenenfalls Widersprüchen zwischen Excel und HTML.\n- Keine isolierten Codefragmente, Mockups oder reine Konzeptbeschreibung liefern.\n- Wenn die tatsächliche Excel-Struktur nicht vollständig ausgewertet werden kann, Einschränkung offenlegen und keine vollständige Importkompatibilität behaupten.",
+        "modell": "complex",
+        "format": "dateien",
+        "datei": "",
+        "autoAll": true,
+        "vorlage": null,
+        "wissenModus": "app",
+        "quellen": [],
+        "bedingung": null,
+        "hausregeln": {
+          "fassungen": []
+        },
+        "faq": {
+          "eintraege": []
+        }
+      }
+    ],
+    "status": "entwurf",
+    "pflichtSperre": true,
+    "owner": "",
+    "erstelltVon": "rouven.lips@koerber.com",
+    "rechte": {
+      "bearbeiten": [],
+      "nutzen": []
+    },
+    "schutz": "intern",
+    "version": 1,
+    "geaendert": "2026-12-11T10:57:42.035Z"
   }
 }
