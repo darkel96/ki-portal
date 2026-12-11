@@ -116,6 +116,49 @@ test("Stream-Diagnose: Zeitpunkte für Text, Quellen, Metadaten und Ende, nur Za
   expect(Object.keys(r.flach)).toContain("sseEnde");
 });
 
+test("Karten-Anfrage: eine wachsende vierte Frage setzt die Ruhezeit nicht zurück, ohne Vergleichswert schon", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  await page.goto("/");
+  const r = await page.evaluate(async () => {
+    const c = await import("/src/lib/ki/copilot.ts");
+    const f = await import("/src/lib/folgefragen.ts");
+    const ev = (o: object) => `data: ${JSON.stringify(o)}\n\n`;
+    const msg = (t: string) => ({ id: "c1", displayName: "Zwischenstand", turnCount: 0, state: "active", messages: [{ text: "FRAGE" }, { text: t }] });
+    const drei = "FOLGEFRAGEN: Wer prüft das? | Wann kommt die Frist? | Was kostet das?";
+    const woerter = ["Wie", "melde", "ich", "eine", "Schwachstelle", "an", "die", "zuständige", "Stelle?"];
+    // drei Fragen sofort, dann wächst die vierte alle 250 ms um ein Wort, der Strom endet nach etwa 2,6 s
+    const strom = () => {
+      let zu = false;
+      return new Response(new ReadableStream({
+        async start(ctl) {
+          const e = new TextEncoder(), w = (ms: number) => new Promise((x) => setTimeout(x, ms));
+          const senden = (t: string) => { if (!zu) ctl.enqueue(e.encode(ev(msg(t)))); };
+          senden(drei);
+          for (let i = 1; i <= woerter.length; i++) { await w(250); senden(`${drei} | ${woerter.slice(0, i).join(" ")}`); }
+          await w(300);
+          if (!zu) ctl.close();
+        },
+        cancel() { zu = true; },
+      }), { headers: { "content-type": "text/event-stream" } });
+    };
+    const lauf = async (fertig: Parameters<typeof c.streamLesen>[7]) => {
+      const t0 = performance.now(), messung: Record<string, unknown> = {};
+      const text = await c.streamLesen(strom(), "FRAGE", () => {}, t0, messung, undefined, undefined, fertig);
+      return { dauer: performance.now() - t0, eigen: (messung.sse as { abbruchEigen: boolean }).abbruchEigen, karten: f.folgefragenKarten(text, [], true) };
+    };
+    const mit = await lauf(f.folgenAnfrageFertig([]));
+    const ohne = await lauf({ ...f.folgenAnfrageFertig([]), vergleich: undefined });
+    return { mit, ohne };
+  });
+  // mit Vergleichswert: 0,8 s nach den drei Fragen, obwohl die vierte noch wächst
+  expect(r.mit.eigen).toBe(true);
+  expect(r.mit.dauer).toBeLessThan(1500);
+  expect(r.mit.karten).toEqual(["Wer prüft das?", "Wann kommt die Frist?", "Was kostet das?"]);
+  // ohne: jedes neue Wort der vierten Frage setzt die Ruhe zurück, der Strom läuft bis zu seinem Ende
+  expect(r.ohne.dauer).toBeGreaterThan(2400);
+  expect(r.ohne.karten).toEqual(["Wer prüft das?", "Wann kommt die Frist?", "Was kostet das?"]);
+});
+
 test("Stream: ein später wiederkehrender Anfang ist kein verstecktes Zweitfassungs-Wachstum, wenn der Text anders weitergeht", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "einmal reicht");
   await page.goto("/");
