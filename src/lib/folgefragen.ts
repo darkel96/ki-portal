@@ -15,7 +15,10 @@ export const FOLGEFRAGEN_REGEL = `Folgefragen: Beende jede Antwort mit genau ein
 /** Auftrag-Zusatz bei der Eröffnung: Die Einstiegsfragen kommen als Karten, nicht als Liste im Text */
 export const FOLGEFRAGEN_START = `Gib die Einstiegsfragen nicht im Text aus, sondern nur in der letzten Zeile ${MARKE} <Frage 1> | <Frage 2> | <Frage 3> | <Frage 4>.`;
 
-const ZEILE = /(?:^|\n)[ \t]*(?:[*_#>-]+[ \t]*)?(?:\*\*|__)?FOLGEFRAGEN:?(?:\*\*|__)?:?[ \t]*([^\n]*)[ \t\n]*$/i;
+/** Im weitergeführten Gespräch: Die Eröffnung hat die Zeile eingeführt, danach kommen die Vorschläge getrennt */
+export const FOLGEFRAGEN_ENTFALLEN = `(Schreibe keine Zeile ${MARKE} mehr: Die Vorschläge für die nächste Frage kommen getrennt.)`;
+
+const ZEILE =/(?:^|\n)[ \t]*(?:[*_#>-]+[ \t]*)?(?:\*\*|__)?FOLGEFRAGEN:?(?:\*\*|__)?:?[ \t]*([^\n]*)[ \t\n]*$/i;
 
 /** Antwort ohne Folgefragen-Zeile und die Fragen daraus; ist die Zeile nicht da, bleibt der Text unverändert */
 export function folgefragenAus(text: string): { text: string; fragen: string[] } {

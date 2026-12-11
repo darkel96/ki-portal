@@ -18,7 +18,7 @@ const app = (folgefragen: boolean, autostart = false) => ({
 });
 
 /** verzug: Wartezeit in ms je Folgefragen-Anfrage (der Reihe nach); fehler: die Folgefragen-Anfrage scheitert */
-async function kiNachbau(page: Page, a: ReturnType<typeof app>, opt: { verzug?: number[]; fehler?: boolean } = {}) {
+async function kiNachbau(page: Page, a: ReturnType<typeof app>, opt: { verzug?: number[]; fehler?: boolean; zeile?: boolean } = {}) {
   const prompts: string[] = [];
   let folge = 0;
   await page.route("https://api.anthropic.com/**", async (route) => {
@@ -28,7 +28,7 @@ async function kiNachbau(page: Page, a: ReturnType<typeof app>, opt: { verzug?: 
     prompts.push(prompt);
     const istFolge = prompt.includes("Anschlussfragen für den Chat");
     let text = TEXT;
-    if (prompt.includes("Gib die Einstiegsfragen nicht im Text aus")) text = ERÖFFNUNG;
+    if (prompt.includes("Gib die Einstiegsfragen nicht im Text aus") || (opt.zeile && !istFolge)) text = ERÖFFNUNG;
     if (istFolge) {
       const n = folge++;
       text = FOLGEN[Math.min(n, FOLGEN.length - 1)];
@@ -127,6 +127,21 @@ test("Folgefragen: scheitert die eigene Anfrage, gibt es keine Karten und der Ch
   await expect(chat.locator(".o-chat-karte")).toHaveCount(0);
   await expect(chat.locator(".o-err, .o-chat-fehler")).toHaveCount(0);
   await expect(chat.getByLabel("Frage", { exact: true })).toBeEnabled();
+});
+
+test("Folgefragen: schreibt Copilot die Zeile trotzdem (es merkt sich die Regel der Eröffnung), bleibt sie unsichtbar und ihre Fragen gelten", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  const prompts = await kiNachbau(page, app(true), { zeile: true });
+  await page.goto("/app/folge-app");
+  const chat = page.locator(".o-chat");
+  await chat.getByLabel("Frage", { exact: true }).fill("Was ist die Vision?");
+  await chat.getByRole("button", { name: "Senden" }).click();
+  await expect(chat.getByText(TEXT)).toBeVisible();
+  await expect(chat.locator(".o-chat-karte")).toHaveCount(3);
+  await expect(chat.locator(".o-chat-karte").first()).toHaveText("Welche Ziele gelten 2026?");
+  await expect(chat.getByText("FOLGEFRAGEN")).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(prompts.length).toBe(1);   // die Fragen kamen schon mit der Antwort: keine zweite Anfrage
 });
 
 test("Folgefragen aus: keine Karten, keine zweite Anfrage", async ({ page }, info) => {
