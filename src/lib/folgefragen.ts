@@ -45,6 +45,20 @@ export function ohneFolgefragenZeile(text: string): string {
 /** Kommt in der wachsenden Antwort gerade die Folgefragen-Zeile (oder ihre angefangene Marke)? Dann zeigt der Chat einen Platzhalter */
 export const folgefragenKommen = (text: string): boolean => ohneFolgefragenZeile(text).length < text.trimEnd().length;
 
+/**
+ * Endet der Text mit einem fertigen Quellenblock (Zeile „Quellen:“, danach nur Aufzählungspunkte, der letzte mit
+ * vollständigem Link)? Dann ist die Antwort inhaltlich zu Ende; Copilot schließt dann noch die Quellenzeilen ab, das
+ * dauert gemessen 7 bis 12 s. In dieser Zeit können die Folgefragen schon geholt werden. Mitten im Text zählt nie.
+ */
+export function endetMitQuellen(text: string): boolean {
+  const zeilen = text.trimEnd().split(/\r?\n/).map((z) => z.trim());
+  let i = zeilen.length - 1;
+  while (i >= 0 && !/^[\s*_#>]*Quellen?\s*:?[\s*_]*$/i.test(zeilen[i])) i--;
+  if (i < 0) return false;
+  const rest = zeilen.slice(i + 1).filter(Boolean);
+  return rest.length > 0 && rest.every((z) => /^(?:[-*•]|\d+[.)])\s+\S/.test(z)) && rest[rest.length - 1].endsWith(")");
+}
+
 /** Höchstens so viel von der Antwort geht in die Folgefragen-Anfrage */
 const MAX_ANTWORT = 3500;
 

@@ -217,3 +217,67 @@ test("Folgefragen nach gespeicherter Antwort: offene Karten von vorher und passe
   expect(texte).toContain("Welche Ziele gelten 2027?");                     // passende häufige Frage
   expect(new Set(texte).size).toBe(3);
 });
+
+test("Folgefragen: steht der Quellenblock und tut sich nichts mehr, startet die Anfrage schon vor dem Ende der Antwort", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  const prompts = await kiNachbau(page, app(true));
+  // Hauptantwort als offener Strom: Text mit Quellenblock sofort, das Ende erst nach 5 s (wie Copilot, das die Quellenzeilen noch abschließt)
+  await page.addInitScript(() => {
+    const orig = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof Request ? input.url : String(input);
+      const body = typeof init?.body === "string" ? init.body : "";
+      if (!url.includes("api.anthropic.com") || body.includes("Anschlussfragen für den Chat")) return orig(input, init);
+      const ev = (type: string, data: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
+      const text = "Die Vision 2035 steht auf Folie 12.\n\nQuellen:\n\n- [Masterplan, Folie 12](https://example.org/masterplan.pptx)";
+      const enc = new TextEncoder();
+      const strom = new ReadableStream<Uint8Array>({
+        start(c) {
+          c.enqueue(enc.encode([
+            ev("message_start", { message: { id: "m", type: "message", role: "assistant", model: "x", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } }),
+            ev("content_block_start", { index: 0, content_block: { type: "text", text: "" } }),
+            ev("content_block_delta", { index: 0, delta: { type: "text_delta", text } }),
+          ].join("")));
+          setTimeout(() => { c.enqueue(enc.encode([ev("content_block_stop", { index: 0 }), ev("message_delta", { delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 2 } }), ev("message_stop", {})].join(""))); c.close(); }, 5000);
+        },
+      });
+      return new Response(strom, { status: 200, headers: { "content-type": "text/event-stream" } });
+    };
+  });
+  await page.goto("/app/folge-app");
+  const chat = page.locator(".o-chat");
+  await chat.getByLabel("Frage", { exact: true }).fill("Was ist die Vision?");
+  await chat.getByRole("button", { name: "Senden" }).click();
+  await expect(chat.getByText("Die Vision 2035 steht auf Folie 12.")).toBeVisible();
+  // Vor dem Ende der Antwort (5 s) ist die Folgefragen-Anfrage schon rausgegangen, der Chat ist noch beschäftigt
+  await expect.poll(() => prompts.length, { timeout: 4500 }).toBe(1);
+  expect(prompts[0]).toContain("Anschlussfragen für den Chat");
+  expect(prompts[0]).toContain("Die Vision 2035 steht auf Folie 12.");
+  await expect(chat.locator(".o-chat-karte")).toHaveCount(0);
+  // Mit dem Ende der Antwort sind die Karten sofort da, ohne zweite Anfrage
+  await expect(chat.locator(".o-chat-karte")).toHaveCount(3, { timeout: 8000 });
+  expect(prompts.length).toBe(1);
+  await expect(chat.getByText("FOLGEFRAGEN")).toHaveCount(0);
+});
+
+test("Folgefragen: Quellenblock am Ende erkennen, mitten im Text nicht", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  await page.goto("/");
+  const r = await page.evaluate(async () => {
+    const { endetMitQuellen: e } = await import("/src/lib/folgefragen.ts");
+    return {
+      fertig: e("Antwort.\n\nQuellen:\n\n- [A, Abschnitt 1](https://x.org/a.docx)\n- [B](https://x.org/b.md)"),
+      fett: e("Antwort.\n\n**Quellen:**\n* [A](https://x.org/a.docx)"),
+      angefangen: e("Antwort.\n\nQuellen:\n\n- [A](https://x.org/a.docx)\n- [B](https://x.org/b"),
+      nurMarke: e("Antwort.\n\nQuellen:"),
+      ohne: e("Antwort ohne Quellen, mitten im Text (Art. 14)"),
+      danach: e("Quellen:\n- [A](https://x.org/a)\n\nNoch ein Absatz danach."),
+    };
+  });
+  expect(r.fertig).toBe(true);
+  expect(r.fett).toBe(true);
+  expect(r.angefangen).toBe(false);   // letzter Link noch nicht vollständig
+  expect(r.nurMarke).toBe(false);
+  expect(r.ohne).toBe(false);
+  expect(r.danach).toBe(false);
+});
