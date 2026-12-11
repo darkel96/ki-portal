@@ -45,8 +45,11 @@ export function ohneFolgefragenZeile(text: string): string {
 /** Kommt in der wachsenden Antwort gerade die Folgefragen-Zeile (oder ihre angefangene Marke)? Dann zeigt der Chat einen Platzhalter */
 export const folgefragenKommen = (text: string): boolean => ohneFolgefragenZeile(text).length < text.trimEnd().length;
 
-/** Zeile, mit der der Quellenblock beginnt: „Quellen:“, „**Quellen**“, „### Quellen“ oder „Quelle: [Dokument](…)“ in einer Zeile */
-const QUELLEN_ZEILE = /^[\s*_#>]*Quellen?[\s*_]*(?::.*)?$/i;
+/**
+ * Zeile, mit der der Quellenblock beginnt: „Quellen:“, „**Quellen**“, „### Quellen“ oder „Quelle: [Dokument](…)“ in einer Zeile,
+ * auch mit Zusatz in Klammern („Quellen (Dokumentenstand):“, gemessen live; auch noch ohne schließende Klammer, während sie wächst)
+ */
+const QUELLEN_ZEILE = /^[\s*_#>]*Quellen?(?:\s*\([^()\n]{0,60}\)?)?[\s*_]*(?::.*)?$/i;
 /** Zeile im Quellenblock: Aufzählungspunkt (auch erst angefangen, „-“) oder ein Link am Zeilenanfang */
 const QUELLEN_EINTRAG = /^(?:(?:[-*•]|\d+[.)])(?:\s+\S.*)?|\[.*)$/;
 
