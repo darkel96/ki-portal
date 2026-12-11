@@ -2074,5 +2074,285 @@
     "schutz": "intern",
     "version": 1,
     "geaendert": "2026-12-11T10:57:42.035Z"
+  },
+  "app-mxj8x28hkru9": {
+    "id": "app-mxj8x28hkru9",
+    "v": 2,
+    "typ": "baukasten",
+    "url": "",
+    "name": "Projektstundenplaner",
+    "bereich": "Projektmanagement",
+    "beschreibung": "Projektstunden erfassen, planen und übersichtlich auswerten.",
+    "theme": {
+      "accent": "#2563EB",
+      "bg": "#F8FAFC",
+      "font": "sans",
+      "radius": "m",
+      "width": "l"
+    },
+    "wissen": {
+      "modus": "eingaben",
+      "text": "Berechne je Projekt die Abweichung als Iststunden minus Planstunden und die Auslastung als Iststunden geteilt durch Planstunden mal 100. Bei null Planstunden ist die Auslastung nicht berechenbar. Fehlende Iststunden nicht automatisch als null interpretieren. Summen nur aus vorhandenen Zahlen bilden. Keine Projektwerte erfinden.",
+      "quellen": []
+    },
+    "blocks": [
+      {
+        "id": "bi7f57ij",
+        "type": "seite",
+        "props": {
+          "titel": "1. Projekte erfassen"
+        },
+        "children": [
+          {
+            "id": "bjr6zm16",
+            "type": "heading",
+            "props": {
+              "text": "Projektstundenplaner",
+              "level": 1,
+              "align": "left",
+              "color": ""
+            }
+          },
+          {
+            "id": "bu1ef3mh",
+            "type": "text",
+            "props": {
+              "text": "Erfasse deine Projekte und den Planungszeitraum.",
+              "size": "m",
+              "align": "left",
+              "color": ""
+            }
+          },
+          {
+            "id": "bcp2hash",
+            "type": "section",
+            "props": {
+              "bg": "",
+              "pad": "m",
+              "border": true
+            },
+            "children": [
+              {
+                "id": "bxeql50t",
+                "type": "heading",
+                "props": {
+                  "text": "Projektdaten",
+                  "level": 2,
+                  "align": "left",
+                  "color": ""
+                }
+              },
+              {
+                "id": "bapgw75t",
+                "type": "textarea",
+                "props": {
+                  "label": "Projekte",
+                  "key": "projekte",
+                  "keyAuto": false,
+                  "pflicht": true,
+                  "hilfe": "Trage jedes Projekt in eine eigene Zeile ein.",
+                  "beispiel": "Website-Relaunch\nERP-Einführung\nIT-Support",
+                  "placeholder": "Ein Projekt pro Zeile",
+                  "aus": "",
+                  "rows": 5
+                }
+              },
+              {
+                "id": "bj6dwj9t",
+                "type": "date",
+                "props": {
+                  "label": "Zeitraum von",
+                  "key": "von",
+                  "keyAuto": false,
+                  "pflicht": true,
+                  "hilfe": "",
+                  "beispiel": "",
+                  "placeholder": "",
+                  "aus": ""
+                }
+              },
+              {
+                "id": "blpy1pme",
+                "type": "date",
+                "props": {
+                  "label": "Zeitraum bis",
+                  "key": "bis",
+                  "keyAuto": false,
+                  "pflicht": true,
+                  "hilfe": "",
+                  "beispiel": "",
+                  "placeholder": "",
+                  "aus": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "bpz9sbig",
+        "type": "seite",
+        "props": {
+          "titel": "2. Stunden planen"
+        },
+        "children": [
+          {
+            "id": "bd7oqgxb",
+            "type": "heading",
+            "props": {
+              "text": "Stundenplanung",
+              "level": 1,
+              "align": "left",
+              "color": ""
+            }
+          },
+          {
+            "id": "bdauff16",
+            "type": "text",
+            "props": {
+              "text": "Trage für jedes Projekt die geplanten und bereits geleisteten Stunden ein.",
+              "size": "m",
+              "align": "left",
+              "color": ""
+            }
+          },
+          {
+            "id": "bq5ljhc5",
+            "type": "section",
+            "props": {
+              "bg": "",
+              "pad": "m",
+              "border": true
+            },
+            "children": [
+              {
+                "id": "bz6v53oi",
+                "type": "tabelle",
+                "props": {
+                  "label": "Projektstunden",
+                  "key": "stunden",
+                  "keyAuto": false,
+                  "pflicht": true,
+                  "hilfe": "Eine Zeile pro Projekt. Übernimm die Projektnamen von Seite 1 und ergänze Plan- und Iststunden.",
+                  "beispiel": "",
+                  "placeholder": "",
+                  "aus": "",
+                  "spalten": [
+                    {
+                      "key": "projekt",
+                      "titel": "projekt",
+                      "typ": "text",
+                      "art": "eingabe",
+                      "summe": false
+                    },
+                    {
+                      "key": "plan",
+                      "titel": "plan",
+                      "typ": "zahl",
+                      "art": "eingabe",
+                      "summe": true
+                    },
+                    {
+                      "key": "ist",
+                      "titel": "ist",
+                      "typ": "zahl",
+                      "art": "eingabe",
+                      "summe": true
+                    },
+                    {
+                      "key": "bemerkung",
+                      "titel": "bemerkung",
+                      "typ": "text",
+                      "art": "eingabe",
+                      "summe": false
+                    }
+                  ],
+                  "kiBearbeitbar": true,
+                  "zeilenHinzufuegen": true,
+                  "spaltenHinzufuegen": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "boj9otzj",
+        "type": "seite",
+        "props": {
+          "titel": "3. Übersicht"
+        },
+        "children": [
+          {
+            "id": "b4aifuv7",
+            "type": "heading",
+            "props": {
+              "text": "Projektstunden im Überblick",
+              "level": 1,
+              "align": "left",
+              "color": ""
+            }
+          },
+          {
+            "id": "brbc01ni",
+            "type": "text",
+            "props": {
+              "text": "Deine Stundenplanung mit Abweichungen und Gesamtsummen.",
+              "size": "m",
+              "align": "left",
+              "color": ""
+            }
+          },
+          {
+            "id": "bv1034ch",
+            "type": "output",
+            "props": {
+              "titel": "Stundenübersicht",
+              "quelle": "swxpchk6",
+              "stil": "card",
+              "pfad": ""
+            }
+          }
+        ]
+      }
+    ],
+    "steps": [
+      {
+        "id": "swxpchk6",
+        "name": "Projektstunden auswerten",
+        "key": "schritt1",
+        "art": "prompt",
+        "funktion": "",
+        "rolle": "Du bist ein präziser Assistent für Projektplanung und Stundencontrolling.",
+        "agent": "",
+        "wissen": "",
+        "prompt": "Erstelle eine übersichtliche Auswertung für den Zeitraum {{von}} bis {{bis}}.\nProjektliste: {{projekte}}\nStundenerfassung: {{stunden}}\nRegeln:\n1. Berücksichtige alle Projekte aus der Projektliste.\n2. Verwende ausschließlich die tatsächlich erfassten Stundenwerte.\n3. Erstelle eine Markdown-Tabelle mit Projekt, Planstunden, Iststunden, Abweichung und Auslastung in Prozent.\n4. Abweichung = Iststunden minus Planstunden. Positive Werte bedeuten Mehrstunden.\n5. Berechne Gesamtsummen für Planstunden, Iststunden und Abweichung.\n6. Kennzeichne Projekte mit überschrittenem Stundenbudget deutlich.\n7. Fehlende Angaben als 'Nicht erfasst' markieren und nicht als null behandeln.\n8. Gib anschließend eine kurze Zusammenfassung der Planung und der größten Abweichungen.\n9. Keine erfundenen Zahlen oder Projekte.",
+        "modell": "complex",
+        "format": "markdown",
+        "datei": "xlsx",
+        "autoAll": true,
+        "vorlage": null,
+        "wissenModus": "app",
+        "quellen": [],
+        "bedingung": null,
+        "hausregeln": {
+          "fassungen": []
+        },
+        "faq": {
+          "eintraege": []
+        }
+      }
+    ],
+    "status": "entwurf",
+    "pflichtSperre": true,
+    "owner": "",
+    "erstelltVon": "dario.keller@koerber.com",
+    "rechte": {
+      "bearbeiten": [],
+      "nutzen": []
+    },
+    "schutz": "intern",
+    "version": 1,
+    "geaendert": "2026-12-11T17:14:24.017Z"
   }
 }
