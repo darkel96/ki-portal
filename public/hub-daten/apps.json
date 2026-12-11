@@ -31,6 +31,13 @@
           "url": "https://koerbergroup.sharepoint.com/sites/KSCCybersecurity",
           "tage": 7,
           "filter": ""
+        },
+        {
+          "typ": "sharepoint",
+          "titel": "Organigramm",
+          "url": "https://koerbergroup.sharepoint.com/sites/aberle-doc/Prozessdokumente/Forms/default.aspx?id=%2Fsites%2Faberle%2Ddoc%2FProzessdokumente%2FHR%2FFormblatt%2FOrganigramm%5F202611%2Epdf&parent=%2Fsites%2Faberle%2Ddoc%2FProzessdokumente%2FHR%2FFormblatt",
+          "tage": 7,
+          "filter": ""
         }
       ]
     },
@@ -210,8 +217,8 @@
       "nutzen": []
     },
     "schutz": "oeffentlich",
-    "version": 15,
-    "geaendert": "2026-12-11T16:49:17.841Z"
+    "version": 16,
+    "geaendert": "2026-12-11T16:51:50.896Z"
   },
   "app-mvjcen1ky7ur": {
     "id": "app-mvjcen1ky7ur",
