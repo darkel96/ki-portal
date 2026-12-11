@@ -102,6 +102,13 @@ test("Stream-Diagnose: Zeitpunkte für Text, Quellen, Metadaten und Ende, nur Za
   expect(r.s.turnWechsel).toBe(1);
   expect(r.s.nameWechsel).toBe(1);
   expect(r.s.zustandWechsel).toBe(0);
+  expect(r.s.aenderungen).toBe(2);                      // zwei Ereignisse mit neuem Text
+  expect(r.s.quelleTextErste).toBe(r.s.textLetzte);     // Quellenblock erstmals mit dem zweiten Ereignis
+  expect(r.s.pause).toBeGreaterThan(100);               // Abstand zwischen den beiden Textänderungen
+  expect(r.s.pause).toBeLessThan(260);
+  expect(r.s.abbruchEigen).toBe(false);                 // ohne Ruhezeit-Prüfung endet der Strom selbst
+  expect(r.flach.sseAbbruchEigen).toBe(0);
+  expect(r.text).toContain("bei 2 Textänderungen");
   expect(r.text).toContain("Strom: Text zuletzt bei");
   expect(r.text).toContain("2 von 4 Ereignissen nach dem letzten Text");
   expect(r.text).not.toContain("Antwort mit Text");     // nie Inhalte

@@ -2,7 +2,7 @@
  * Zeiten der Chat-Antworten: Der Browser meldet je Antwort nur Zahlen (Phasen in Millisekunden, Längen in Zeichen),
  * der Dienst schreibt eine Zeile ins Protokoll („docker logs ki-hub | grep Messung“). Keine Fragen, Antworten oder Namen.
  */
-const ZAHLEN = ["bisErstes", "vorbereitung", "anmeldung", "gespraech", "ersteCopilot", "schreiben", "gesamt", "durchlaeufe", "zeichenAntwort", "zeichenAuszuege", "zeichenAnweisung", "laengstePause", "pauseBei", "nachlauf", "kartenZeile", "sseEreignisse", "sseTextLetzte", "sseQuelleTextLetzte", "sseQuelleLetzte", "sseQuellenErste", "sseEnde", "sseNachText", "sseTurnWechsel", "sseNameWechsel", "sseZustandWechsel", "folgenNach", "folgenGesamt", "folgenGespraech", "folgenErstes", "folgenSchreiben"] as const;
+const ZAHLEN = ["bisErstes", "vorbereitung", "anmeldung", "gespraech", "ersteCopilot", "schreiben", "gesamt", "durchlaeufe", "zeichenAntwort", "zeichenAuszuege", "zeichenAnweisung", "laengstePause", "pauseBei", "nachlauf", "kartenZeile", "sseEreignisse", "sseTextLetzte", "sseQuelleTextLetzte", "sseQuelleLetzte", "sseQuellenErste", "sseEnde", "sseNachText", "sseTurnWechsel", "sseNameWechsel", "sseZustandWechsel", "sseQuelleTextErste", "ssePause", "sseAenderungen", "sseAbbruchEigen", "folgenNach", "folgenGesamt", "folgenGespraech", "folgenErstes", "folgenSchreiben", "folgenFrage1", "folgenFrage2", "folgenFrage3", "folgenPause", "folgenAenderungen", "folgenEnde", "folgenEigenesEnde"] as const;
 
 export function messungLoggen(roh: unknown): void {
   const o = (roh && typeof roh === "object" ? roh : {}) as Record<string, unknown>;

@@ -253,6 +253,7 @@ test("Folgefragen: steht der Quellenblock und tut sich nichts mehr, startet die 
   await expect.poll(() => prompts.length, { timeout: 4500 }).toBe(1);
   expect(prompts[0]).toContain("Anschlussfragen für den Chat");
   expect(prompts[0]).toContain("Die Vision 2035 steht auf Folie 12.");
+  expect(prompts[0]).not.toContain("example.org");   // der Quellenblock geht nicht mit in die Karten-Anfrage
   await expect(chat.locator(".o-chat-karte")).toHaveCount(0);
   // Mit dem Ende der Antwort sind die Karten sofort da, ohne zweite Anfrage
   await expect(chat.locator(".o-chat-karte")).toHaveCount(3, { timeout: 8000 });
@@ -260,24 +261,91 @@ test("Folgefragen: steht der Quellenblock und tut sich nichts mehr, startet die 
   await expect(chat.getByText("FOLGEFRAGEN")).toHaveCount(0);
 });
 
-test("Folgefragen: Quellenblock am Ende erkennen, mitten im Text nicht", async ({ page }, info) => {
+test("Folgefragen: Quellenblock am Ende erkennen, schon beim Beginn, mitten im Text nicht", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "einmal reicht");
   await page.goto("/");
   const r = await page.evaluate(async () => {
-    const { endetMitQuellen: e } = await import("/src/lib/folgefragen.ts");
+    const { endetMitQuellen: e, ohneQuellenblock: o, quellenBlock: q } = await import("/src/lib/folgefragen.ts");
     return {
       fertig: e("Antwort.\n\nQuellen:\n\n- [A, Abschnitt 1](https://x.org/a.docx)\n- [B](https://x.org/b.md)"),
       fett: e("Antwort.\n\n**Quellen:**\n* [A](https://x.org/a.docx)"),
+      ueberschrift: e("Antwort.\n\n### Quellen\n\n- [A](https://x.org/a.docx)"),
       angefangen: e("Antwort.\n\nQuellen:\n\n- [A](https://x.org/a.docx)\n- [B](https://x.org/b"),
+      nurStrich: e("Antwort.\n\nQuellen:\n\n- [A](https://x.org/a.docx)\n-"),
       nurMarke: e("Antwort.\n\nQuellen:"),
+      einzeilig: e("Antwort.\n\nQuelle: [CRA FAQ, Kapitel 6](https://x.org/faq.md)"),
       ohne: e("Antwort ohne Quellen, mitten im Text (Art. 14)"),
       danach: e("Quellen:\n- [A](https://x.org/a)\n\nNoch ein Absatz danach."),
+      satz: e("Antwort.\n\nQuellen sind wichtig"),
+      wort: e("Antwort.\n\nQuellenangaben folgen"),
+      nurQuellen: e("Quellen:\n- [A](https://x.org/a)"),
+      haupt: o("Antwort mit Text.\n\nQuellen:\n\n- [A](https://x.org/a)"),
+      ohneBlock: o("Nur Text."),
+      teil: q("Antwort.\n\nQuelle: [A](https://x.org/a)")?.quellen,
     };
   });
   expect(r.fertig).toBe(true);
   expect(r.fett).toBe(true);
-  expect(r.angefangen).toBe(false);   // letzter Link noch nicht vollständig
-  expect(r.nurMarke).toBe(false);
+  expect(r.ueberschrift).toBe(true);
+  expect(r.angefangen).toBe(true);   // letzter Link noch unvollständig: der Hauptteil steht schon (gemessen #208)
+  expect(r.nurStrich).toBe(true);    // nächster Eintrag gerade begonnen
+  expect(r.nurMarke).toBe(true);
+  expect(r.einzeilig).toBe(true);
   expect(r.ohne).toBe(false);
-  expect(r.danach).toBe(false);
+  expect(r.danach).toBe(false);      // nach „Quellen:“ kommt wieder Fließtext: kein Quellenblock am Ende
+  expect(r.satz).toBe(false);
+  expect(r.wort).toBe(false);
+  expect(r.nurQuellen).toBe(false);  // ohne Hauptteil keine Antwort
+  expect(r.haupt).toBe("Antwort mit Text.");
+  expect(r.ohneBlock).toBe("Nur Text.");
+  expect(r.teil).toBe("Quelle: [A](https://x.org/a)");
+});
+
+test("Folgefragen: Frühstart schon beim Beginn des Quellenblocks, wachsende Quellenzeilen setzen den Zeitgeber nicht zurück", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  const prompts = await kiNachbau(page, app(true));
+  // Wie Copilot (#208): Text und Beginn des Quellenblocks sofort, dann wächst der letzte Link alle 400 ms, das Ende erst nach 6 s
+  await page.addInitScript(() => {
+    const orig = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof Request ? input.url : String(input);
+      const body = typeof init?.body === "string" ? init.body : "";
+      if (!url.includes("api.anthropic.com") || body.includes("Anschlussfragen für den Chat")) return orig(input, init);
+      const ev = (type: string, data: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
+      const delta = (text: string) => ev("content_block_delta", { index: 0, delta: { type: "text_delta", text } });
+      const enc = new TextEncoder();
+      const strom = new ReadableStream<Uint8Array>({
+        start(c) {
+          c.enqueue(enc.encode([
+            ev("message_start", { message: { id: "m", type: "message", role: "assistant", model: "x", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } }),
+            ev("content_block_start", { index: 0, content_block: { type: "text", text: "" } }),
+            delta("Die Vision 2035 steht auf Folie 12.\n\nQuellen:\n\n- [Masterplan, Folie 12](https://example.org/"),
+          ].join("")));
+          let n = 0;
+          const takt = setInterval(() => { c.enqueue(enc.encode(delta(`teil${n++}/`))); }, 400);
+          setTimeout(() => { clearInterval(takt); c.enqueue(enc.encode([delta("masterplan.pptx)"), ev("content_block_stop", { index: 0 }), ev("message_delta", { delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 2 } }), ev("message_stop", {})].join(""))); c.close(); }, 6000);
+        },
+      });
+      return new Response(strom, { status: 200, headers: { "content-type": "text/event-stream" } });
+    };
+  });
+  await page.goto("/app/folge-app");
+  const chat = page.locator(".o-chat");
+  await chat.getByLabel("Frage", { exact: true }).fill("Was ist die Vision?");
+  await chat.getByRole("button", { name: "Senden" }).click();
+  await expect(chat.getByText("Die Vision 2035 steht auf Folie 12.")).toBeVisible();
+  const ab = Date.now();
+  // Der Link wächst alle 400 ms, trotzdem geht die Karten-Anfrage etwa 2 s nach dem Beginn des Quellenblocks raus, lange vor dem Ende (6 s)
+  await expect.poll(() => prompts.length, { timeout: 4000 }).toBe(1);
+  expect(Date.now() - ab).toBeLessThan(4000);
+  expect(prompts[0]).toContain("Die Vision 2035 steht auf Folie 12.");
+  expect(prompts[0]).not.toContain("example.org");
+  expect(prompts[0]).not.toContain("Quellen:");
+  await expect(chat.locator(".o-chat-karte")).toHaveCount(3, { timeout: 8000 });
+  expect(prompts.length).toBe(1);
+  // Diagnose: Die Zeiten nennen den frühen Start und die Fragen der Karten-Anfrage
+  await chat.getByText("Was die KI bekommen hat").first().click();
+  const zeile = chat.locator(".o-chat-diagnose li", { hasText: "Zeiten:" }).first();
+  await expect(zeile).toContainText("schon vor dem Ende der Antwort gestartet");
+  await expect(zeile).toContainText("Fragen fertig bei");
 });

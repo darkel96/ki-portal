@@ -19,7 +19,7 @@ import { FILE_ACCEPT, UnsupportedFormatError, loadImage, readFileInfo } from "@/
 import { diktatKorrigieren, fachbegriffe } from "@/lib/diktat";
 import { linkQuellen } from "@/lib/links";
 import { NACHSCHLAGEN, NACHSCHLAGEN_REGEL, nachschlagenAus } from "@/lib/nachschlagen";
-import { letzteMessung } from "@/lib/ki/copilot";
+import { aehnlichkeit, letzteMessung } from "@/lib/ki/copilot";
 import { messungMelden } from "@/lib/dienst";
 import { glaetterNeu } from "@/lib/glaetter";
 import { diagrammTeile } from "@/lib/diagrammquelle";
@@ -28,8 +28,8 @@ import { RUECKFRAGEN_ERINNERUNG, rueckfragenRegel, ohneRueckfragenZeilen, rueckf
 import { RueckfrageKarte } from "./RueckfrageKarte";
 import { feinjustierungErinnerung } from "@/lib/agentenlogik";
 import { brauchtBibliothek, mitBibliotheksAgenten } from "@/lib/agenten";
-import { sseFlach, zeitenText, type Zeiten } from "@/lib/zeiten";
-import { FOLGEFRAGEN_ENTFALLEN, FOLGEFRAGEN_REGEL, FOLGEFRAGEN_START, endetMitQuellen, folgefragenAnfrage, folgefragenAus, folgefragenAusAntwort, folgefragenKommen, ohneFolgefragenZeile } from "@/lib/folgefragen";
+import { kartenFlach, sseFlach, zeitenText, type Zeiten } from "@/lib/zeiten";
+import { FOLGEFRAGEN_ENTFALLEN, FOLGEFRAGEN_REGEL, FOLGEFRAGEN_START, folgefragenAnfrage, folgefragenAus, folgefragenAusAntwort, folgefragenKommen, ohneFolgefragenZeile, ohneQuellenblock, quellenBlock } from "@/lib/folgefragen";
 
 import { useRun } from "./runContext";
 import type { Mode } from "./BlockContent";
@@ -248,12 +248,24 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
    */
   const folgenAnfrage = (frageText: string, antwort: string, vorher: string[], fc: AbortController): Promise<FolgenErgebnis | null> => {
     const t0 = performance.now();
-    return kiFragen(folgefragenAnfrage({ chat: b.props.titel, frage: frageText, antwort, vorher }), fc.signal, undefined, { fertig: FOLGEN_ANFRAGE_FERTIG })
+    // Wann die erste, zweite und dritte Frage vollständig da war (ms seit dem Start dieser Anfrage)
+    const fragenBei: number[] = [];
+    const mitschreiben = (t: string) => { const n = Math.min(3, folgefragenAusAntwort(t).filter((q) => q.endsWith("?")).length); while (fragenBei.length < n) fragenBei.push(performance.now() - t0); };
+    return kiFragen(folgefragenAnfrage({ chat: b.props.titel, frage: frageText, antwort, vorher }), fc.signal, mitschreiben, { fertig: FOLGEN_ANFRAGE_FERTIG })
       .then((roh) => {
         if (fc.signal.aborted) return null;
         // Die Messung dieser Anfrage gleich mitnehmen: Die Hauptantwort kann sie danach überschreiben
         const m = kiModus() === "copilot" ? letzteMessung : null;
-        return { fragen: folgefragenAusAntwort(roh).filter((q) => !vorher.includes(q)), anfrage: { gesamt: performance.now() - t0, gespraech: m?.gespraech ?? null, ersteZeichen: m?.ersteZeichen ?? null, schreiben: m ? m.antwort - (m.ersteZeichen ?? 0) : null, vorrat: !!m?.ausVorrat } };
+        // Strom-Zeiten zählen bei Copilot ab dem Absenden: auf den Start dieser Anfrage umrechnen (Anmeldung und Gespräch davor)
+        const basis = m ? (m.anmeldung ?? 0) + (m.gespraech ?? 0) : 0;
+        const s = m?.sse;
+        return {
+          fragen: folgefragenAusAntwort(roh).filter((q) => !vorher.includes(q)),
+          anfrage: {
+            gesamt: performance.now() - t0, gespraech: m?.gespraech ?? null, ersteZeichen: m?.ersteZeichen ?? null, schreiben: m ? m.antwort - (m.ersteZeichen ?? 0) : null, vorrat: !!m?.ausVorrat,
+            fragenBei, pause: s ? s.pause : null, aenderungen: s ? s.aenderungen : null, ende: s?.ende != null ? s.ende + basis : null, eigenesEnde: !!s?.abbruchEigen,
+          },
+        };
       }, () => null);   // Fehler: ohne Karten geht der Chat normal weiter
   };
   /** frueh: die Anfrage lief schon in der Endpause der Antwort (Copilot schließt dann noch die Quellen ab); die Karten sind dann oft sofort da */
@@ -267,7 +279,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
       if (fc.signal.aborted || !erg) return;
       const nach = performance.now() - t;
       setVerlauf((v) => v.map((n, i) => (i === v.length - 1 && n.von === "experte" && !n.rueck ? { ...n, folgen: erg.fragen, zeiten: n.zeiten && { ...n.zeiten, folgenNach: nach, folgenFrueh: !!frueh, folgenAnfrage: erg.anfrage } } : n)));
-      messungMelden({ app: app.id, art: "karten", folgenFrueh: !!frueh, folgenNach: nach, folgenGesamt: erg.anfrage.gesamt, folgenGespraech: erg.anfrage.gespraech, folgenErstes: erg.anfrage.ersteZeichen, folgenSchreiben: erg.anfrage.schreiben });
+      messungMelden({ app: app.id, art: "karten", folgenFrueh: !!frueh, folgenNach: nach, ...kartenFlach(erg.anfrage) });
     } finally { if (folgenCtl.current === fc) { folgenCtl.current = null; setFolgenLaedt(false); } }
   };
   /** text/basis: beim erneuten Fragen „trotzdem die KI“ nach einer gespeicherten Antwort */
@@ -305,15 +317,20 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
     const z = { vorbereitung: 0, bisErstes: null as number | null, durchlaeufe: 0, auszuege: 0, anweisung: 0, art: "voll" as "voll" | "kurz", pause: 0, pauseBei: 0, laenge: 0, zuletzt: null as number | null, nachlaufAb: null as number | null, kartenKomplett: null as number | null };
     const vorbereiten = async (...a: Parameters<typeof anfrageVorbereiten>) => { const s = performance.now(); try { return await anfrageVorbereiten(...a); } finally { z.vorbereitung += performance.now() - s; } };
     let bisherText = "";   // schon gestreamter Teil der Antwort (bleibt beim Stoppen stehen)
-    // Folgefragen schon in der Endpause holen: steht der Quellenblock und tut sich FRUEH_RUHE_MS nichts mehr, ist die Antwort inhaltlich fertig
-    // (Copilot schließt dann nur noch die Quellenzeilen ab, gemessen 7 bis 12 s). Passt der fertige Text, gilt die Anfrage, sonst entfällt sie.
+    // Folgefragen schon in der Endpause holen: Hat der Quellenblock begonnen und ändert sich der Hauptteil FRUEH_RUHE_MS nicht mehr, ist die
+    // Antwort inhaltlich fertig (gemessen #208: Copilot macht seine lange Pause kurz vor der letzten Änderung des Quellenblocks). Wachsende
+    // Quellenzeilen oder Adressen setzen den Zeitgeber nicht zurück. Die Anfrage bekommt nur den Hauptteil; passt er am Ende, gilt sie.
     const frueh: { v: { antwort: string; fc: AbortController; p: Promise<FolgenErgebnis | null> } | null } = { v: null };
-    let fruehTimer = 0;
+    let fruehTimer = 0, fruehHaupt: string | null = null;
     const vorherFolgen = [...bisher].reverse().find((x) => x.folgen?.length)?.folgen ?? [];
     const fruehPruefen = (t: string) => {
+      if (!folgen || opts.start || frueh.v || c.signal.aborted) return;
+      const haupt = (rueckAn && rueckfragenKommen(t)) || folgefragenKommen(t) ? null : quellenBlock(bisherText)?.haupt ?? null;
+      if (haupt === null) { window.clearTimeout(fruehTimer); fruehTimer = 0; fruehHaupt = null; return; }
+      if (haupt === fruehHaupt) return;   // nur die Quellen wachsen: der Zeitgeber läuft weiter
       window.clearTimeout(fruehTimer);
-      if (!folgen || opts.start || frueh.v || c.signal.aborted || (rueckAn && rueckfragenKommen(t)) || folgefragenKommen(t) || !endetMitQuellen(bisherText)) return;
-      const antwort = bisherText;
+      fruehHaupt = haupt;
+      const antwort = haupt;
       fruehTimer = window.setTimeout(() => {
         if (frueh.v || c.signal.aborted) return;
         const fc = new AbortController();
@@ -418,10 +435,13 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
       messungMelden({ app: app.id, ...zeiten, ...sseFlach(zeiten.sse) });
       // Folgefragen: eigene kurze Anfrage, die Person kann schon weiterarbeiten (ohne Rückfragen und ohne leere Antwort)
       const folgenNoetig = folgen && !opts.start && !rueck.fragen.length && !fragen.length && !!sauber.trim();
-      // Eine frühe Anfrage gilt nur, wenn der fertige Text zu dem passt, den sie bekommen hat (Anfang gleich); sonst entfällt sie und es folgt die normale
+      // Für die Karten zählt nur der Hauptteil ohne Quellenblock. Eine frühe Anfrage gilt, wenn ihr Hauptteil zum fertigen passt
+      // (gleich bis auf Leerraum oder fast gleich); sonst entfällt sie und es folgt die normale
+      const haupt = ohneQuellenblock(sauber);
       const fr = frueh.v;
-      if (fr && !(folgenNoetig && sauber.trim().slice(0, 600) === fr.antwort.trim().slice(0, 600))) { folgenStopp(); frueh.v = null; }
-      if (folgenNoetig) void folgenHolen(f, sauber, vorherFolgen, frueh.v ?? undefined);
+      const passt = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim() || aehnlichkeit(a, b) >= 0.95;
+      if (fr && !(folgenNoetig && passt(haupt, fr.antwort))) { folgenStopp(); frueh.v = null; }
+      if (folgenNoetig) void folgenHolen(f, haupt, vorherFolgen, frueh.v ?? undefined);
     } catch (e) {
       window.clearTimeout(fruehTimer);
       if (frueh.v) { folgenStopp(); frueh.v = null; }
