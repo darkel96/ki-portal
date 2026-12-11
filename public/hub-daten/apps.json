@@ -24,6 +24,13 @@
           "url": "https://koerbergroup.sharepoint.com/sites/KSCCybersecurity/KSC_Cybersecurity_Library",
           "tage": 7,
           "filter": ""
+        },
+        {
+          "typ": "sharepoint",
+          "titel": "KSC Cybersecurity",
+          "url": "https://koerbergroup.sharepoint.com/sites/KSCCybersecurity",
+          "tage": 7,
+          "filter": ""
         }
       ]
     },
@@ -203,8 +210,8 @@
       "nutzen": []
     },
     "schutz": "oeffentlich",
-    "version": 14,
-    "geaendert": "2026-12-10T13:14:14.118Z"
+    "version": 15,
+    "geaendert": "2026-12-11T16:49:17.841Z"
   },
   "app-mvjcen1ky7ur": {
     "id": "app-mvjcen1ky7ur",
