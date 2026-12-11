@@ -28,7 +28,7 @@ import { RUECKFRAGEN_ERINNERUNG, rueckfragenRegel, ohneRueckfragenZeilen, rueckf
 import { RueckfrageKarte } from "./RueckfrageKarte";
 import { feinjustierungErinnerung } from "@/lib/agentenlogik";
 import { brauchtBibliothek, mitBibliotheksAgenten } from "@/lib/agenten";
-import { zeitenText, type Zeiten } from "@/lib/zeiten";
+import { sseFlach, zeitenText, type Zeiten } from "@/lib/zeiten";
 import { FOLGEFRAGEN_ENTFALLEN, FOLGEFRAGEN_REGEL, FOLGEFRAGEN_START, endetMitQuellen, folgefragenAnfrage, folgefragenAus, folgefragenAusAntwort, folgefragenKommen, ohneFolgefragenZeile } from "@/lib/folgefragen";
 
 import { useRun } from "./runContext";
@@ -62,6 +62,7 @@ const START_AUFTRAG = "Der Chat wurde gerade geöffnet; die Person hat noch nich
 const FOLGEN_ANFRAGE_FERTIG: FertigPruefung = { pruefen: (t) => { const f = folgefragenAusAntwort(t); return f.length >= 3 && f.every((q) => q.endsWith("?")); }, ruheMs: 800 };
 /** So lange darf sich am Ende der Antwort (Quellenblock steht) nichts tun, bevor die Folgefragen schon geholt werden */
 const FRUEH_RUHE_MS = 2000;
+type FolgenErgebnis = { fragen: string[]; anfrage: NonNullable<Zeiten["folgenAnfrage"]> };
 const FOLGEN_FERTIG: FertigPruefung = { pruefen: (t) => { const f = folgefragenAus(t).fragen; return f.length >= 3 && f.every((q) => q.endsWith("?")); }, ruheMs: 1500 };
 const MAX_NACHSCHLAGEN = 2;   // weitere Suchdurchläufe je Frage, wenn die Auszüge auf andere Dokumente verweisen
 
@@ -245,20 +246,28 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
    * Folgefragen nach einer fertigen Antwort: eigene, kurze Anfrage in einem frischen Gespräch (nur Frage und Antwort, keine Auszüge).
    * Der Chat ist dabei schon frei; kommt eine neue Frage, „Neu beginnen“ oder fehlt die KI, entfallen die Karten still.
    */
-  const folgenAnfrage = (frageText: string, antwort: string, vorher: string[], fc: AbortController): Promise<string[] | null> =>
-    kiFragen(folgefragenAnfrage({ chat: b.props.titel, frage: frageText, antwort, vorher }), fc.signal, undefined, { fertig: FOLGEN_ANFRAGE_FERTIG })
-      .then((roh) => (fc.signal.aborted ? null : folgefragenAusAntwort(roh).filter((q) => !vorher.includes(q))), () => null);   // Fehler: ohne Karten geht der Chat normal weiter
+  const folgenAnfrage = (frageText: string, antwort: string, vorher: string[], fc: AbortController): Promise<FolgenErgebnis | null> => {
+    const t0 = performance.now();
+    return kiFragen(folgefragenAnfrage({ chat: b.props.titel, frage: frageText, antwort, vorher }), fc.signal, undefined, { fertig: FOLGEN_ANFRAGE_FERTIG })
+      .then((roh) => {
+        if (fc.signal.aborted) return null;
+        // Die Messung dieser Anfrage gleich mitnehmen: Die Hauptantwort kann sie danach überschreiben
+        const m = kiModus() === "copilot" ? letzteMessung : null;
+        return { fragen: folgefragenAusAntwort(roh).filter((q) => !vorher.includes(q)), anfrage: { gesamt: performance.now() - t0, gespraech: m?.gespraech ?? null, ersteZeichen: m?.ersteZeichen ?? null, schreiben: m ? m.antwort - (m.ersteZeichen ?? 0) : null, vorrat: !!m?.ausVorrat } };
+      }, () => null);   // Fehler: ohne Karten geht der Chat normal weiter
+  };
   /** frueh: die Anfrage lief schon in der Endpause der Antwort (Copilot schließt dann noch die Quellen ab); die Karten sind dann oft sofort da */
-  const folgenHolen = async (frageText: string, antwort: string, vorher: string[], frueh?: { fc: AbortController; p: Promise<string[] | null> }) => {
+  const folgenHolen = async (frageText: string, antwort: string, vorher: string[], frueh?: { fc: AbortController; p: Promise<FolgenErgebnis | null> }) => {
     const fc = frueh?.fc ?? new AbortController();
     folgenCtl.current = fc;
     setFolgenLaedt(true);
     const t = performance.now();
     try {
-      const fragen = await (frueh?.p ?? folgenAnfrage(frageText, antwort, vorher, fc));
-      if (fc.signal.aborted || !fragen) return;
+      const erg = await (frueh?.p ?? folgenAnfrage(frageText, antwort, vorher, fc));
+      if (fc.signal.aborted || !erg) return;
       const nach = performance.now() - t;
-      setVerlauf((v) => v.map((n, i) => (i === v.length - 1 && n.von === "experte" && !n.rueck ? { ...n, folgen: fragen, zeiten: n.zeiten && { ...n.zeiten, folgenNach: nach, folgenFrueh: !!frueh } } : n)));
+      setVerlauf((v) => v.map((n, i) => (i === v.length - 1 && n.von === "experte" && !n.rueck ? { ...n, folgen: erg.fragen, zeiten: n.zeiten && { ...n.zeiten, folgenNach: nach, folgenFrueh: !!frueh, folgenAnfrage: erg.anfrage } } : n)));
+      messungMelden({ app: app.id, art: "karten", folgenFrueh: !!frueh, folgenNach: nach, folgenGesamt: erg.anfrage.gesamt, folgenGespraech: erg.anfrage.gespraech, folgenErstes: erg.anfrage.ersteZeichen, folgenSchreiben: erg.anfrage.schreiben });
     } finally { if (folgenCtl.current === fc) { folgenCtl.current = null; setFolgenLaedt(false); } }
   };
   /** text/basis: beim erneuten Fragen „trotzdem die KI“ nach einer gespeicherten Antwort */
@@ -298,7 +307,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
     let bisherText = "";   // schon gestreamter Teil der Antwort (bleibt beim Stoppen stehen)
     // Folgefragen schon in der Endpause holen: steht der Quellenblock und tut sich FRUEH_RUHE_MS nichts mehr, ist die Antwort inhaltlich fertig
     // (Copilot schließt dann nur noch die Quellenzeilen ab, gemessen 7 bis 12 s). Passt der fertige Text, gilt die Anfrage, sonst entfällt sie.
-    const frueh: { v: { antwort: string; fc: AbortController; p: Promise<string[] | null> } | null } = { v: null };
+    const frueh: { v: { antwort: string; fc: AbortController; p: Promise<FolgenErgebnis | null> } | null } = { v: null };
     let fruehTimer = 0;
     const vorherFolgen = [...bisher].reverse().find((x) => x.folgen?.length)?.folgen ?? [];
     const fruehPruefen = (t: string) => {
@@ -403,9 +412,10 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
         art: z.art, eroeffnung: !!opts.start, bisErstes: z.bisErstes, vorbereitung: z.vorbereitung, anmeldung: cm?.anmeldung ?? null, gespraech: cm?.gespraech ?? null,
         ersteCopilot: cm?.ersteZeichen ?? null, schreiben: cm ? cm.antwort - (cm.ersteZeichen ?? 0) : null, vorrat: !!cm?.ausVorrat, durchlaeufe: z.durchlaeufe,
         gesamt: performance.now() - t0, zeichenAntwort: sauber.length, zeichenAuszuege: z.auszuege, zeichenAnweisung: z.anweisung, laengstePause: z.zuletzt !== null ? z.pause : null, pauseBei: z.zuletzt !== null ? z.pauseBei : null, nachlauf: z.nachlaufAb !== null ? performance.now() - z.nachlaufAb : null, kartenZeile: z.nachlaufAb !== null && z.kartenKomplett !== null ? z.kartenKomplett - z.nachlaufAb : null,
+        sse: cm?.sse ?? null,
       };
       setzeAntwort({ text: linksBenennen(quellenVerlinken(verweiseAufloesen(sauber), linkverzeichnis.current), linkverzeichnis.current), folgen: rueck.fragen.length ? [] : fragen, rueck: rueck.fragen.length ? rueck.fragen : undefined, zeiten });
-      messungMelden({ app: app.id, ...zeiten });
+      messungMelden({ app: app.id, ...zeiten, ...sseFlach(zeiten.sse) });
       // Folgefragen: eigene kurze Anfrage, die Person kann schon weiterarbeiten (ohne Rückfragen und ohne leere Antwort)
       const folgenNoetig = folgen && !opts.start && !rueck.fragen.length && !fragen.length && !!sauber.trim();
       // Eine frühe Anfrage gilt nur, wenn der fertige Text zu dem passt, den sie bekommen hat (Anfang gleich); sonst entfällt sie und es folgt die normale

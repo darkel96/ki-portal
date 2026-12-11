@@ -1,0 +1,132 @@
+import { test, expect } from "@playwright/test";
+
+/**
+ * Stream und Zweitfassungen: strengeres Entdoppeln, Streaming-Fallback nur für die einzelne Anfrage, Gesprächsvorrat
+ * ohne Doppelvergabe, Diagnose der SSE-Ereignisse (nur Zahlen).
+ */
+test("Entdoppeln: zwei verschiedene Abschnitte mit gleichem Anfang bleiben, eine echte Zweitfassung wird einfach", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  await page.goto("/");
+  const r = await page.evaluate(async () => {
+    const c = await import("/src/lib/ki/copilot.ts");
+    const ab = (n: string) => `Gemäß den gesetzlichen Anforderungen müssen Hersteller ${n}. `;
+    const A = ab("Schwachstellen innerhalb von 24 Stunden melden und dabei die zuständige Behörde sowie das CSIRT informieren, damit eine koordinierte Reaktion möglich ist") + "\n\n";
+    const B = ab("eine SBOM führen und diese aktuell halten, damit betroffene Komponenten bei neuen Schwachstellen sofort gefunden werden können und belegt ist, was geliefert wurde");
+    const kopf = "Für Körber gilt Folgendes beim Thema CRA: ";
+    const T = `${kopf}Punkt eins ist die Meldepflicht mit allen Fristen und Zuständigkeiten im Detail beschrieben.\n\n${kopf}Punkt zwei ist die SBOM mit allen Komponenten, Abhängigkeiten und Lieferketten im Überblick.`;
+    const echt = "Die Meldepflicht gilt seit September 2026. Frühwarnung innerhalb von 24 Stunden, Meldung innerhalb von 72 Stunden, Abschlussbericht je nach Fall nach 14 Tagen oder einem Monat.\n\n- Das Group PSIRT koordiniert die Meldungen.\n- Die Entwicklung liefert die Korrektur.";
+    // Zweitfassung mit überarbeiteten Details am Ende (z. B. längerer Quellenlink)
+    const zweit = echt.replace("Das Group PSIRT koordiniert", "Das Group PSIRT koordiniert alle");
+    return {
+      a: c.entdoppeln(A + B), t: c.entdoppeln(T), echtDoppelt: c.entdoppeln(`${echt}\n\n---\n\n${zweit}`),
+      aehnlichGleich: c.aehnlichkeit(echt, zweit), aehnlichVerschieden: c.aehnlichkeit(A, B),
+    };
+  });
+  expect(r.a).toContain("Schwachstellen innerhalb von 24 Stunden");
+  expect(r.a).toContain("SBOM führen");
+  expect(r.t).toContain("Punkt eins");
+  expect(r.t).toContain("Punkt zwei");
+  expect(r.echtDoppelt).toContain("alle");
+  expect(r.echtDoppelt.match(/Die Meldepflicht gilt/g)?.length).toBe(1);
+  expect(r.aehnlichGleich).toBeGreaterThan(0.8);
+  expect(r.aehnlichVerschieden).toBeLessThan(0.3);
+});
+
+test("Streaming-Fallback: ein 400 oder ein 404 bei fortgeführtem Gespräch schaltet das Streaming nicht dauerhaft ab", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  await page.goto("/");
+  const r = await page.evaluate(async () => {
+    const c = await import("/src/lib/ki/copilot.ts");
+    return {
+      b400: c.streamingDauerhaftAus(400, true), b404Fort: c.streamingDauerhaftAus(404, false), b404Frisch: c.streamingDauerhaftAus(404, true),
+      b405: c.streamingDauerhaftAus(405, false), b501: c.streamingDauerhaftAus(501, false), b500: c.streamingDauerhaftAus(500, true),
+    };
+  });
+  expect(r).toEqual({ b400: false, b404Fort: false, b404Frisch: true, b405: true, b501: true, b500: false });
+});
+
+test("Gesprächsvorrat: zwei Anfragen bekommen nie dasselbe vorab angelegte Gespräch", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  await page.route("https://graph.microsoft.com/**", (route) => route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ id: "gespraech-1" }) }));
+  await page.goto("/");
+  const r = await page.evaluate(async () => {
+    const c = await import("/src/lib/ki/copilot.ts");
+    c.vorratAuffuellen("t", "person");
+    // beide ohne dazwischenliegendes await, wie zwei Anfragen im selben Augenblick
+    const erste = c.vorratEntnehmen("person");
+    const zweite = c.vorratEntnehmen("person");
+    const fremd = (() => { c.vorratAuffuellen("t", "person"); return c.vorratEntnehmen("andere"); })();
+    return { erste: erste ? await erste : "leer", zweite: zweite ? "da" : "leer", fremd: fremd ? "da" : "leer" };
+  });
+  expect(r.erste).toBe("gespraech-1");
+  expect(r.zweite).toBe("leer");
+  expect(r.fremd).toBe("leer");
+});
+
+test("Stream-Diagnose: Zeitpunkte für Text, Quellen, Metadaten und Ende, nur Zahlen", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  await page.goto("/");
+  const r = await page.evaluate(async () => {
+    const c = await import("/src/lib/ki/copilot.ts");
+    const z = await import("/src/lib/zeiten.ts");
+    const ev = (o: object) => `data: ${JSON.stringify(o)}\n\n`;
+    const msg = (t: string, attributions: object[] = []) => ({ id: "c1", displayName: "Zwischenstand", turnCount: 0, state: "active", messages: [{ text: "FRAGE" }, { text: t, attributions }] });
+    const strom = new Response(new ReadableStream({
+      async start(ctl) {
+        const e = new TextEncoder(), w = (ms: number) => new Promise((x) => setTimeout(x, ms));
+        ctl.enqueue(e.encode(ev(msg("Antwort"))));
+        await w(150);
+        ctl.enqueue(e.encode(ev(msg("Antwort mit Text.\n\nQuellen:\n\n- [A](https://x.org/a)"))));
+        await w(150);
+        ctl.enqueue(e.encode(ev(msg("Antwort mit Text.\n\nQuellen:\n\n- [A](https://x.org/a)", [{ attributionType: "citation", providerDisplayName: "A" }]))));
+        await w(150);
+        // letztes Ereignis: gleicher Text, neuer Titel und neue Runde (wie am Ende eines Gesprächsschritts)
+        ctl.enqueue(e.encode(ev({ ...msg("Antwort mit Text.\n\nQuellen:\n\n- [A](https://x.org/a)", [{ attributionType: "citation", providerDisplayName: "A" }]), displayName: "Titel", turnCount: 1 })));
+        await w(300);
+        ctl.close();
+      },
+    }), { headers: { "content-type": "text/event-stream" } });
+    const messung: Record<string, unknown> = {};
+    await c.streamLesen(strom, "FRAGE", () => {}, performance.now(), messung);
+    const s = messung.sse as Record<string, number | null>;
+    return { s, text: z.zeitenText({ art: "kurz", eroeffnung: false, bisErstes: 1, vorbereitung: 0, anmeldung: null, gespraech: null, ersteCopilot: null, schreiben: null, vorrat: false, durchlaeufe: 1, gesamt: 1, zeichenAntwort: 10, zeichenAuszuege: 0, zeichenAnweisung: 0, sse: s as never }), flach: z.sseFlach(s as never), json: JSON.stringify(s) };
+  });
+  expect(r.s.ereignisse).toBe(4);
+  expect(r.s.textLetzte).toBeGreaterThan(100);          // zweites Ereignis (nach ca. 150 ms)
+  expect(r.s.textLetzte).toBeLessThan(260);
+  expect(r.s.quelleTextLetzte).toBe(r.s.textLetzte);    // der Quellenblock im Text kam mit dem zweiten Ereignis
+  expect(r.s.quellenErste).toBeGreaterThan(250);        // attributions erst ab dem dritten Ereignis (ca. 300 ms)
+  expect(r.s.quelleLetzte).toBe(r.s.quellenErste);
+  expect(r.s.ende!).toBeGreaterThan(r.s.quellenErste! + 250);
+  expect(r.s.nachText).toBe(2);                         // zwei Ereignisse nach dem letzten Text
+  expect(r.s.turnWechsel).toBe(1);
+  expect(r.s.nameWechsel).toBe(1);
+  expect(r.s.zustandWechsel).toBe(0);
+  expect(r.text).toContain("Strom: Text zuletzt bei");
+  expect(r.text).toContain("2 von 4 Ereignissen nach dem letzten Text");
+  expect(r.text).not.toContain("Antwort mit Text");     // nie Inhalte
+  expect(r.json).not.toContain("Antwort");
+  expect(Object.keys(r.flach)).toContain("sseEnde");
+});
+
+test("Stream: ein später wiederkehrender Anfang ist kein verstecktes Zweitfassungs-Wachstum, wenn der Text anders weitergeht", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  await page.goto("/");
+  const r = await page.evaluate(async () => {
+    const c = await import("/src/lib/ki/copilot.ts");
+    const kopf = "Für Körber gilt Folgendes beim Thema CRA: ";
+    const eins = `${kopf}Punkt eins ist die Meldepflicht mit allen Fristen und Zuständigkeiten im Detail beschrieben und gilt seit September 2026 für alle betroffenen Produkte.`;
+    const zwei = `${kopf}Punkt zwei ist die SBOM mit allen Komponenten, Abhängigkeiten und Lieferketten im Überblick, die bei jeder neuen Schwachstelle sofort geprüft werden müssen.`;
+    const ev = (t: string) => `data: ${JSON.stringify({ id: "c1", messages: [{ text: "FRAGE" }, { text: t }] })}\n\n`;
+    const schritte: string[] = [];
+    const strom = new Response(new ReadableStream({
+      start(ctl) { const e = new TextEncoder(); let t = eins + "\n\n"; ctl.enqueue(e.encode(ev(t))); for (let i = 0; i < zwei.length; i += 20) { t = `${eins}\n\n${zwei.slice(0, i + 20)}`; ctl.enqueue(e.encode(ev(t))); } ctl.close(); },
+    }), { headers: { "content-type": "text/event-stream" } });
+    const text = await c.streamLesen(strom, "FRAGE", (t) => schritte.push(t), performance.now(), {});
+    // nach dem Stück, in dem der zweite Abschnitt 160 Zeichen erreicht, muss er sichtbar sein
+    return { text, sichtbarZwei: schritte.some((s) => s.includes("Punkt zwei")), laenge: schritte.length };
+  });
+  expect(r.text).toContain("Punkt eins");
+  expect(r.text).toContain("Punkt zwei ist die SBOM");
+  expect(r.sichtbarZwei).toBe(true);
+});
