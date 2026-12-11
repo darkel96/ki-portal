@@ -21,7 +21,29 @@ const VORRAT_MS = 5 * 60_000;
  * ändert sich ruheMs lang nichts mehr, gilt sie als fertig: Der Stream wird beendet, statt auf sein Ende zu warten.
  */
 export type FertigPruefung = { pruefen: (text: string) => boolean; ruheMs: number };
-export type Messung = { anmeldung: number; gespraech: number; ersteZeichen: number | null; antwort: number; gestreamt: boolean; ausVorrat: boolean };
+/**
+ * Diagnose des Streams, nur Zahlen (ms seit dem Absenden der Anfrage), nie Inhalte: wann sich Text, Quellen und Metadaten zuletzt
+ * änderten und wann der Strom endete. Zeigt, ob Copilot schon vor dem Stream-Ende ein Abschlusssignal liefert.
+ */
+export type SseMessung = {
+  ereignisse: number;
+  /** letzte tatsächliche Änderung des Antworttexts */
+  textLetzte: number | null;
+  /** letzte Änderung des Quellenblocks im Text (ab „Quellen:“) */
+  quelleTextLetzte: number | null;
+  /** letzte Änderung der Quellen-Angaben (attributions) und erstes Auftreten */
+  quelleLetzte: number | null;
+  quellenErste: number | null;
+  /** Ende des Stroms (auch wenn der Chat ihn früh beendet hat) */
+  ende: number | null;
+  /** Ereignisse, die nach der letzten Textänderung noch kamen */
+  nachText: number;
+  /** wie oft sich turnCount, displayName und state im Strom änderten */
+  turnWechsel: number;
+  nameWechsel: number;
+  zustandWechsel: number;
+};
+export type Messung = { anmeldung: number; gespraech: number; ersteZeichen: number | null; antwort: number; gestreamt: boolean; ausVorrat: boolean; sse?: SseMessung };
 export let letzteMessung: Messung | null = null;
 /** Letzte Rohantwort von Graph, zum Prüfen der Antwortqualität (KI-Menü → Technische Angaben). */
 export let letzteRohantwort = "";
@@ -148,6 +170,24 @@ export function fastGleich(a: string, b: string): boolean {
   return vorn + hinten >= n * 0.9;
 }
 const kompakt = (s: string) => s.replace(/\s+/g, " ").trim();
+/** Wortvierergruppen eines Textes (klein, ohne Satzzeichen) für den Vergleich zweier Fassungen */
+function vierer(text: string): Set<string> {
+  const w = text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").filter(Boolean);
+  const s = new Set<string>();
+  for (let i = 0; i + 4 <= w.length; i++) s.add(w.slice(i, i + 4).join(" "));
+  return s;
+}
+/** Anteil der Wortgruppen des kleineren Texts, die auch im größeren stehen (0 bis 1); zwei Fassungen derselben Antwort liegen weit darüber */
+export function aehnlichkeit(a: string, b: string): number {
+  const x = vierer(a), y = vierer(b);
+  const [klein, gross] = x.size <= y.size ? [x, y] : [y, x];
+  if (!klein.size) return 0;
+  let n = 0;
+  for (const g of klein) if (gross.has(g)) n++;
+  return n / klein.size;
+}
+/** Ab dieser Ähnlichkeit gilt ein später wiederkehrender Anfang als Zweitfassung, sonst als neuer Abschnitt, der zufällig gleich beginnt */
+const ZWEITFASSUNG_AB = 0.5;
 /**
  * Ist „rest“ der (noch wachsende) Anfang einer Zweitfassung von „text“? Entweder (fast) gleich oder ein Neubeginn:
  * Der angehängte Text beginnt mit denselben ersten 40 Zeichen wie die Antwort. Eine echte Fortsetzung wiederholt nie
@@ -155,7 +195,9 @@ const kompakt = (s: string) => s.replace(/\s+/g, " ").trim();
  */
 function zweitfassung(text: string, rest: string): boolean {
   const kopf = kompakt(text).slice(0, 40), r = kompakt(rest);
-  if (kopf.length >= 30 && r.length >= 20 && (r.startsWith(kopf) || kopf.startsWith(r))) return true;
+  // Beginnt der Rest wie die Antwort, wird er zunächst nicht gezeigt; ist genug da, um ihn zu vergleichen, muss er dem Text ähneln,
+  // sonst ist es ein neuer Abschnitt mit gleichem Anfang und er gehört zur Antwort
+  if (kopf.length >= 30 && r.length >= 20 && (r.startsWith(kopf) || kopf.startsWith(r))) return r.length < 160 || aehnlichkeit(r, text) >= ZWEITFASSUNG_AB;
   for (let d = -12; d <= 12; d++) {
     const z = text.slice(0, rest.length + d);
     if (z.length >= 20 && fastGleich(rest, z)) return true;
@@ -177,7 +219,8 @@ export function entdoppeln(text: string): string {
     const p = t.indexOf(kopf, Math.max(40, Math.floor(t.length * 0.25)));
     if (p > 0) {
       const a = t.slice(0, p).trim().replace(/(?:\n\s*[-*_]{3,}\s*)+$/, ""), b = t.slice(p).trim();
-      if (b.length >= a.length * 0.5 && b.length <= a.length * 2) return b;
+      // Zwei verschiedene Abschnitte können gleich beginnen: Nur eine Fassung, die dem ersten Teil auch sonst ähnelt, ersetzt ihn
+      if (b.length >= a.length * 0.5 && b.length <= a.length * 2 && aehnlichkeit(a, b) >= ZWEITFASSUNG_AB) return b;
     }
   }
   const mitte = Math.floor(t.length / 2);
@@ -194,11 +237,27 @@ export function entdoppeln(text: string): string {
 // Anmeldung er angelegt wurde (wer): Im Hub-Dienst nutzen alle Personen einen Prozess, ein fremdes Gespräch darf
 // keiner bekommen. Ohne bekannte Person gibt es keinen Vorrat.
 let vorrat: { id: Promise<string | null>; zeit: number; wer: string } | null = null;
-function vorratAuffuellen(token: string, wer: string | null) {
+export function vorratAuffuellen(token: string, wer: string | null) {
   if (!wer) { vorrat = null; return; }
   const id = anfrage(GRAPH, {}, token, undefined, json).then((c) => (c as { id?: string }).id ?? null, () => null);
   vorrat = { id, zeit: Date.now(), wer };
 }
+/**
+ * Nimmt das vorab angelegte Gespräch der Person, falls es frisch ist, und leert den Vorrat sofort (vor jedem await): Zwei Anfragen
+ * gleichzeitig dürfen nicht dasselbe Gespräch bekommen.
+ */
+export function vorratEntnehmen(wer: string | null): Promise<string | null> | null {
+  if (!vorrat || !wer || vorrat.wer !== wer || Date.now() - vorrat.zeit >= VORRAT_MS) return null;
+  const id = vorrat.id;
+  vorrat = null;
+  return id;
+}
+/**
+ * Fällt der Stream aus, gilt das nur für diese Anfrage: ein 400 liegt an der Anfrage, ein 404 an einem abgelaufenen Gespräch.
+ * Dauerhaft auf /chat (ohne Live-Anzeige) geht es nur, wenn der Zugang das Streaming nicht kennt: 405/501, oder 404 schon bei einem
+ * frisch angelegten Gespräch.
+ */
+export const streamingDauerhaftAus = (status: number, frischesGespraech: boolean): boolean => status === 405 || status === 501 || (status === 404 && frischesGespraech);
 async function neuesGespraech(token: string, signal?: AbortSignal): Promise<string> {
   const c = (await anfrage(GRAPH, {}, token, signal, json)) as { id?: string };
   if (!c.id) throw new Error("Copilot hat keine Unterhaltung angelegt.");
@@ -228,6 +287,22 @@ export async function streamLesen(res: Response, frage: string, onTeil: (t: stri
   const leser = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let puffer = "", text = "", roh = "";
   let fertigTimer: ReturnType<typeof setTimeout> | undefined;
+  // Diagnose: nur Zeitpunkte und Zähler, nie Inhalte (die Vergleichswerte bleiben im Speicher dieser Funktion)
+  const sse: SseMessung = { ereignisse: 0, textLetzte: null, quelleTextLetzte: null, quelleLetzte: null, quellenErste: null, ende: null, nachText: 0, turnWechsel: 0, nameWechsel: 0, zustandWechsel: 0 };
+  messung.sse = sse;
+  const sseJetzt = () => performance.now() - start;
+  let vorTurn: unknown, vorName: unknown, vorZustand: unknown, ersterStand = true, vorQuellen = "0:2", vorQuellenText = "";
+  const sseEreignis = (o: unknown) => {
+    const c = (o && typeof o === "object" ? o : {}) as { turnCount?: unknown; displayName?: unknown; state?: unknown; attributions?: unknown; messages?: unknown };
+    sse.ereignisse++; sse.nachText++;
+    if (!ersterStand) { if (c.turnCount !== vorTurn) sse.turnWechsel++; if (c.displayName !== vorName) sse.nameWechsel++; if (c.state !== vorZustand) sse.zustandWechsel++; }
+    ersterStand = false; vorTurn = c.turnCount; vorName = c.displayName; vorZustand = c.state;
+    const attr: unknown[] = [...(Array.isArray(c.attributions) ? c.attributions : []), ...(Array.isArray(c.messages) ? c.messages : []).flatMap((m: { attributions?: unknown }) => (Array.isArray(m?.attributions) ? m.attributions : []))];
+    const sig = `${attr.length}:${JSON.stringify(attr).length}`;
+    if (sig !== vorQuellen) { vorQuellen = sig; sse.quelleLetzte = sseJetzt(); if (attr.length && sse.quellenErste === null) sse.quellenErste = sse.quelleLetzte; }
+  };
+  /** Der Quellenblock im Text: ab der letzten Zeile „Quellen:“ (leer, wenn es keinen gibt) */
+  const quellenTeil = (t: string) => { let i = -1; for (const m of t.matchAll(/(?:^|\n)[\s*_#>]*Quellen?\s*:?[\s*_]*(?=\n|$)/gi)) i = m.index ?? -1; return i < 0 ? "" : t.slice(i); };
   /** Erste Fassung, sobald Copilot eine Zweitfassung anhängt: weitere Momentaufnahmen enthalten beide, gezeigt wird die zweite */
   let erste = "";
   const ereignis = (block: string) => {
@@ -235,7 +310,7 @@ export async function streamLesen(res: Response, frage: string, onTeil: (t: stri
     if (!daten || daten === "[DONE]") return;
     roh = daten;
     let t = "";
-    try { t = letzterText(JSON.parse(daten), frage); } catch { return; }
+    try { const o = JSON.parse(daten); try { sseEreignis(o); } catch { /* die Diagnose darf die Antwort nie stören */ } t = letzterText(o, frage); } catch { return; }
     if (!t) return;
     if (erste && t.startsWith(erste)) t = t.slice(erste.length).replace(/^\s+/, "").replace(/^(?:[-*_]{3,}\s*)+/, "");
     const vorher = text;
@@ -258,6 +333,9 @@ export async function streamLesen(res: Response, frage: string, onTeil: (t: stri
     else if (text.startsWith(t)) { /* kürzer als bekannt: nichts Neues */ }
     else text = t;   // umgeschriebener Gesamttext
     if (text === vorher) return;
+    sse.textLetzte = sseJetzt(); sse.nachText = 0;
+    const qt = quellenTeil(text);
+    if (qt !== vorQuellenText) { vorQuellenText = qt; sse.quelleTextLetzte = sse.textLetzte; }
     messung.ersteZeichen ??= performance.now() - start;
     const gezeigt = wiederholungenEntfernen(text);
     onTeil(gezeigt);
@@ -266,15 +344,19 @@ export async function streamLesen(res: Response, frage: string, onTeil: (t: stri
       fertigTimer = fertig.pruefen(gezeigt) ? setTimeout(() => { void leser.cancel().catch(() => {}); }, fertig.ruheMs) : undefined;
     }
   };
-  for (;;) {
-    const { done, value } = await leser.read();
-    if (value) { puffer += value; wach(); }
-    const bloecke = puffer.split(/\r?\n\r?\n/);
-    puffer = done ? "" : bloecke.pop() ?? "";
-    bloecke.forEach(ereignis);
-    if (done) break;
+  try {
+    for (;;) {
+      const { done, value } = await leser.read();
+      if (value) { puffer += value; wach(); }
+      const bloecke = puffer.split(/\r?\n\r?\n/);
+      puffer = done ? "" : bloecke.pop() ?? "";
+      bloecke.forEach(ereignis);
+      if (done) break;
+    }
+  } finally {
+    sse.ende = sseJetzt();
+    clearTimeout(fertigTimer);
   }
-  clearTimeout(fertigTimer);
   letzteRohantwort = roh;
   if (ausgabe) ausgabe.roh = roh;
   return text;
@@ -309,7 +391,8 @@ export async function copilotFragen(frage: string, opts: {
   const t1 = performance.now();
   let id: string | null = opts.gespraech ?? null;
   // Nur den eigenen Vorrat nehmen (im Hub-Dienst kann er von einer anderen Person stammen)
-  if (!id && vorrat && wer && vorrat.wer === wer && Date.now() - vorrat.zeit < VORRAT_MS) { id = await vorrat.id; messung.ausVorrat = !!id; }
+  const reserviert = id ? null : vorratEntnehmen(wer);
+  if (reserviert) { id = await reserviert; messung.ausVorrat = !!id; }
   if (!opts.gespraech) vorrat = null;
   id ??= await neuesGespraech(token, opts.signal);
   messung.gespraech = performance.now() - t1;
@@ -336,9 +419,9 @@ export async function copilotFragen(frage: string, opts: {
         messung.gestreamt = true;
         return await anfrage(`${url}/chatOverStream`, body, token, opts.signal, (res, wach) => streamLesen(res, frage, opts.onTeil ?? (() => {}), t2, messung, wach, ausgabe, opts.fertig), "text/event-stream", KI_CONFIG.timeoutMs, ersteFrist);
       } catch (e) {
-        // Bietet der Tenant kein Streaming an, dauerhaft auf /chat ausweichen
+        // Diese Anfrage geht über /chat; dauerhaft nur, wenn der Zugang das Streaming nicht kennt (nicht bei abgelaufenem Gespräch oder 400)
         if (!(e instanceof GraphFehler) || ![400, 404, 405, 501].includes(e.status)) throw e;
-        streamingAus = true;
+        if (streamingDauerhaftAus(e.status, !opts.gespraech && !messung.ausVorrat)) streamingAus = true;
       }
     }
     messung.gestreamt = false;
