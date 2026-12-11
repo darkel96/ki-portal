@@ -20,8 +20,9 @@ const VORRAT_MS = 5 * 60_000;
 /**
  * Copilot lässt den Stream nach der letzten Textänderung oft noch Sekunden offen. Ist die Antwort laut pruefen vollständig und
  * ändert sich ruheMs lang nichts mehr, gilt sie als fertig: Der Stream wird beendet, statt auf sein Ende zu warten.
+ * vergleich: Nur wenn sich dieser Wert ändert, beginnt die Ruhe neu; ohne ihn setzt jede Textänderung sie zurück.
  */
-export type FertigPruefung = { pruefen: (text: string) => boolean; ruheMs: number };
+export type FertigPruefung = { pruefen: (text: string) => boolean; ruheMs: number; vergleich?: (text: string) => string };
 /**
  * Diagnose des Streams, nur Zahlen (ms seit dem Absenden der Anfrage), nie Inhalte: wann sich Text, Quellen und Metadaten zuletzt
  * änderten und wann der Strom endete. Zeigt, ob Copilot schon vor dem Stream-Ende ein Abschlusssignal liefert.
@@ -294,6 +295,7 @@ export async function streamLesen(res: Response, frage: string, onTeil: (t: stri
   const leser = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let puffer = "", text = "", roh = "";
   let fertigTimer: ReturnType<typeof setTimeout> | undefined;
+  let fertigWert: string | null | undefined;
   // Diagnose: nur Zeitpunkte und Zähler, nie Inhalte (die Vergleichswerte bleiben im Speicher dieser Funktion)
   const sse: SseMessung = { ereignisse: 0, textLetzte: null, quelleTextErste: null, quelleTextLetzte: null, pause: 0, aenderungen: 0, abbruchEigen: false, quelleLetzte: null, quellenErste: null, ende: null, nachText: 0, turnWechsel: 0, nameWechsel: 0, zustandWechsel: 0 };
   messung.sse = sse;
@@ -348,8 +350,13 @@ export async function streamLesen(res: Response, frage: string, onTeil: (t: stri
     const gezeigt = wiederholungenEntfernen(text);
     onTeil(gezeigt);
     if (fertig) {
-      clearTimeout(fertigTimer);
-      fertigTimer = fertig.pruefen(gezeigt) ? setTimeout(() => { sse.abbruchEigen = true; void leser.cancel().catch(() => {}); }, fertig.ruheMs) : undefined;
+      const wert = fertig.pruefen(gezeigt) ? (fertig.vergleich?.(gezeigt) ?? null) : undefined;
+      // Ruhe neu beginnen, außer der Vergleichswert ist derselbe wie beim laufenden Zeitgeber
+      if (wert === undefined || !fertig.vergleich || wert !== fertigWert || fertigTimer === undefined) {
+        clearTimeout(fertigTimer);
+        fertigWert = wert;
+        fertigTimer = wert !== undefined ? setTimeout(() => { sse.abbruchEigen = true; void leser.cancel().catch(() => {}); }, fertig.ruheMs) : undefined;
+      }
     }
   };
   try {

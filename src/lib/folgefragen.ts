@@ -88,8 +88,44 @@ export function folgefragenAnfrage(opts: { chat: string; frage: string; antwort:
     `Frage der Person:\n${opts.frage.trim().slice(0, 600)}`,
     `Antwort des Experten:\n${kurz}`,
     vorher.length ? `Schon vorgeschlagen, nicht wiederholen:\n${vorher.map((v) => `- ${v}`).join("\n")}` : "",
-    `Schreibe genau eine Zeile und sonst nichts: ${MARKE} <Frage 1> | <Frage 2> | <Frage 3>. Es sind drei sehr kurze Fragen (höchstens acht Wörter je Frage), die die Person als Nächstes stellen könnte, so formuliert, wie sie sie selbst stellen würde. Keine Frage, die die Antwort schon beantwortet hat, sondern Vertiefungen oder der nächste Schritt. Keine Aufzählung, keine Anführungszeichen, keine Erklärung.`,
+    `Schreibe genau eine Zeile und sonst nichts: ${MARKE} <Frage 1> | <Frage 2> | <Frage 3> | <Frage 4>. Es sind vier sehr kurze Fragen (höchstens acht Wörter je Frage), die die Person als Nächstes stellen könnte, so formuliert, wie sie sie selbst stellen würde. Keine Frage, die die Antwort schon beantwortet hat, sondern Vertiefungen oder der nächste Schritt. Keine Aufzählung, keine Anführungszeichen, keine Erklärung.`,
   ].filter(Boolean).join("\n\n");
+}
+
+/** So viele Karten zeigt der Chat; die Anfrage verlangt eine Frage mehr (Copilot hält das letzte Stück eines Texts gemessen 4 bis 9 s zurück) */
+export const KARTEN = 3;
+
+const normal = (f: string) => f.toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * Die Karten aus der Antwort auf `folgefragenAnfrage`: ohne schon gezeigte und doppelte Fragen, höchstens KARTEN.
+ * abgeschnitten: Der Strom wurde vorzeitig beendet oder wächst noch – eine letzte Frage ohne „?“ ist dann erst angefangen und zählt nicht.
+ */
+export function folgefragenKarten(text: string, vorher: string[] = [], abgeschnitten = false): string[] {
+  const alle = folgefragenAusAntwort(text);
+  if (abgeschnitten && alle.length && !alle[alle.length - 1].endsWith("?")) alle.pop();
+  const gesehen = new Set(vorher.map(normal));
+  const karten: string[] = [];
+  for (const f of alle) {
+    if (gesehen.has(normal(f))) continue;
+    gesehen.add(normal(f));
+    karten.push(f);
+    if (karten.length === KARTEN) break;
+  }
+  return karten;
+}
+
+/**
+ * Wann die Karten-Anfrage fertig ist: drei verwendbare, vollständige Fragen (mit „?“), danach 0,8 s Ruhe. Die Ruhe läuft weiter,
+ * solange sich diese drei nicht ändern; eine wachsende vierte Frage setzt sie nicht zurück (`vergleich` in `streamLesen`).
+ */
+export function folgenAnfrageFertig(vorher: string[] = []): { pruefen: (t: string) => boolean; vergleich: (t: string) => string; ruheMs: number } {
+  const karten = (t: string) => folgefragenKarten(t, vorher, true);
+  return {
+    pruefen: (t) => { const k = karten(t); return k.length === KARTEN && k.every((q) => q.endsWith("?")); },
+    vergleich: (t) => JSON.stringify(karten(t)),
+    ruheMs: 800,
+  };
 }
 
 /** Fragen aus der Antwort auf `folgefragenAnfrage`; hält sich die KI nicht an die Zeile, zählen Zeilen, die mit „?“ enden */
@@ -99,5 +135,5 @@ export function folgefragenAusAntwort(text: string): string[] {
   return text.split("\n")
     .map((z) => z.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").replace(/^[„"“'»«\s*_]+|[“"'»«\s*_]+$/g, "").trim())
     .filter((z) => z.length >= 3 && z.length <= MAX_LAENGE && z.endsWith("?"))
-    .slice(0, 3);
+    .slice(0, MAX_FRAGEN);
 }

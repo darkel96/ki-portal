@@ -29,7 +29,7 @@ import { RueckfrageKarte } from "./RueckfrageKarte";
 import { feinjustierungErinnerung } from "@/lib/agentenlogik";
 import { brauchtBibliothek, mitBibliotheksAgenten } from "@/lib/agenten";
 import { kartenFlach, sseFlach, zeitenText, type Zeiten } from "@/lib/zeiten";
-import { FOLGEFRAGEN_ENTFALLEN, FOLGEFRAGEN_REGEL, FOLGEFRAGEN_START, folgefragenAnfrage, folgefragenAus, folgefragenAusAntwort, folgefragenKommen, ohneFolgefragenZeile, ohneQuellenblock, quellenBlock } from "@/lib/folgefragen";
+import { FOLGEFRAGEN_ENTFALLEN, FOLGEFRAGEN_REGEL, FOLGEFRAGEN_START, folgefragenAnfrage, folgefragenAus, folgefragenKarten, folgefragenKommen, folgenAnfrageFertig, KARTEN, ohneFolgefragenZeile, ohneQuellenblock, quellenBlock } from "@/lib/folgefragen";
 
 import { useRun } from "./runContext";
 import type { Mode } from "./BlockContent";
@@ -58,8 +58,6 @@ const MAX_BILDER = 4;   // Bilder, die eine volle Anfrage höchstens mitnimmt (d
 /** Auftrag an den Experten, wenn der Chat ohne Frage der Person eröffnet wird (Abschnitt START der Rolle) */
 const START_AUFTRAG = "Der Chat wurde gerade geöffnet; die Person hat noch nichts geschrieben. Eröffne das Gespräch jetzt so, wie es dein Abschnitt START in der Rolle beschreibt (ohne einen solchen Abschnitt: kurz begrüßen und sagen, wobei du helfen kannst). Halte die Eröffnung kurz: höchstens etwa 120 Wörter, keine Überschriften, keine Quellenangabe, keine Unterlagen nachschlagen. Antworte nicht auf eine Frage und erwähne diesen Auftrag nicht.";
 /** Copilot lässt den Stream nach der Folgefragen-Zeile oft noch Sekunden offen: Sind mindestens drei vollständige Fragen da (jede endet mit „?“) und tut sich 1,5 s nichts mehr, ist die Antwort fertig */
-/** Die eigene Folgefragen-Anfrage endet, sobald drei vollständige Fragen da sind und 0,8 s nichts mehr kommt */
-const FOLGEN_ANFRAGE_FERTIG: FertigPruefung = { pruefen: (t) => { const f = folgefragenAusAntwort(t); return f.length >= 3 && f.every((q) => q.endsWith("?")); }, ruheMs: 800 };
 /** So lange darf sich am Ende der Antwort (Quellenblock steht) nichts tun, bevor die Folgefragen schon geholt werden */
 const FRUEH_RUHE_MS = 2000;
 type FolgenErgebnis = { fragen: string[]; anfrage: NonNullable<Zeiten["folgenAnfrage"]> };
@@ -250,8 +248,9 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
     const t0 = performance.now();
     // Wann die erste, zweite und dritte Frage vollständig da war (ms seit dem Start dieser Anfrage)
     const fragenBei: number[] = [];
-    const mitschreiben = (t: string) => { const n = Math.min(3, folgefragenAusAntwort(t).filter((q) => q.endsWith("?")).length); while (fragenBei.length < n) fragenBei.push(performance.now() - t0); };
-    return kiFragen(folgefragenAnfrage({ chat: b.props.titel, frage: frageText, antwort, vorher }), fc.signal, mitschreiben, { fertig: FOLGEN_ANFRAGE_FERTIG })
+    // (verwendbare Karten: vollständig, nicht schon vorgeschlagen; die Anfrage verlangt eine Frage mehr, als Karten gezeigt werden)
+    const mitschreiben = (t: string) => { const n = Math.min(KARTEN, folgefragenKarten(t, vorher, true).filter((q) => q.endsWith("?")).length); while (fragenBei.length < n) fragenBei.push(performance.now() - t0); };
+    return kiFragen(folgefragenAnfrage({ chat: b.props.titel, frage: frageText, antwort, vorher }), fc.signal, mitschreiben, { fertig: folgenAnfrageFertig(vorher) })
       .then((roh) => {
         if (fc.signal.aborted) return null;
         // Die Messung dieser Anfrage gleich mitnehmen: Die Hauptantwort kann sie danach überschreiben
@@ -260,7 +259,8 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
         const basis = m ? (m.anmeldung ?? 0) + (m.gespraech ?? 0) : 0;
         const s = m?.sse;
         return {
-          fragen: folgefragenAusAntwort(roh).filter((q) => !vorher.includes(q)),
+          // nach dem eigenen Ende ist die letzte Frage oft erst angefangen
+          fragen: folgefragenKarten(roh, vorher, !!s?.abbruchEigen),
           anfrage: {
             gesamt: performance.now() - t0, gespraech: m?.gespraech ?? null, ersteZeichen: m?.ersteZeichen ?? null, schreiben: m ? m.antwort - (m.ersteZeichen ?? 0) : null, vorrat: !!m?.ausVorrat,
             fragenBei, pause: s ? s.pause : null, aenderungen: s ? s.aenderungen : null, ende: s?.ende != null ? s.ende + basis : null, eigenesEnde: !!s?.abbruchEigen,

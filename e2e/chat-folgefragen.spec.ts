@@ -192,6 +192,46 @@ test("Folgefragen: Anfrage und Auswertung (kurze Anfrage, Zeile oder Fragezeilen
   expect(r.leer).toEqual([]);
 });
 
+test("Folgefragen: vier anfordern, drei Karten – angefangene vierte Frage, schon gezeigte und doppelte zählen nicht", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  await page.goto("/");
+  const r = await page.evaluate(async () => {
+    const f = await import("/src/lib/folgefragen.ts");
+    const vier = "FOLGEFRAGEN: Wer prüft das? | Wann kommt die Frist? | Was kostet das? | Wie melde ich?";
+    const halb = "FOLGEFRAGEN: Wer prüft das? | Wann kommt die Frist? | Was kostet das? | Wie melde";
+    const fertig = f.folgenAnfrageFertig([]), fertigMitVorher = f.folgenAnfrageFertig(["wer  prüft das?"]);
+    return {
+      prompt: f.folgefragenAnfrage({ chat: "CRA-Experte", frage: "Wie geht das?", antwort: "Kurz." }),
+      vier: f.folgefragenKarten(vier),
+      halb: f.folgefragenKarten(halb, [], true),
+      vorher: f.folgefragenKarten(vier, ["wer  prüft das?"]),
+      vorherHalb: f.folgefragenKarten(halb, ["Wer prüft das?"], true),
+      doppelt: f.folgefragenKarten("FOLGEFRAGEN: Wer prüft das? | wer prüft das? | Was kostet das?"),
+      natuerlich: f.folgefragenKarten("FOLGEFRAGEN: Wer prüft das? | Wann kommt die Frist | Was kostet das"),
+      fertigHalb: fertig.pruefen(halb),
+      fertigDritteHalb: fertig.pruefen("FOLGEFRAGEN: Wer prüft das? | Wann kommt die Frist? | Was kos"),
+      gleich: fertig.vergleich(halb) === fertig.vergleich(`${halb} ich das`),
+      anders: fertig.vergleich(halb) === fertig.vergleich("FOLGEFRAGEN: Wer prüft das? | Wann kommt die Frist? | Was kostet es?"),
+      vorherHalbFertig: fertigMitVorher.pruefen(halb),
+      vorherVierFertig: fertigMitVorher.pruefen(vier),
+    };
+  });
+  expect(r.prompt).toContain("<Frage 1> | <Frage 2> | <Frage 3> | <Frage 4>");
+  expect(r.prompt).toContain("vier sehr kurze Fragen");
+  expect(r.vier).toEqual(["Wer prüft das?", "Wann kommt die Frist?", "Was kostet das?"]);
+  expect(r.halb).toEqual(["Wer prüft das?", "Wann kommt die Frist?", "Was kostet das?"]);
+  expect(r.vorher).toEqual(["Wann kommt die Frist?", "Was kostet das?", "Wie melde ich?"]);
+  expect(r.vorherHalb).toEqual(["Wann kommt die Frist?", "Was kostet das?"]);   // die angefangene vierte zählt nicht
+  expect(r.doppelt).toEqual(["Wer prüft das?", "Was kostet das?"]);
+  expect(r.natuerlich).toEqual(["Wer prüft das?", "Wann kommt die Frist", "Was kostet das"]);   // Strom zu Ende: wie bisher
+  expect(r.fertigHalb).toBe(true);           // drei vollständige reichen, die vierte darf noch wachsen
+  expect(r.fertigDritteHalb).toBe(false);
+  expect(r.gleich).toBe(true);               // die wachsende vierte ändert den Vergleichswert nicht
+  expect(r.anders).toBe(false);
+  expect(r.vorherHalbFertig).toBe(false);    // eine schon gezeigte zählt nicht, die vierte muss dann fertig sein
+  expect(r.vorherVierFertig).toBe(true);
+});
+
 test("Folgefragen nach gespeicherter Antwort: offene Karten von vorher und passende häufige Fragen, nichts doppelt", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "einmal reicht");
   const a = app(true, true);
