@@ -40,6 +40,9 @@ export type SseMessung = {
   /** Zeichen des Rohtexts (mit Karten-Zeilen) beim Beginn der längsten Pause und am Ende: zeigt, wie viel Copilot zurückhielt */
   pauseBei: number;
   zeichen: number;
+  /** während der längsten Pause: angekommene Ereignisse ohne neuen Text und gelesene Zeichen im Strom (kommt da überhaupt etwas an?) */
+  pauseEreignisse: number;
+  pauseStrom: number;
   /** der Chat hat den Strom selbst beendet (Antwort vollständig und Ruhezeit abgelaufen), statt auf sein Ende zu warten */
   abbruchEigen: boolean;
   /** letzte Änderung der Quellen-Angaben (attributions) und erstes Auftreten */
@@ -300,7 +303,7 @@ export async function streamLesen(res: Response, frage: string, onTeil: (t: stri
   let fertigTimer: ReturnType<typeof setTimeout> | undefined;
   let fertigWert: string | null | undefined;
   // Diagnose: nur Zeitpunkte und Zähler, nie Inhalte (die Vergleichswerte bleiben im Speicher dieser Funktion)
-  const sse: SseMessung = { ereignisse: 0, textLetzte: null, quelleTextErste: null, quelleTextLetzte: null, pause: 0, aenderungen: 0, pauseBei: 0, zeichen: 0, abbruchEigen: false, quelleLetzte: null, quellenErste: null, ende: null, nachText: 0, turnWechsel: 0, nameWechsel: 0, zustandWechsel: 0 };
+  const sse: SseMessung = { ereignisse: 0, textLetzte: null, quelleTextErste: null, quelleTextLetzte: null, pause: 0, aenderungen: 0, pauseBei: 0, zeichen: 0, pauseEreignisse: 0, pauseStrom: 0, abbruchEigen: false, quelleLetzte: null, quellenErste: null, ende: null, nachText: 0, turnWechsel: 0, nameWechsel: 0, zustandWechsel: 0 };
   messung.sse = sse;
   const sseJetzt = () => performance.now() - start;
   let vorTurn: unknown, vorName: unknown, vorZustand: unknown, ersterStand = true, vorQuellen = "0:2", vorQuellenText = "";
@@ -315,6 +318,8 @@ export async function streamLesen(res: Response, frage: string, onTeil: (t: stri
   };
   /** Erste Fassung, sobald Copilot eine Zweitfassung anhängt: weitere Momentaufnahmen enthalten beide, gezeigt wird die zweite */
   let erste = "";
+  // gelesene Zeichen im Strom (gesamt, vor dem aktuellen Stück, bei der letzten Textänderung) und Ereignisse bei der letzten Textänderung
+  let gelesen = 0, gelesenVor = 0, gelesenBeiText = 0, ereignisseBeiText = 0;
   const ereignis = (block: string) => {
     const daten = block.split(/\r?\n/).filter((z) => z.startsWith("data:")).map((z) => z.slice(5).trimStart()).join("\n");
     if (!daten || daten === "[DONE]") return;
@@ -344,8 +349,12 @@ export async function streamLesen(res: Response, frage: string, onTeil: (t: stri
     else text = t;   // umgeschriebener Gesamttext
     if (text === vorher) return;
     const jetzt = sseJetzt();
-    if (sse.textLetzte !== null && jetzt - sse.textLetzte > sse.pause) { sse.pause = jetzt - sse.textLetzte; sse.pauseBei = vorher.length; }
+    if (sse.textLetzte !== null && jetzt - sse.textLetzte > sse.pause) {
+      sse.pause = jetzt - sse.textLetzte; sse.pauseBei = vorher.length;
+      sse.pauseEreignisse = Math.max(0, sse.ereignisse - 1 - ereignisseBeiText); sse.pauseStrom = Math.max(0, gelesenVor - gelesenBeiText);
+    }
     sse.zeichen = text.length;
+    gelesenBeiText = gelesen; ereignisseBeiText = sse.ereignisse;
     sse.textLetzte = jetzt; sse.nachText = 0; sse.aenderungen++;
     const qt = quellenBlock(text)?.quellen ?? "";
     if (qt && sse.quelleTextErste === null) sse.quelleTextErste = jetzt;
@@ -366,7 +375,7 @@ export async function streamLesen(res: Response, frage: string, onTeil: (t: stri
   try {
     for (;;) {
       const { done, value } = await leser.read();
-      if (value) { puffer += value; wach(); }
+      if (value) { puffer += value; gelesenVor = gelesen; gelesen += value.length; wach(); }
       const bloecke = puffer.split(/\r?\n\r?\n/);
       puffer = done ? "" : bloecke.pop() ?? "";
       bloecke.forEach(ereignis);

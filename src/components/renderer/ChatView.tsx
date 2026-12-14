@@ -28,14 +28,16 @@ import { RUECKFRAGEN_ERINNERUNG, rueckfragenRegel, ohneRueckfragenZeilen, rueckf
 import { RueckfrageKarte } from "./RueckfrageKarte";
 import { feinjustierungErinnerung } from "@/lib/agentenlogik";
 import { brauchtBibliothek, mitBibliotheksAgenten } from "@/lib/agenten";
-import { kartenFlach, sseFlach, zeitenText, type Zeiten } from "@/lib/zeiten";
-import { FOLGEFRAGEN_ENTFALLEN, FOLGEFRAGEN_REGEL, FOLGEFRAGEN_START, folgefragenAnfrage, folgefragenAus, folgefragenKarten, folgefragenKommen, folgefragenStand, folgenAnfrageFertig, folgenZeileFertig, KARTEN, START_KARTEN, ohneFolgefragenZeile, ohneQuellenblock, quellenBlock } from "@/lib/folgefragen";
+import { freiFlach, kartenFlach, sseFlach, zeitenText, type Zeiten } from "@/lib/zeiten";
+import { antwortStand, FOLGEFRAGEN_ENTFALLEN, FOLGEFRAGEN_REGEL, FOLGEFRAGEN_START, folgefragenAnfrage, folgefragenAus, folgefragenKarten, folgefragenKommen, folgefragenStand, folgenAnfrageFertig, folgenZeileFertig, KARTEN, START_KARTEN, ohneFolgefragenZeile, ohneQuellenblock, quellenBlock } from "@/lib/folgefragen";
 
 import { useRun } from "./runContext";
 import type { Mode } from "./BlockContent";
 
 /** Anhang zu einer Frage: Dokument (als Text gelesen) oder Bild (Daten-URL) */
 type Anhang = { id: string; name: string; art: "dokument" | "bild"; text?: string; daten?: string };
+/** Frage, die während des Abschlusses einer Antwort abgeschickt wurde; sie geht nach dem echten Ende raus */
+type Vorgemerkt = { text: string; anhaenge: Anhang[]; diktiert: boolean; ab: number };
 type Nachricht = { von: "mensch" | "experte"; text: string; simulation?: string; fehler?: boolean; anhaenge?: Anhang[];
   /** Eröffnung des Experten beim Öffnen (ohne Frage der Person): keine Bewertung, kein Vermerk, keine Dateiknöpfe */
   start?: boolean;
@@ -60,6 +62,8 @@ const START_AUFTRAG = "Der Chat wurde gerade geöffnet; die Person hat noch nich
 /** Copilot lässt den Stream nach der Folgefragen-Zeile oft noch Sekunden offen: Sind mindestens drei vollständige Fragen da (jede endet mit „?“) und tut sich 1,5 s nichts mehr, ist die Antwort fertig */
 /** So lange darf sich am Ende der Antwort (Quellenblock steht) nichts tun, bevor die Folgefragen schon geholt werden */
 const FRUEH_RUHE_MS = 2000;
+/** Text ohne Unterschiede im Leerraum: zum Vergleich des Hauptteils einer Antwort */
+const ohneLeerraum = (s: string) => s.replace(/\s+/g, " ").trim();
 type FolgenErgebnis = { fragen: string[]; anfrage: NonNullable<Zeiten["folgenAnfrage"]> };
 const FOLGEN_FERTIG: FertigPruefung = { pruefen: (t) => { const f = folgefragenAus(t).fragen; return f.length >= 3 && f.every((q) => q.endsWith("?")); }, ruheMs: 1500 };
 /** Eröffnung: fünf Fragen verlangt, fertig mit den ersten vier und 0,8 s Ruhe; die wachsende fünfte setzt die Ruhe nicht zurück */
@@ -136,11 +140,28 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
   const [stand, setStand] = useState("");
   const [kommt, setKommt] = useState<"rueck" | "folgen" | null>(null);   // der Text ist fertig, die Karten-Zeile (Rück- oder Folgefragen) wird noch geschrieben
   const [hoert, setHoert] = useState(false);
+  // Frühe Freigabe: Die Antwort steht inhaltlich (Quellenblock begonnen, Hauptteil 2 s unverändert), Copilot schließt nur noch ab.
+  // Die Eingabe ist dann frei; eine abgeschickte Frage wird vorgemerkt und geht erst nach dem echten Ende raus (der Strom läuft weiter).
+  const [frei, setFrei] = useState<"" | "fertig" | "ergaenzt">("");
+  const [vorgemerkt, setVorgemerktState] = useState<Vorgemerkt | null>(null);
+  const vormerk = useRef<Vorgemerkt | null>(null);
+  const setVorgemerkt = (v: Vorgemerkt | null) => { vormerk.current = v; setVorgemerktState(v); };
+  const nachEnde = useRef(false);   // die Antwort ist regulär fertig: die vorgemerkte Frage jetzt senden
+  const freiNutzung = useRef({ eingabe: false, vorgemerkt: false, zurueck: false });   // Diagnose: nur Ja/Nein
   const ctl = useRef<AbortController | null>(null);
   const folgenCtl = useRef<AbortController | null>(null);   // eigene Anfrage für die Folgefragen nach einer fertigen Antwort
   const [folgenLaedt, setFolgenLaedt] = useState(false);
   /** Bricht die Folgefragen-Anfrage ab (neue Frage, Neu beginnen, Verlassen): zu spät kommende Karten gehören nicht mehr zur Antwort */
   const folgenStopp = () => { folgenCtl.current?.abort(); folgenCtl.current = null; setFolgenLaedt(false); };
+  /** Vorgemerkte Frage zurück ins Eingabefeld (vor das, was inzwischen getippt wurde), sie geht nicht raus */
+  const vorgemerktZurueck = () => {
+    const v = vormerk.current;
+    if (!v) return;
+    setVorgemerkt(null);
+    setFrage((alt) => (alt.trim() ? `${v.text}\n${alt}` : v.text));
+    setAnhaenge((a) => [...v.anhaenge, ...a]);
+  };
+  const zurueckziehen = () => { freiNutzung.current.zurueck = true; vorgemerktZurueck(); eingabe.current?.focus(); };
   const gespraech = useRef<string | null>(null);   // weitergeführtes Copilot-Gespräch
   const linkverzeichnis = useRef<DokLink[]>([]);   // Dokumente mit Adresse aus allen Auszügen des Gesprächs (Quellennamen ohne Link verlinken)
   const gesendet = useRef<Anhang[]>([]);   // alle Anhänge des Gesprächs (für eine volle Anfrage ohne Gespräch)
@@ -220,7 +241,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
     const dateien = Array.from(e.clipboardData.items).filter((it) => it.kind === "file").map((it) => it.getAsFile()).filter((f): f is File => !!f);
     if (dateien.length) { e.preventDefault(); void anhaengen(dateien.map((f, i) => (f.name && f.name !== "image.png") ? f : new File([f], `Zwischenablage-${i + 1}.${(f.type.split("/")[1] || "png").replace("jpeg", "jpg")}`, { type: f.type }))); }
   };
-  const abgelegt = (e: DragEvent<HTMLDivElement>) => { e.preventDefault(); if (mode !== "edit" && !laeuft) void anhaengen(Array.from(e.dataTransfer.files)); };
+  const abgelegt = (e: DragEvent<HTMLDivElement>) => { e.preventDefault(); if (mode !== "edit" && (!laeuft || frei)) void anhaengen(Array.from(e.dataTransfer.files)); };
 
   /** Diktieren über die Spracherkennung des Browsers; der erkannte Text wächst im Eingabefeld mit */
   const diktieren = () => {
@@ -285,12 +306,23 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
     } finally { if (folgenCtl.current === fc) { folgenCtl.current = null; setFolgenLaedt(false); } }
   };
   /** text/basis: beim erneuten Fragen „trotzdem die KI“ nach einer gespeicherten Antwort */
-  const senden = async (opts: { ohneFaq?: boolean; text?: string; basis?: Nachricht[]; start?: boolean } = {}) => {
+  /** vorgemerkt: die Frage war während des Abschlusses der vorigen Antwort vorgemerkt (Text und Anhänge kommen mit, das Eingabefeld bleibt, wie es ist) */
+  const senden = async (opts: { ohneFaq?: boolean; text?: string; basis?: Nachricht[]; start?: boolean; anhaenge?: Anhang[]; vorgemerkt?: boolean } = {}) => {
     if (hoert) erkennung.current?.stop();
-    const f = opts.start ? `${START_AUFTRAG}${b.props.folgefragen ? ` ${FOLGEFRAGEN_START}` : ""}` : (opts.text ?? frage).trim() || (anhaenge.length ? "Sieh dir bitte die Anhänge an." : "");
+    // Die Antwort schließt nur noch ab: Frage aus dem Eingabefeld vormerken statt verwerfen (höchstens eine)
+    if (laeuft && frei && !opts.start && opts.text === undefined) {
+      if (vormerk.current || liest || (!frage.trim() && !anhaenge.length)) return;
+      setVorgemerkt({ text: frage.trim(), anhaenge, diktiert: diktiert.current, ab: performance.now() });
+      freiNutzung.current.vorgemerkt = true;
+      diktiert.current = false;
+      setFrage(""); setAnhaenge([]);
+      return;
+    }
+    const mitAnhaengen = opts.anhaenge ?? anhaenge;
+    const f = opts.start ? `${START_AUFTRAG}${b.props.folgefragen ? ` ${FOLGEFRAGEN_START}` : ""}` : (opts.text ?? frage).trim() || (mitAnhaengen.length ? "Sieh dir bitte die Anhänge an." : "");
     if (!f || !step || laeuft || liest || !run || !bereit) return;
     folgenStopp();
-    const neu = opts.start || opts.text !== undefined ? [] : anhaenge;
+    const neu = opts.anhaenge ?? (opts.start || opts.text !== undefined ? [] : anhaenge);
     unten.current = true;   // eine neue Frage holt die Ansicht wieder nach unten
     const bisher = opts.basis ?? verlauf;
     // Häufige Frage mit freigegebener Antwort: sofort antworten, ohne KI (die Person kann trotzdem die KI fragen)
@@ -301,7 +333,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
         ? faqFolgefragen(step, treffer.eintrag, [...bisher.filter((x) => x.von === "mensch").map((x) => x.text), f], [...bisher].reverse().find((x) => x.folgen?.length)?.folgen ?? [])
         : undefined;
       setVerlauf([...bisher, { von: "mensch", text: f, anhaenge: [] }, { von: "experte", text: treffer.eintrag.antwort, faq: { id: treffer.eintrag.id, datum: treffer.eintrag.datum }, folgen }]);
-      setFrage("");
+      if (!opts.vorgemerkt) setFrage("");
       diktiert.current = false;
       gespraech.current = null;   // Copilot kennt diesen Austausch nicht: die nächste Frage geht mit vollem Verlauf
       return;
@@ -310,8 +342,11 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
     const frageText = diktiert.current ? `${f}\n(Die Frage wurde diktiert; Erkennungsfehler bei Namen und Fachbegriffen bitte sinngemäß verstehen.)` : f;
     diktiert.current = false;
     setVerlauf(opts.start ? [{ von: "experte", text: "", start: true, vermerk: false }] : [...bisher, { von: "mensch", text: f, anhaenge: neu }, { von: "experte", text: "" }]);
-    if (!opts.start) { setFrage(""); setAnhaenge([]); }
+    if (!opts.start && !opts.vorgemerkt) { setFrage(""); setAnhaenge([]); }
     setLaeuft(true);
+    setFrei("");
+    nachEnde.current = false;
+    freiNutzung.current = { eingabe: false, vorgemerkt: false, zurueck: false };
     const c = new AbortController();
     ctl.current = c;
     // Zeitmessung: Klick bis erstes Wort, Vorbereitung (Quellen lesen), Copilot-Phasen, gesamt
@@ -343,6 +378,29 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
         folgenCtl.current = fc;
         setFolgenLaedt(true);
         frueh.v = { antwort, fc, p: folgenAnfrage(f, antwort, vorherFolgen, fc) };
+      }, FRUEH_RUHE_MS);
+    };
+    // Eingabe früh freigeben: dasselbe Signal wie der Frühstart der Folgefragen (Quellenblock begonnen, Hauptteil FRUEH_RUHE_MS unverändert),
+    // aber unabhängig vom Schalter für Folgefragen, nicht in einem Codeblock und nicht bei der Eröffnung. Der Strom läuft weiter bis zu
+    // seinem Ende; ändert sich der Hauptteil danach noch, steht „Antwort wird noch ergänzt“ (nichts geht vorher raus).
+    const fg = { ab: null as number | null, haupt: "", quellen: 0, timer: 0, kandidat: null as string | null };
+    const freiZurueck = () => { window.clearTimeout(fg.timer); fg.timer = 0; fg.kandidat = null; fg.ab = null; setFrei(""); };
+    const freiPruefen = (t: string) => {
+      if (opts.start || c.signal.aborted) return;
+      const stand = (rueckAn && rueckfragenKommen(t)) || folgefragenKommen(t) ? null : antwortStand(bisherText);
+      if (fg.ab !== null) {
+        // schon frei: Änderung am Hauptteil anzeigen (ein gerade nicht erkennbarer Block zählt nicht)
+        if (stand && ohneLeerraum(stand.haupt) !== ohneLeerraum(fg.haupt)) setFrei("ergaenzt");
+        return;
+      }
+      if (!stand) { window.clearTimeout(fg.timer); fg.timer = 0; fg.kandidat = null; return; }
+      if (stand.haupt === fg.kandidat) return;   // nur die Quellen wachsen: der Zeitgeber läuft weiter
+      window.clearTimeout(fg.timer);
+      fg.kandidat = stand.haupt;
+      fg.timer = window.setTimeout(() => {
+        if (c.signal.aborted || fg.ab !== null) return;
+        fg.ab = performance.now(); fg.haupt = stand.haupt; fg.quellen = antwortStand(bisherText)?.quellen ?? stand.quellen;
+        setFrei("fertig");
       }, FRUEH_RUHE_MS);
     };
     const letzteCopilotMessung: { v: typeof letzteMessung } = { v: null };   // gleich nach dem Ende der Antwort gemerkt: die frühe Folgefragen-Anfrage überschreibt sie sonst
@@ -409,6 +467,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
     const senden = (req: Awaited<ReturnType<typeof voll>>) => {
       gelesene = req.auszuege ?? [];
       z.durchlaeufe++; z.zuletzt = null; z.nachlaufAb = null; z.kartenKomplett = null;
+      freiZurueck();   // ein weiterer Durchlauf (Nachschlagen) beginnt von vorn
       z.kartenAnzahl = 0; z.kartenFertig = 0; z.kartenPause = 0; z.kartenBeiPause = null; z.kartenLetzte = null; z.kartenInhalt = ""; z.kartenSteht = null;
       const vm = req.diagnose?.messung;
       if (vm) z.vb = { suchbegriffe: (z.vb?.suchbegriffe ?? 0) + (vm.suchbegriffe ?? 0), quellenGesamt: (z.vb?.quellenGesamt ?? 0) + vm.quellenGesamt, token: (z.vb?.token ?? 0) + (vm.token ?? 0), quelleMax: Math.max(z.vb?.quelleMax ?? 0, vm.quelleMax ?? 0), quellen: (z.vb?.quellen ?? 0) + vm.quellen, fehler: (z.vb?.fehler ?? 0) + vm.fehler };
@@ -417,7 +476,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
       setzeAntwort({ diagnose: { suche: req.diagnose?.suche ?? "", gelesen: !!req.diagnose?.gelesen, auszuege: req.diagnose?.auszuege ?? [], hausregeln: /Hausregeln und Kontext/.test(req.system), gespraech: !!gespraech.current, system: req.system.length } });
       setStand(req.bilder?.length ? "Bilder werden übergeben\u00a0…" : "");
       // Eine „NACHSCHLAGEN:“-Zeile ist keine Antwort und wird nicht angezeigt
-      return kiSenden(req, c.signal, (t) => { if (!c.signal.aborted && !NACHSCHLAGEN.test(t.trim().slice(0, 40))) { bisherText = folgen || rueckAn ? (folgen ? ohneFolgefragenZeile : (x: string) => x)(rueckAn ? ohneRueckfragenZeilen(t) : t) : t; const k = rueckAn && rueckfragenKommen(t) ? "rueck" : folgen && folgefragenKommen(t) ? "folgen" : null; setKommt(k); if (k && z.nachlaufAb === null) z.nachlaufAb = performance.now(); if (k === "folgen" && z.kartenKomplett === null && (opts.start ? FOLGEN_START_FERTIG : FOLGEN_FERTIG).pruefen(t)) z.kartenKomplett = performance.now(); kartenMessen(k, t); if (z.bisErstes === null && t.trim()) z.bisErstes = performance.now() - t0; if (t.trim()) { const jetzt = performance.now(); if (z.zuletzt !== null && jetzt - z.zuletzt > z.pause) { z.pause = jetzt - z.zuletzt; z.pauseBei = z.laenge; } z.zuletzt = jetzt; z.laenge = bisherText.length; } zeigeBald(bisherText); fruehPruefen(t); } }, { gespraech: gespraech.current ?? undefined, onGespraech: (id) => { gespraech.current = id; }, fertig: folgen ? (opts.start ? FOLGEN_START_FERTIG : FOLGEN_FERTIG) : undefined }).then((x) => { letzteCopilotMessung.v = letzteMessung; return x; });
+      return kiSenden(req, c.signal, (t) => { if (!c.signal.aborted && !NACHSCHLAGEN.test(t.trim().slice(0, 40))) { bisherText = folgen || rueckAn ? (folgen ? ohneFolgefragenZeile : (x: string) => x)(rueckAn ? ohneRueckfragenZeilen(t) : t) : t; const k = rueckAn && rueckfragenKommen(t) ? "rueck" : folgen && folgefragenKommen(t) ? "folgen" : null; setKommt(k); if (k && z.nachlaufAb === null) z.nachlaufAb = performance.now(); if (k === "folgen" && z.kartenKomplett === null && (opts.start ? FOLGEN_START_FERTIG : FOLGEN_FERTIG).pruefen(t)) z.kartenKomplett = performance.now(); kartenMessen(k, t); if (z.bisErstes === null && t.trim()) z.bisErstes = performance.now() - t0; if (t.trim()) { const jetzt = performance.now(); if (z.zuletzt !== null && jetzt - z.zuletzt > z.pause) { z.pause = jetzt - z.zuletzt; z.pauseBei = z.laenge; } z.zuletzt = jetzt; z.laenge = bisherText.length; } zeigeBald(bisherText); fruehPruefen(t); freiPruefen(t); } }, { gespraech: gespraech.current ?? undefined, onGespraech: (id) => { gespraech.current = id; }, fertig: folgen ? (opts.start ? FOLGEN_START_FERTIG : FOLGEN_FERTIG) : undefined }).then((x) => { letzteCopilotMessung.v = letzteMessung; return x; });
     };
     try {
       let text: string;
@@ -436,7 +495,9 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
         text = await abbrechbar(senden(await abbrechbar(nachschlagen(begriffe, runde === MAX_NACHSCHLAGEN, gelesene), c.signal)), c.signal);
       }
       if (nachschlagenAus(text)) text = "Dazu habe ich in den hinterlegten Unterlagen nichts gefunden.";
+      const stromEnde = performance.now();
       window.clearTimeout(fruehTimer);
+      window.clearTimeout(fg.timer);
       await abbrechbar(glatt.ausschreiben(), c.signal);   // Rest zügig ausschreiben, dann erst die fertige Antwort mit Quellen und Karten setzen
       taktStop();
       gesendet.current = [...gesendet.current, ...neu];
@@ -450,10 +511,20 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
         gesamt: performance.now() - t0, zeichenAntwort: sauber.length, zeichenAuszuege: z.auszuege, zeichenAnweisung: z.anweisung, laengstePause: z.zuletzt !== null ? z.pause : null, pauseBei: z.zuletzt !== null ? z.pauseBei : null, nachlauf: z.nachlaufAb !== null ? performance.now() - z.nachlaufAb : null, kartenZeile: z.nachlaufAb !== null && z.kartenKomplett !== null ? z.kartenKomplett - z.nachlaufAb : null,
         ...(z.nachlaufAb !== null ? { kartenAnzahl: z.kartenAnzahl, kartenFertig: z.kartenFertig, kartenPause: z.kartenPause, kartenBeiPause: z.kartenBeiPause, kartenSteht: z.kartenSteht !== null ? z.kartenSteht - z.nachlaufAb : null } : {}),
         ...(z.vb ? { vorbereitungSuchbegriffe: z.vb.suchbegriffe, vorbereitungQuellen: z.vb.quellenGesamt, vorbereitungToken: z.vb.token, vorbereitungQuelleMax: z.vb.quelleMax, vorbereitungAnzahl: z.vb.quellen, vorbereitungFehler: z.vb.fehler } : {}),
+        ...(fg.ab !== null ? (() => {
+          const ende = antwortStand(sauber), hauptEnde = ende?.haupt ?? ohneQuellenblock(sauber), v = vormerk.current;
+          return {
+            freiNach: fg.ab - t0, freiVorsprung: stromEnde - fg.ab, freiGeaendert: ohneLeerraum(hauptEnde) !== ohneLeerraum(fg.haupt), freiDifferenz: Math.abs(ohneLeerraum(hauptEnde).length - ohneLeerraum(fg.haupt).length),
+            freiQuellenVorher: fg.quellen, freiQuellenNachher: ende?.quellen ?? 0, freiEingabe: freiNutzung.current.eingabe, freiVorgemerkt: freiNutzung.current.vorgemerkt,
+            freiZurueck: freiNutzung.current.zurueck, freiWarte: v ? stromEnde - v.ab : null,
+          };
+        })() : {}),
         sse: cm?.sse ?? null,
       };
+      // Vorgemerkte Frage: nach dem echten Ende genau einmal senden; kamen doch Rückfragen, zurück ins Eingabefeld (die Karte hat Vorrang)
+      if (vormerk.current) { if (rueck.fragen.length) vorgemerktZurueck(); else nachEnde.current = true; }
       setzeAntwort({ text: linksBenennen(quellenVerlinken(verweiseAufloesen(sauber), linkverzeichnis.current), linkverzeichnis.current), folgen: rueck.fragen.length ? [] : fragen, rueck: rueck.fragen.length ? rueck.fragen : undefined, zeiten });
-      messungMelden({ app: app.id, ...zeiten, ...sseFlach(zeiten.sse) });
+      messungMelden({ app: app.id, ...zeiten, ...sseFlach(zeiten.sse), ...freiFlach(zeiten) });
       // Folgefragen: eigene kurze Anfrage, die Person kann schon weiterarbeiten (ohne Rückfragen und ohne leere Antwort)
       const folgenNoetig = folgen && !opts.start && !rueck.fragen.length && !fragen.length && !!sauber.trim();
       // Für die Karten zählt nur der Hauptteil ohne Quellenblock. Eine frühe Anfrage gilt, wenn ihr Hauptteil zum fertigen passt
@@ -466,20 +537,36 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
     } catch (e) {
       window.clearTimeout(fruehTimer);
       if (frueh.v) { folgenStopp(); frueh.v = null; }
+      vorgemerktZurueck();   // Fehler oder Stopp: die vorgemerkte Frage geht nicht raus, sie steht wieder im Eingabefeld
       taktStop();
       if (e instanceof KiSimulation) setzeAntwort({ text: "", simulation: "nachricht" in e.req ? e.req.nachricht : "" });
       else if (c.signal.aborted) setzeAntwort({ text: bisherText ? `${bisherText}\n\n(gestoppt)` : "(gestoppt)", gestoppt: true });
       else if (opts.start) { setVerlauf([]); toast.error(`Der Experte konnte das Gespräch nicht eröffnen: ${e instanceof Error ? e.message : String(e)}`); }   // die feste Begrüßung bleibt
       else setzeAntwort({ text: e instanceof Error ? e.message : String(e), fehler: true });
     } finally {
+      window.clearTimeout(fg.timer);
       taktStop();
       setStand("");
       setKommt(null);
+      setFrei("");
       setLaeuft(false);
       ctl.current = null;
       eingabe.current?.focus();
     }
   };
+
+  // Die Antwort ist regulär fertig: die vorgemerkte Frage genau einmal senden (mit dem aktuellen Verlauf, darum hier und nicht in senden)
+  useEffect(() => {
+    if (laeuft || !nachEnde.current) return;
+    nachEnde.current = false;
+    const v = vormerk.current;
+    if (!v) return;
+    if (liest) { vorgemerktZurueck(); return; }   // Anhänge werden noch gelesen: nicht ungefragt ohne sie senden
+    setVorgemerkt(null);
+    diktiert.current = v.diktiert;
+    void senden({ text: v.text, anhaenge: v.anhaenge, vorgemerkt: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [laeuft]);
 
   const taste = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void senden(); }
@@ -622,7 +709,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
             {n.simulation !== undefined
               ? <><p className="o-muted">Simulation: Diese Anfrage würde an die zentrale KI-Anbindung gehen.</p><pre className="code o-sim">{n.simulation}</pre></>
               : n.von === "experte"
-                ? <>{n.text ? (laeuft && i === verlauf.length - 1 ? diagrammTeile(n.text).map((t, k) => (t.wartet ? <div key={k} className="o-diagramm-wartet" role="status"><span className="o-punkte" aria-hidden="true"><i /><i /><i /></span>Diagramm wird gezeichnet …</div> : <MdStrom key={k} text={t.text} />)) : <Md text={n.text} />) : <p className="o-muted"><span className="o-punkte" aria-hidden="true"><i /><i /><i /></span>{stand || "Denkt nach …"}</p>}{laeuft && i === verlauf.length - 1 && !!n.text && !kommt && <span className="o-chat-puls" aria-hidden="true" />}{quellenHinweis(n, i)}{download(n, i)}{feedback(n, i)}{nachbessern(n, i)}{diagnose(n, i)}</>
+                ? <>{n.text ? (laeuft && i === verlauf.length - 1 ? diagrammTeile(n.text).map((t, k) => (t.wartet ? <div key={k} className="o-diagramm-wartet" role="status"><span className="o-punkte" aria-hidden="true"><i /><i /><i /></span>Diagramm wird gezeichnet …</div> : <MdStrom key={k} text={t.text} />)) : <Md text={n.text} />) : <p className="o-muted"><span className="o-punkte" aria-hidden="true"><i /><i /><i /></span>{stand || "Denkt nach …"}</p>}{laeuft && i === verlauf.length - 1 && !!n.text && !kommt && !frei && <span className="o-chat-puls" aria-hidden="true" />}{quellenHinweis(n, i)}{download(n, i)}{feedback(n, i)}{nachbessern(n, i)}{diagnose(n, i)}</>
                 : <>
                     <p>{n.text}</p>
                     {!!n.anhaenge?.length && <ul className="o-chat-anhaenge" aria-label="Anhänge">
@@ -632,6 +719,11 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
           </div>
         ))}
         {laeuft && kommt && <div className="o-rueck wartet" role="status"><span className="o-punkte" aria-hidden="true"><i /><i /><i /></span>{kommt === "rueck" ? "Rückfragen werden vorbereitet …" : "Vorschläge werden vorbereitet …"}</div>}
+        {laeuft && frei && !kommt && <div className="o-rueck wartet o-chat-abschluss" role="status">{frei === "ergaenzt" ? "Antwort wird noch ergänzt …" : "Quellen werden vervollständigt …"}</div>}
+        {vorgemerkt && <div className="o-rueck wartet o-chat-vorgemerkt" role="status">
+          <span>Deine Frage wird gesendet, sobald die Antwort fertig ist{vorgemerkt.text ? `: „${vorgemerkt.text.length > 120 ? `${vorgemerkt.text.slice(0, 120)} …` : vorgemerkt.text}“` : ""}{vorgemerkt.anhaenge.length ? ` (${vorgemerkt.anhaenge.length} Anhang${vorgemerkt.anhaenge.length > 1 ? "e" : ""})` : ""}</span>
+          <button type="button" className="o-chat-link" onClick={zurueckziehen}>Zurückziehen</button>
+        </div>}
         {!laeuft && folgenLaedt && <div className="o-rueck wartet" role="status"><span className="o-punkte" aria-hidden="true"><i /><i /><i /></span>Vorschläge werden vorbereitet …</div>}
         {!laeuft && (verlauf[verlauf.length - 1]?.rueck?.length ?? 0) > 0 && !verlauf[verlauf.length - 1].rueckZu && (
           <RueckfrageKarte key={verlauf.length} fragen={verlauf[verlauf.length - 1].rueck!} onAntwort={(text) => void senden({ text })}
@@ -651,13 +743,15 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
         {liest > 0 && <li className="o-muted">Wird gelesen&nbsp;…</li>}
       </ul>}
       <form className="o-chat-eingabe" onSubmit={(e) => { e.preventDefault(); void senden(); }}>
-        <textarea ref={eingabe} rows={2} value={frage} placeholder={hoert ? "Sprich jetzt …" : b.props.platzhalter} aria-label="Frage" disabled={!step} onChange={(e) => setFrage(e.target.value)} onKeyDown={taste} onPaste={eingefuegt} />
+        <textarea ref={eingabe} rows={2} value={frage} placeholder={hoert ? "Sprich jetzt …" : b.props.platzhalter} aria-label="Frage" disabled={!step} onChange={(e) => { if (laeuft && frei) freiNutzung.current.eingabe = true; setFrage(e.target.value); }} onKeyDown={taste} onPaste={eingefuegt} />
         <input ref={dateiwahl} type="file" multiple accept={CHAT_ACCEPT} hidden aria-label="Dateien anhängen" onChange={dateienGewaehlt} />
-        <button type="button" className="o-chat-rund" aria-label="Datei oder Bild anhängen" title="Datei oder Bild anhängen (auch Einfügen aus der Zwischenablage oder Ablegen im Chat)" disabled={!step || laeuft} onClick={() => dateiwahl.current?.click()}><Paperclip size={16} aria-hidden="true" /></button>
-        {diktatMoeglich() && <button type="button" className={`o-chat-rund${hoert ? " aktiv" : ""}`} aria-label={hoert ? "Diktat beenden" : "Diktieren"} aria-pressed={hoert} title={hoert ? "Diktat beenden" : "Frage diktieren"} disabled={!step || laeuft} onClick={diktieren}><Mic size={16} aria-hidden="true" /></button>}
-        {laeuft
+        <button type="button" className="o-chat-rund" aria-label="Datei oder Bild anhängen" title="Datei oder Bild anhängen (auch Einfügen aus der Zwischenablage oder Ablegen im Chat)" disabled={!step || (laeuft && !frei)} onClick={() => dateiwahl.current?.click()}><Paperclip size={16} aria-hidden="true" /></button>
+        {diktatMoeglich() && <button type="button" className={`o-chat-rund${hoert ? " aktiv" : ""}`} aria-label={hoert ? "Diktat beenden" : "Diktieren"} aria-pressed={hoert} title={hoert ? "Diktat beenden" : "Frage diktieren"} disabled={!step || (laeuft && !frei)} onClick={diktieren}><Mic size={16} aria-hidden="true" /></button>}
+        {/* Schließt die Antwort nur noch ab: Senden merkt die Frage vor; Stoppen bleibt als kleiner Knopf, falls Copilot hängt */}
+        {laeuft && frei && <button type="button" className="o-chat-rund" aria-label="Antwort nicht weiter abwarten" title="Antwort nicht weiter abwarten (Stoppen)" onClick={() => ctl.current?.abort()}><Square size={14} aria-hidden="true" /></button>}
+        {laeuft && !frei
           ? <button type="button" className="o-btn outline" onClick={() => ctl.current?.abort()} style={{ "--btn": "var(--signal)", "--btn-ink": "var(--signal-ink)" } as CSSProperties}><Square size={14} aria-hidden="true" />Stoppen</button>
-          : <button type="submit" className="o-btn" disabled={(!frage.trim() && !anhaenge.length) || !step || liest > 0} style={{ "--btn": "var(--app-accent)", "--btn-ink": "var(--app-accent-ink)" } as CSSProperties}><Send size={14} aria-hidden="true" />Senden</button>}
+          : <button type="submit" className="o-btn" disabled={(!frage.trim() && !anhaenge.length) || !step || liest > 0 || !!vorgemerkt} style={{ "--btn": "var(--app-accent)", "--btn-ink": "var(--app-accent-ink)" } as CSSProperties}><Send size={14} aria-hidden="true" />Senden</button>}
       </form>
       {!step && <p className="o-err">Dieser Chat ist mit keinem KI-Schritt verbunden.</p>}
     </div>

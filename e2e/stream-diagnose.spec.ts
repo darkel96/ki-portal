@@ -227,7 +227,34 @@ test("Stream-Diagnose: die längste Pause steht mit ihrer Stelle im Rohtext und 
   expect(r.s.zeichen).toBe(r.laenge.ende);
   expect(r.flach.ssePauseBei).toBe(r.laenge.b);
   expect(r.flach.sseZeichen).toBe(r.laenge.ende);
-  expect(r.text).toContain(`(nach ${r.laenge.b} von ${r.laenge.ende} Zeichen Rohtext)`);
+  expect(r.text).toContain(`(nach ${r.laenge.b} von ${r.laenge.ende} Zeichen Rohtext; darin 0 Ereignisse ohne neuen Text, 0 Zeichen im Strom)`);
+});
+
+test("Stream-Diagnose: Ereignisse ohne neuen Text und Zeichen im Strom während der längsten Pause", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  await page.goto("/");
+  const r = await page.evaluate(async () => {
+    const c = await import("/src/lib/ki/copilot.ts");
+    const ev = (t: string) => `data: ${JSON.stringify({ id: "c1", displayName: "x", turnCount: 0, state: "active", messages: [{ text: "FRAGE" }, { text: t }] })}\n\n`;
+    const strom = new Response(new ReadableStream({
+      async start(ctl) {
+        const e = new TextEncoder(), w = (ms: number) => new Promise((x) => setTimeout(x, ms));
+        ctl.enqueue(e.encode(ev("Antwort."))); await w(100);
+        ctl.enqueue(e.encode(ev("Antwort. Mehr."))); await w(150);
+        // in der langen Pause: zwei Ereignisse mit demselben Text
+        ctl.enqueue(e.encode(ev("Antwort. Mehr."))); await w(150);
+        ctl.enqueue(e.encode(ev("Antwort. Mehr."))); await w(300);
+        ctl.enqueue(e.encode(ev("Antwort. Mehr. Ende."))); await w(50);
+        ctl.close();
+      },
+    }), { headers: { "content-type": "text/event-stream" } });
+    const messung: Record<string, unknown> = {};
+    await c.streamLesen(strom, "FRAGE", () => {}, performance.now(), messung);
+    return { s: messung.sse as Record<string, number>, ereignis: ev("Antwort. Mehr.").length };
+  });
+  expect(r.s.pause).toBeGreaterThan(500);
+  expect(r.s.pauseEreignisse).toBe(2);
+  expect(r.s.pauseStrom).toBe(2 * r.ereignis);
 });
 
 test("Diagnose der Karten-Zeilen: Rück- und Folgefragen gezählt (fertig, ohne Grenze der Anzeige), Anzeige und Protokoll nur mit Zahlen", async ({ page }, info) => {
