@@ -144,7 +144,8 @@ test("Eröffnung: die Karten stehen nach 0,8 s, der Strom wird trotzdem bis zum 
   const karten = chat.getByRole("group", { name: "Vorschläge für die nächste Frage" });
   // früh gezeigt: die ersten vier Fragen, obwohl der Strom noch gut 5 s offen ist
   await expect(karten.getByRole("button")).toHaveCount(4, { timeout: 3000 });
-  await expect(chat.getByText("Antwort wird abgeschlossen …")).toBeVisible();
+  await expect(chat.getByRole("status").filter({ hasText: /Antwort wird|Quellen werden/ })).toHaveCount(0);   // keine eigene Zeile, solange die Karten stehen
+  await expect(chat.getByRole("button", { name: "Stoppen", exact: true })).toHaveCount(0);
   await expect(chat.getByText("Vorschläge werden vorbereitet …")).toHaveCount(0);
   await expect(chat.getByRole("button", { name: "Antwort nicht weiter abwarten" })).toBeVisible();
   await karten.getByRole("button", { name: "Wer muss melden?" }).click();
@@ -153,7 +154,7 @@ test("Eröffnung: die Karten stehen nach 0,8 s, der Strom wird trotzdem bis zum 
   expect(await anfragen(page)).toBe(1);
   // erst nach dem echten Ende: genau eine weitere Anfrage mit der Karte
   await expect(chat.getByText("Antwort Nummer 2.")).toBeVisible({ timeout: 8000 });
-  await expect(chat.getByText("Antwort wird abgeschlossen …")).toHaveCount(0);
+  await expect(chat.getByRole("button", { name: "Antwort nicht weiter abwarten" })).toHaveCount(0);   // Strom erst jetzt zu Ende
   await page.waitForTimeout(500);
   // Chat-Anfragen (mit Rolle); danach folgt nur noch die eigene Karten-Anfrage zu Antwort 2
   const chatAnfragen = await page.evaluate(() => (window as unknown as { __anfragen: string[] }).__anfragen.filter((b) => b.includes("Du bist Experte")).length);
