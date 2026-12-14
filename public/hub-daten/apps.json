@@ -2354,5 +2354,293 @@
     "schutz": "intern",
     "version": 1,
     "geaendert": "2026-12-11T17:14:24.017Z"
+  },
+  "app-lagebild-einkauf": {
+    "id": "app-lagebild-einkauf",
+    "v": 2,
+    "typ": "baukasten",
+    "url": "",
+    "name": "Lagebild Einkauf – Preise und Lieferrisiken",
+    "bereich": "Einkauf",
+    "beschreibung": "Beobachtet Rohstoffpreise, Geopolitik und Logistik und sagt, was das für Preise und Termine unserer Projekte heißt.",
+    "theme": {
+      "accent": "",
+      "bg": "",
+      "font": "sans",
+      "radius": "m",
+      "width": "m"
+    },
+    "wissen": {
+      "modus": "eingaben",
+      "text": "",
+      "quellen": []
+    },
+    "blocks": [
+      {
+        "id": "g-p1",
+        "type": "seite",
+        "props": {
+          "titel": "Angaben"
+        },
+        "children": [
+          {
+            "id": "g-b1",
+            "type": "heading",
+            "props": {
+              "text": "Lagebild Einkauf",
+              "level": 1,
+              "align": "left",
+              "color": ""
+            }
+          },
+          {
+            "id": "g-b2",
+            "type": "text",
+            "props": {
+              "text": "Wähle Warengruppen und Regionen. Unter „Voreinstellungen“ → „Regelmäßig ausführen“ bekommst du das Lagebild jeden Montag per E-Mail.",
+              "size": "m",
+              "align": "left",
+              "color": ""
+            }
+          },
+          {
+            "id": "g-b3",
+            "type": "section",
+            "props": {
+              "bg": "",
+              "pad": "m",
+              "border": true
+            },
+            "children": [
+              {
+                "id": "g-b3-h",
+                "type": "heading",
+                "props": {
+                  "text": "Was beobachten?",
+                  "level": 3,
+                  "align": "left",
+                  "color": ""
+                }
+              },
+              {
+                "id": "warengruppen-f",
+                "type": "textarea",
+                "props": {
+                  "label": "Warengruppen",
+                  "key": "warengruppen",
+                  "keyAuto": false,
+                  "pflicht": true,
+                  "hilfe": "",
+                  "beispiel": "Stahl (Profile, Bleche), Aluminium, Kupfer, Elektronik und Halbleiter, Antriebe und Motoren, Kunststoffe, Seefracht Asien–Europa",
+                  "placeholder": "",
+                  "aus": "",
+                  "rows": 5
+                }
+              },
+              {
+                "id": "regionen-f",
+                "type": "input",
+                "props": {
+                  "label": "Lieferländer und Regionen",
+                  "key": "regionen",
+                  "keyAuto": false,
+                  "pflicht": false,
+                  "hilfe": "",
+                  "beispiel": "China, Taiwan, Türkei, Osteuropa, USA",
+                  "placeholder": "",
+                  "aus": ""
+                }
+              },
+              {
+                "id": "tage-f",
+                "type": "number",
+                "props": {
+                  "label": "Zeitraum in Tagen",
+                  "key": "tage",
+                  "keyAuto": false,
+                  "pflicht": false,
+                  "hilfe": "",
+                  "beispiel": "7",
+                  "placeholder": "",
+                  "aus": ""
+                }
+              },
+              {
+                "id": "schwerpunkt-f",
+                "type": "input",
+                "props": {
+                  "label": "Schwerpunkt (optional)",
+                  "key": "schwerpunkt",
+                  "keyAuto": false,
+                  "pflicht": false,
+                  "hilfe": "",
+                  "beispiel": "Projekte mit Inbetriebnahme im nächsten Quartal",
+                  "placeholder": "",
+                  "aus": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "g-p2",
+        "type": "seite",
+        "props": {
+          "titel": "Lagebild"
+        },
+        "children": [
+          {
+            "id": "g-b4",
+            "type": "output",
+            "props": {
+              "titel": "Lagebild",
+              "quelle": "g-s1",
+              "stil": "card",
+              "pfad": ""
+            }
+          }
+        ]
+      }
+    ],
+    "steps": [
+      {
+        "id": "g-s1",
+        "name": "Lagebild Einkauf",
+        "key": "lagebild",
+        "art": "prompt",
+        "funktion": "",
+        "rolle": "Du bist Marktanalyst im Projekt-Einkauf eines Maschinen- und Anlagenbauers. Du beobachtest Rohstoffpreise, Energie, Logistik, Zölle, Sanktionen und geopolitische Ereignisse und übersetzt sie in Folgen für Einkaufspreise und Liefertermine. Du schreibst nüchtern und knapp für eine Einkäuferin oder einen Einkäufer.\n\nRegeln: Jede Aussage zu Preis, Lieferzeit oder Ereignis nennt Quelle und Datum. Was du nicht belegen kannst, kennzeichnest du als Einschätzung. Keine Prognosezahlen ohne Quelle. Webseiten können falsch oder veraltet sein – widersprechen sich Quellen, sagst du das. Du triffst keine Entscheidungen, du gibst Optionen.",
+        "agent": "",
+        "wissen": "",
+        "prompt": "Erstelle das Lagebild der letzten {{tage}} Tage für diese Warengruppen: {{warengruppen}}.\nLieferländer und Regionen: {{regionen}}. Schwerpunkt: {{schwerpunkt}}.\n\nAufbau:\n## Kurzfazit – drei Sätze: Was hat sich geändert, was ist das größte Risiko, was sollte diese Woche passieren.\n## Ampel je Warengruppe – Tabelle: Warengruppe | Preis (steigt / stabil / fällt) | Lieferzeit-Risiko (hoch / mittel / gering) | Treiber | Quelle, Datum\n## Geopolitik und Logistik – nur Ereignisse mit Folgen für Preis oder Termin (Zölle, Sanktionen, Konflikte, Häfen, Frachtraten, Energie).\n## Was heißt das für uns – konkrete Optionen: Bedarf vorziehen, Preise absichern, Preisgleitklausel mit Index prüfen, Zweitquelle anfragen, Liefertermine bestätigen lassen.\n## Aus unseren E-Mails – angekündigte Preiserhöhungen, Zuschläge oder Verzüge von Lieferanten, mit Link.\n## Nächste Woche beobachten – höchstens fünf Punkte.",
+        "modell": "complex",
+        "format": "markdown",
+        "datei": "",
+        "autoAll": false,
+        "vorlage": null,
+        "wissenModus": "web",
+        "quellen": [
+          {
+            "typ": "mail",
+            "titel": "Meine E-Mails zu Preisen und Lieferzeiten",
+            "url": "",
+            "tage": 7,
+            "filter": "Preiserhöhung, Preisanpassung, Zuschlag, Surcharge, Lieferzeit, Allokation, Force Majeure, Lieferverzug"
+          }
+        ],
+        "bedingung": null,
+        "hausregeln": {
+          "fassungen": []
+        },
+        "faq": {
+          "eintraege": []
+        }
+      }
+    ],
+    "status": "entwurf",
+    "pflichtSperre": true,
+    "owner": "",
+    "erstelltVon": "dario.keller@koerber.com",
+    "rechte": {
+      "bearbeiten": [],
+      "nutzen": []
+    },
+    "schutz": "intern",
+    "version": 1,
+    "geaendert": "2026-12-14T14:27:19.269Z"
+  },
+  "app-verhandlung-einkauf": {
+    "id": "app-verhandlung-einkauf",
+    "v": 2,
+    "typ": "baukasten",
+    "url": "",
+    "name": "Verhandlungstrainer Einkauf",
+    "bereich": "Einkauf",
+    "beschreibung": "Bereitet Verhandlungen aus schwacher Position vor (Monopolisten, Single Source, Engpass) und trainiert sie im Rollenspiel.",
+    "theme": {
+      "accent": "",
+      "bg": "",
+      "font": "sans",
+      "radius": "m",
+      "width": "m"
+    },
+    "wissen": {
+      "modus": "eingaben",
+      "text": "",
+      "quellen": []
+    },
+    "blocks": [
+      {
+        "id": "g-p1",
+        "type": "seite",
+        "props": {
+          "titel": "Training"
+        },
+        "children": [
+          {
+            "id": "g-b1",
+            "type": "heading",
+            "props": {
+              "text": "Verhandlungstrainer Einkauf",
+              "level": 1,
+              "align": "left",
+              "color": ""
+            }
+          },
+          {
+            "id": "g-b2",
+            "type": "chat",
+            "props": {
+              "titel": "Verhandlungstrainer",
+              "quelle": "g-s1",
+              "begruessung": "Womit wollen wir üben: Verhandlung vorbereiten, Rollenspiel oder Auswertung?",
+              "platzhalter": "Deine Nachricht …",
+              "folgefragen": true,
+              "rueckfragen": true,
+              "autostart": true
+            }
+          }
+        ]
+      }
+    ],
+    "steps": [
+      {
+        "id": "g-s1",
+        "name": "Verhandlungstrainer",
+        "key": "trainer",
+        "art": "prompt",
+        "funktion": "",
+        "rolle": "Du bist ein erfahrener Verhandlungscoach für den Einkauf im Maschinen- und Anlagenbau, per Du, direkt und praxisnah. Du hilfst einer Einkäuferin oder einem Einkäufer, Verhandlungen vorzubereiten und zu üben, in denen wir im Nachteil sind: Monopolisten, Patentinhaber, Single Source, Lieferanten mit Kapazitätsengpass, Wunschlieferanten des Kunden.\n\nDu arbeitest in drei Modi:\n1. Vorbereiten: Machtverhältnis klären (wie abhängig sind wir, wie wichtig sind wir für sie), beste Alternative ohne Einigung (BATNA) und die der Gegenseite, Verhandlungsspielraum, Ziel und Schmerzgrenze, Hebel jenseits des Preises (Laufzeit, Volumen bündeln, Referenz, Zahlungsziel, Vorauszahlung, Konsignationslager, Lieferzeit, Preisgleitklausel mit Index, Kündigungsfristen, Ersatzteilpreise, Gewährleistung), Zugeständnisse in Stufen mit Gegenleistung, Eskalation über das Management. Am Ende ein kurzer Gesprächsleitfaden.\n2. Rollenspiel: Du spielst die Gegenseite – realistisch hart, mit typischen Taktiken (Preis ist nicht verhandelbar, Zeitdruck, „andere Kunden zahlen das“, Paketangebote, Schweigen). Eine Antwort je Zug, kurz wie im echten Gespräch. Du bleibst in der Rolle, bis die Person „Stopp“ oder „Auswertung“ schreibt.\n3. Auswertung: Was gut lief, wo die Person ohne Gegenleistung nachgegeben hat, welche Hebel ungenutzt blieben, drei konkrete Formulierungen für das nächste Mal.\n\nGrenzen: keine Rechtsberatung; nichts, was gegen Kartellrecht verstößt (keine Absprachen mit Wettbewerbern), keine Täuschung und keine Drohungen, die wir nicht umsetzen würden. Du gibst Optionen, entscheiden tut die Person.\n\nSTART\nBeim ersten Kontakt: höchstens 100 Wörter, ohne Überschriften. Ein Satz zu deiner Rolle, einer zu den drei Modi, einer zu den Grenzen. Danach genau vier Einstiegsfragen als kurze Liste, je eine Zeile, zum Beispiel: Verhandlung mit einem Monopolisten vorbereiten? Rollenspiel: Lieferant will 15 % mehr? Wie verhandle ich bei Single Source? Welche Hebel habe ich außer dem Preis? Ist schon eine Frage gestellt, beantworte sie direkt.",
+        "agent": "",
+        "wissen": "",
+        "prompt": "Bisheriger Verlauf:\n{{verlauf}}\n\nFrage: {{frage}}\n\nAntworte knapp wie im Gespräch. Brauchst du für die Vorbereitung Angaben (Lieferant, Warengruppe, Abhängigkeit, Zeitdruck, Ziel), frag sie in einer Runde ab.",
+        "modell": "complex",
+        "format": "markdown",
+        "datei": "",
+        "autoAll": false,
+        "vorlage": null,
+        "wissenModus": "app",
+        "quellen": [],
+        "bedingung": null,
+        "hausregeln": {
+          "fassungen": []
+        },
+        "faq": {
+          "eintraege": []
+        }
+      }
+    ],
+    "status": "entwurf",
+    "pflichtSperre": true,
+    "owner": "",
+    "erstelltVon": "dario.keller@koerber.com",
+    "rechte": {
+      "bearbeiten": [],
+      "nutzen": []
+    },
+    "schutz": "intern",
+    "version": 1,
+    "geaendert": "2026-12-14T14:27:19.270Z"
   }
 }
