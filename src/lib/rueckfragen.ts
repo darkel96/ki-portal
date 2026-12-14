@@ -47,6 +47,16 @@ export function rueckfragenAus(text: string): { text: string; fragen: Rueckfrage
   return fragen.length ? { text: rest.join("\n").trimEnd(), fragen } : { text, fragen: [] };
 }
 
+/**
+ * Diagnose der Rückfrage-Zeilen, nur Zahlen nach außen: wie viele Zeilen Copilot geschrieben hat, wie viele davon abgeschlossen sind
+ * (ein Zeilenumbruch folgt) und ein Vergleichswert, um die letzte inhaltliche Änderung zu erkennen.
+ */
+export function rueckfragenStand(text: string): { anzahl: number; fertig: number; inhalt: string } {
+  const zeilen = text.split("\n");
+  const treffer = zeilen.map((z, k) => ({ z, k })).filter(({ z }) => ZEILE.test(z));
+  return { anzahl: treffer.length, fertig: treffer.filter(({ k }) => k < zeilen.length - 1).length, inhalt: treffer.map(({ z }) => z.trimEnd()).join("\n") };
+}
+
 /** Während die Antwort noch wächst: Rückfrage-Zeilen und angefangene Marke am Ende nicht anzeigen */
 export function ohneRueckfragenZeilen(text: string): string {
   const i = text.search(/(?:^|\n)[ \t]*(?:[*_#>-]+[ \t]*)?(?:\*\*|__)?R(?:Ü|UE)CKFRAGE/i);

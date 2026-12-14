@@ -200,6 +200,94 @@ test("Eröffnung: vier fertige Fragen beenden den Strom nach 0,8 s, auch wenn di
   expect(r.alt.karten).toEqual(["Was gilt ab wann?", "Wer ist betroffen?", "Welche Nachweise?", "Wer hilft mir?"]);
 });
 
+test("Stream-Diagnose: die längste Pause steht mit ihrer Stelle im Rohtext und der Endlänge", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  await page.goto("/");
+  const r = await page.evaluate(async () => {
+    const c = await import("/src/lib/ki/copilot.ts");
+    const z = await import("/src/lib/zeiten.ts");
+    const ev = (t: string) => `data: ${JSON.stringify({ id: "c1", displayName: "x", turnCount: 0, state: "active", messages: [{ text: "FRAGE" }, { text: t }] })}\n\n`;
+    const a = "Antwort.", b = "Antwort. Mehr Text.", ende = "Antwort. Mehr Text.\nRÜCKFRAGE: Welches Produkt?";
+    const strom = new Response(new ReadableStream({
+      async start(ctl) {
+        const e = new TextEncoder(), w = (ms: number) => new Promise((x) => setTimeout(x, ms));
+        ctl.enqueue(e.encode(ev(a))); await w(100);
+        ctl.enqueue(e.encode(ev(b))); await w(500);    // die lange Pause sitzt vor der Rückfrage-Zeile
+        ctl.enqueue(e.encode(ev(ende))); await w(50);
+        ctl.close();
+      },
+    }), { headers: { "content-type": "text/event-stream" } });
+    const messung: Record<string, unknown> = {};
+    await c.streamLesen(strom, "FRAGE", () => {}, performance.now(), messung);
+    const s = messung.sse as never;
+    return { s: s as Record<string, number>, laenge: { b: b.length, ende: ende.length }, flach: z.sseFlach(s), text: z.zeitenText({ art: "kurz", eroeffnung: false, bisErstes: 1, vorbereitung: 0, anmeldung: null, gespraech: null, ersteCopilot: null, schreiben: null, vorrat: false, durchlaeufe: 1, gesamt: 1, zeichenAntwort: 10, zeichenAuszuege: 0, zeichenAnweisung: 0, sse: s }) };
+  });
+  expect(r.s.pause).toBeGreaterThan(400);
+  expect(r.s.pauseBei).toBe(r.laenge.b);
+  expect(r.s.zeichen).toBe(r.laenge.ende);
+  expect(r.flach.ssePauseBei).toBe(r.laenge.b);
+  expect(r.flach.sseZeichen).toBe(r.laenge.ende);
+  expect(r.text).toContain(`(nach ${r.laenge.b} von ${r.laenge.ende} Zeichen Rohtext)`);
+});
+
+test("Diagnose der Karten-Zeilen: Rück- und Folgefragen gezählt (fertig, ohne Grenze der Anzeige), Anzeige und Protokoll nur mit Zahlen", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  await page.goto("/");
+  const r = await page.evaluate(async () => {
+    const f = await import("/src/lib/folgefragen.ts");
+    const rf = await import("/src/lib/rueckfragen.ts");
+    const z = await import("/src/lib/zeiten.ts");
+    const m = await import("/server/src/messung.ts");
+    const zeilen: string[] = [];
+    const info = console.info;
+    console.info = (x: string) => { zeilen.push(x); };
+    m.messungLoggen({ app: "a", kartenAnzahl: 3, kartenFertig: 2, kartenPause: 6400, kartenBeiPause: 2, kartenSteht: 7000, vorbereitungSuchbegriffe: 900, vorbereitungQuellen: 20000, vorbereitungToken: 300, vorbereitungQuelleMax: 19500, vorbereitungAnzahl: 2, vorbereitungFehler: 0, ssePauseBei: 1200, sseZeichen: 1300 });
+    console.info = info;
+    const basis = { art: "kurz" as const, eroeffnung: false, bisErstes: 1, vorbereitung: 21400, anmeldung: null, gespraech: null, ersteCopilot: null, schreiben: null, vorrat: false, durchlaeufe: 1, gesamt: 1, zeichenAntwort: 10, zeichenAuszuege: 0, zeichenAnweisung: 0 };
+    return {
+      rueck: rf.rueckfragenStand("Ein paar Angaben:\nRÜCKFRAGE: Welches Produkt? :: A | B\nRÜCKFRAGE (optional): Wie heißt das Pro"),
+      rueckAlle: rf.rueckfragenStand("Ein paar Angaben:\nRÜCKFRAGE: Welches Produkt? :: A | B\nRÜCKFRAGE: Wie heißt das Projekt?\n"),
+      ohne: rf.rueckfragenStand("Nur Text."),
+      // fünf Fragen in der Zeile, die Anzeige nimmt höchstens vier; die fünfte ist noch nicht fertig
+      folgen: f.folgefragenStand("Hallo.\n\nFOLGEFRAGEN: Eins? | Zwei? | Drei? | Vier? | Was koste"),
+      folgenOhne: f.folgefragenStand("Hallo."),
+      text: z.zeitenText({ ...basis, nachlauf: 8000, kartenZeile: null, kartenAnzahl: 3, kartenFertig: 2, kartenPause: 6400, kartenBeiPause: 1, kartenSteht: 7000, vorbereitungSuchbegriffe: 900, vorbereitungQuellen: 20000, vorbereitungToken: 300, vorbereitungQuelleMax: 19500, vorbereitungAnzahl: 2, vorbereitungFehler: 1 }),
+      textOhne: z.zeitenText(basis),
+      log: zeilen.join("\n"),
+    };
+  });
+  expect([r.rueck.anzahl, r.rueck.fertig]).toEqual([2, 1]);
+  expect([r.rueckAlle.anzahl, r.rueckAlle.fertig]).toEqual([2, 2]);
+  expect([r.ohne.anzahl, r.ohne.fertig, r.ohne.inhalt]).toEqual([0, 0, ""]);
+  expect([r.folgen.anzahl, r.folgen.fertig]).toEqual([5, 4]);
+  expect([r.folgenOhne.anzahl, r.folgenOhne.fertig]).toEqual([0, 0]);
+  expect(r.text).toContain("3 Karten-Zeilen geschrieben, 2 fertig, längste Pause darin 6,4 s bei 1 fertigen, Inhalt stand nach 7,0 s");
+  expect(r.text).toContain("Vorbereitung 21,4 s (Suchbegriffe 0,9 s, Quellen lesen 20,0 s, davon Anmeldung 0,3 s, langsamste von 2 Quellen 19,5 s, 1 mit Fehler)");
+  expect(r.textOhne).not.toContain("Karten-Zeilen");
+  expect(r.textOhne).toContain("Vorbereitung 21,4 s");
+  expect(r.textOhne).not.toContain("Quellen lesen");
+  const log = JSON.parse(r.log.replace("[Messung] ", "")) as Record<string, unknown>;
+  expect(log).toMatchObject({ kartenAnzahl: 3, kartenFertig: 2, kartenPause: 6400, kartenBeiPause: 2, kartenSteht: 7000, vorbereitungSuchbegriffe: 900, vorbereitungQuellen: 20000, vorbereitungToken: 300, vorbereitungQuelleMax: 19500, vorbereitungAnzahl: 2, vorbereitungFehler: 0, ssePauseBei: 1200, sseZeichen: 1300 });
+});
+
+test("Vorbereitung: Quellen lesen wird gemessen, die langsamste Quelle zählt, nur Zahlen", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  await page.goto("/");
+  const r = await page.evaluate(async () => {
+    const w = await import("/src/lib/ki/wissen.ts");
+    const m = w.wissenMessungNeu();
+    const q = (typ: string) => ({ id: typ, typ, titel: "", url: "", tage: 7, filter: "" });
+    const a = await w.wissenAuszuege([q("mail"), q("kalender")] as never, "Frage", undefined, undefined, m);
+    return { m, fehler: a.filter((x) => x.fehler).length };
+  });
+  expect(r.m.quellen).toBe(2);
+  expect(r.m.token).toBeNull();                       // keine SharePoint-Quelle: keine Graph-Anmeldung
+  expect(r.m.quelleMax).not.toBeNull();
+  expect(r.m.gesamt).toBeGreaterThanOrEqual(r.m.quelleMax!);
+  expect(r.m.fehler).toBe(r.fehler);
+  expect(Object.values(r.m).every((v) => v === null || typeof v === "number")).toBe(true);   // nur Zahlen
+});
+
 test("Stream: ein später wiederkehrender Anfang ist kein verstecktes Zweitfassungs-Wachstum, wenn der Text anders weitergeht", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "einmal reicht");
   await page.goto("/");

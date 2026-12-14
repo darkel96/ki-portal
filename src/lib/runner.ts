@@ -184,11 +184,14 @@ export async function anfrageVorbereiten(app: App, s: Step, ctx: Record<string, 
       // Suchtext: im Chat die Frage (mit Vorfragen), sonst die Aufgabe mit Eingaben. Sehr kurze Fragen („was ist der cra“)
       // bekommen das Thema der App dazu; liefert die Suche nichts, wird einmal mit dem Thema nachgesucht.
       let vorab = suche ?? buildRequest(app, s, ctx, files).nachricht;
+      let suchbegriffe: number | null = null;
       // Netzlaufwerk (Volltextsuche): Im Chat macht die KI aus der Frage zuerst Suchbegriffe, wie sie in Dokumenten stehen.
       // Nicht beim Nachschlagen (vorher gesetzt): Dort sind die Begriffe schon von der KI.
       if (suche && !vorher.length && wq.some(laufwerk)) {
         melden?.("Suchbegriffe werden ermittelt …");
+        const ts = performance.now();
         vorab = await (await import("./ki/suchbegriffe")).suchbegriffeErgaenzen(suche, signal);
+        suchbegriffe = performance.now() - ts;
         melden?.("Wissensquellen werden gelesen …");
       }
       const thema = [app.name, s.name].filter(Boolean).join(" ");
@@ -197,7 +200,9 @@ export async function anfrageVorbereiten(app: App, s: Step, ctx: Record<string, 
       const breiter = `${abfrage} ${thema}`;
       diagnose.suche = inhaltswoerter < 4 ? breiter : abfrage;
       diagnose.gelesen = true;
-      const gefunden = auszuegeZusammen(vorher, await w.wissenAuszuege(wq, diagnose.suche, signal, breiter));
+      const wm = w.wissenMessungNeu();
+      const gefunden = auszuegeZusammen(vorher, await w.wissenAuszuege(wq, diagnose.suche, signal, breiter, wm));
+      diagnose.messung = { suchbegriffe, quellenGesamt: wm.gesamt, token: wm.token, quelleMax: wm.quelleMax, quellen: wm.quellen, fehler: wm.fehler };
       gelesene = gefunden;
       diagnose.auszuege = [...diagnose.auszuege, ...gefunden.map((x) => ({ titel: x.titel, zeichen: x.text.length, ...(x.fehler ? { fehler: x.fehler } : {}) }))];
       diagnose.links = gefunden.flatMap((x): DokLink[] => [...dokumentLinks(x.text), ...(x.quelleTyp === "datei" && x.text ? [{ titel: x.titel, link: x.url }] : [])]);
