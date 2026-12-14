@@ -86,6 +86,15 @@ export function quellenBlock(text: string): { haupt: string; quellen: string } |
   }
   return null;
 }
+/**
+ * Für die frühe Freigabe der Eingabe: Hauptteil und Zahl der Quelleneinträge, wenn am Ende ein Quellenblock steht. Strenger als
+ * der Frühstart der Folgefragen: Eine „Quellen“-Zeile in einem offenen Codeblock zählt nicht.
+ */
+export function antwortStand(text: string): { haupt: string; quellen: number } | null {
+  const b = quellenBlock(text);
+  if (!b || (b.haupt.match(/^[ \t]*(?:```|~~~)/gm)?.length ?? 0) % 2 === 1) return null;
+  return { haupt: b.haupt, quellen: b.quellen.split(/\r?\n/).slice(1).filter((z) => z.trim()).length };
+}
 /** Endet der Text mit einem (auch erst begonnenen) Quellenblock? Dann können die Folgefragen schon geholt werden */
 export const endetMitQuellen = (text: string): boolean => !!quellenBlock(text);
 /** Der Text ohne Quellenblock am Ende: Für die Folgefragen zählt nur der Inhalt, Links und Adressen machen die Anfrage nur länger */

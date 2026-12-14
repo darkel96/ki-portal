@@ -49,6 +49,21 @@ export type Zeiten = {
   vorbereitungQuelleMax?: number | null;
   vorbereitungAnzahl?: number | null;
   vorbereitungFehler?: number | null;
+  /**
+   * Frühe Freigabe der Eingabe (Quellenblock begonnen, Hauptteil 2 s unverändert): ms ab dem Klick, Vorsprung bis zum echten Strom-Ende,
+   * ob sich der Hauptteil danach noch änderte (und um wie viele Zeichen), Quelleneinträge bei der Freigabe und am Ende, ob die Person
+   * währenddessen getippt, eine Frage vorgemerkt oder zurückgezogen hat und wie lange die vorgemerkte Frage wartete
+   */
+  freiNach?: number | null;
+  freiVorsprung?: number | null;
+  freiGeaendert?: boolean;
+  freiDifferenz?: number | null;
+  freiQuellenVorher?: number | null;
+  freiQuellenNachher?: number | null;
+  freiEingabe?: boolean;
+  freiVorgemerkt?: boolean;
+  freiZurueck?: boolean;
+  freiWarte?: number | null;
   /** Folgefragen als eigene Anfrage: Zeit vom Ende der Antwort bis die Karten da waren (die Person konnte schon weiterarbeiten) */
   folgenNach?: number | null;
   /** die Folgefragen-Anfrage lief schon in der Endpause der Antwort (Quellenblock stand, Copilot schloss noch ab) */
@@ -73,8 +88,15 @@ export type KartenAnfrage = {
 export const sseFlach = (s?: SseMessung | null): Record<string, number | null> => s ? {
   sseEreignisse: s.ereignisse, sseTextLetzte: s.textLetzte, sseQuelleTextErste: s.quelleTextErste, sseQuelleTextLetzte: s.quelleTextLetzte, sseQuelleLetzte: s.quelleLetzte,
   sseQuellenErste: s.quellenErste, sseEnde: s.ende, sseNachText: s.nachText, sseTurnWechsel: s.turnWechsel, sseNameWechsel: s.nameWechsel, sseZustandWechsel: s.zustandWechsel,
-  ssePause: s.pause, ssePauseBei: s.pauseBei, sseZeichen: s.zeichen, sseAenderungen: s.aenderungen, sseAbbruchEigen: s.abbruchEigen ? 1 : 0,
+  ssePause: s.pause, ssePauseBei: s.pauseBei, sseZeichen: s.zeichen, ssePauseEreignisse: s.pauseEreignisse, ssePauseStrom: s.pauseStrom, sseAenderungen: s.aenderungen, sseAbbruchEigen: s.abbruchEigen ? 1 : 0,
 } : {};
+
+/** Die frühe Freigabe als Zahlen für das Dienst-Protokoll (Ja/Nein als 1/0); ohne Freigabe nichts */
+export const freiFlach = (z: Zeiten): Record<string, number | null> => z.freiNach == null ? {} : {
+  freiNach: z.freiNach, freiVorsprung: z.freiVorsprung ?? null, freiGeaendert: z.freiGeaendert ? 1 : 0, freiDifferenz: z.freiDifferenz ?? null,
+  freiQuellenVorher: z.freiQuellenVorher ?? null, freiQuellenNachher: z.freiQuellenNachher ?? null, freiEingabe: z.freiEingabe ? 1 : 0,
+  freiVorgemerkt: z.freiVorgemerkt ? 1 : 0, freiZurueck: z.freiZurueck ? 1 : 0, freiWarte: z.freiWarte ?? null,
+};
 
 /** Die Karten-Anfrage als flache Zahlen für das Dienst-Protokoll */
 export const kartenFlach = (k: KartenAnfrage): Record<string, number | null> => ({
@@ -95,9 +117,10 @@ export function zeitenText(z: Zeiten): string {
     `gesamt ${sek(z.gesamt)}`,
     z.laengstePause != null ? `längste Pause beim Schreiben ${sek(z.laengstePause)}${z.pauseBei != null && z.laengstePause > 3000 ? ` (nach ${zahl(z.pauseBei)} von ${zahl(z.zeichenAntwort)} Zeichen)` : ""}` : "",
     z.nachlauf != null ? `Karten-Nachlauf ${sek(z.nachlauf)}${z.kartenZeile != null ? ` (Fragen nach ${sek(z.kartenZeile)}, danach noch ${sek(z.nachlauf - z.kartenZeile)} bis zum Ende)` : ""}${z.kartenAnzahl != null ? `; ${z.kartenAnzahl} Karten-Zeilen geschrieben, ${z.kartenFertig ?? 0} fertig, längste Pause darin ${sek(z.kartenPause ?? null)}${z.kartenBeiPause != null ? ` bei ${z.kartenBeiPause} fertigen` : ""}, Inhalt stand nach ${sek(z.kartenSteht ?? null)}` : ""}` : "",
+    z.freiNach != null ? `Eingabe frei nach ${sek(z.freiNach)}, ${sek(z.freiVorsprung ?? null)} vor dem Ende (Hauptteil danach ${z.freiGeaendert ? `geändert, ${zahl(z.freiDifferenz ?? 0)} Zeichen Unterschied` : "unverändert"}, Quellen ${z.freiQuellenVorher ?? 0} → ${z.freiQuellenNachher ?? 0}${z.freiEingabe ? ", währenddessen getippt" : ""}${z.freiVorgemerkt ? `, Frage vorgemerkt${z.freiZurueck ? " und zurückgezogen" : z.freiWarte != null ? `, wartete ${sek(z.freiWarte)}` : ""}` : ""})` : "",
     z.folgenNach != null ? `Vorschläge nach dem Ende der Antwort ${sek(z.folgenNach)} (eigene Anfrage${z.folgenFrueh ? ", schon vor dem Ende der Antwort gestartet" : ""}, ohne Wartezeit für die Person)` : "",
     z.folgenAnfrage ? `Karten-Anfrage gesamt ${sek(z.folgenAnfrage.gesamt)} (Gespräch ${sek(z.folgenAnfrage.gespraech)}${z.folgenAnfrage.vorrat ? " vorbereitet" : ""}, erstes Zeichen nach ${sek(z.folgenAnfrage.ersteZeichen)}, Schreiben ${sek(z.folgenAnfrage.schreiben)}; Fragen fertig bei ${z.folgenAnfrage.fragenBei.length ? z.folgenAnfrage.fragenBei.map(sek).join(" / ") : "–"}, längste Pause ${sek(z.folgenAnfrage.pause)}, ${z.folgenAnfrage.aenderungen ?? "–"} Textänderungen, Strom-Ende bei ${sek(z.folgenAnfrage.ende)}${z.folgenAnfrage.eigenesEnde ? ", nach der Ruhezeit vom Chat beendet" : ""})` : "",
-    z.sse ? `Strom: Text zuletzt bei ${sek(z.sse.textLetzte)}, Quellenblock ab ${sek(z.sse.quelleTextErste)} bis ${sek(z.sse.quelleTextLetzte)}, längste Pause ${sek(z.sse.pause)} (nach ${zahl(z.sse.pauseBei)} von ${zahl(z.sse.zeichen)} Zeichen Rohtext) bei ${z.sse.aenderungen} Textänderungen${z.sse.abbruchEigen ? ", vom Chat beendet" : ""}, Quellen-Angaben ${z.sse.quellenErste != null ? `ab ${sek(z.sse.quellenErste)} bis ${sek(z.sse.quelleLetzte)}` : "keine"}, Ende bei ${sek(z.sse.ende)} (${z.sse.nachText} von ${z.sse.ereignisse} Ereignissen nach dem letzten Text; Wechsel: turnCount ${z.sse.turnWechsel}×, Titel ${z.sse.nameWechsel}×, state ${z.sse.zustandWechsel}×)` : "",
+    z.sse ? `Strom: Text zuletzt bei ${sek(z.sse.textLetzte)}, Quellenblock ab ${sek(z.sse.quelleTextErste)} bis ${sek(z.sse.quelleTextLetzte)}, längste Pause ${sek(z.sse.pause)} (nach ${zahl(z.sse.pauseBei)} von ${zahl(z.sse.zeichen)} Zeichen Rohtext; darin ${z.sse.pauseEreignisse ?? 0} Ereignisse ohne neuen Text, ${zahl(z.sse.pauseStrom ?? 0)} Zeichen im Strom) bei ${z.sse.aenderungen} Textänderungen${z.sse.abbruchEigen ? ", vom Chat beendet" : ""}, Quellen-Angaben ${z.sse.quellenErste != null ? `ab ${sek(z.sse.quellenErste)} bis ${sek(z.sse.quelleLetzte)}` : "keine"}, Ende bei ${sek(z.sse.ende)} (${z.sse.nachText} von ${z.sse.ereignisse} Ereignissen nach dem letzten Text; Wechsel: turnCount ${z.sse.turnWechsel}×, Titel ${z.sse.nameWechsel}×, state ${z.sse.zustandWechsel}×)` : "",
     `${zahl(z.zeichenAntwort)} Zeichen Antwort`,
     `${zahl(z.zeichenAuszuege)} Zeichen Auszüge`,
     z.durchlaeufe > 1 ? `${z.durchlaeufe - 1}× nachgeschlagen` : "",
