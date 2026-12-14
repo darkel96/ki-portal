@@ -397,3 +397,32 @@ test("Folgefragen: Frühstart schon beim Beginn des Quellenblocks, wachsende Que
   await expect(zeile).toContainText("schon vor dem Ende der Antwort gestartet");
   await expect(zeile).toContainText("Fragen fertig bei");
 });
+
+test("Eröffnung: fünf Fragen verlangt, fertig mit den ersten vier, die wachsende fünfte zählt nicht", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  await page.goto("/");
+  const r = await page.evaluate(async () => {
+    const f = await import("/src/lib/folgefragen.ts");
+    const vier = "Hallo, ich bin dein Experte.\n\nFOLGEFRAGEN: Was gilt ab wann? | Wer ist betroffen? | Welche Nachweise? | Wer hilft mir?";
+    const fertig = f.folgenZeileFertig(f.START_KARTEN, 800);
+    return {
+      start: f.FOLGEFRAGEN_START,
+      fuenf: f.folgefragenAus(`${vier} | Was kostet das?`).fragen,
+      halbFuenf: fertig.pruefen(`${vier} | Was kos`),
+      halbVier: fertig.pruefen("Hallo.\n\nFOLGEFRAGEN: Was gilt ab wann? | Wer ist betroffen? | Welche Nachweise? | Wer hi"),
+      drei: fertig.pruefen("Hallo.\n\nFOLGEFRAGEN: Was gilt ab wann? | Wer ist betroffen? | Welche Nachweise?"),
+      gleich: fertig.vergleich(`${vier} | Was`) === fertig.vergleich(`${vier} | Was kostet`),
+      textAnders: fertig.vergleich(vier) === fertig.vergleich(vier.replace("Hallo", "Hallo und willkommen")),
+      ruhe: fertig.ruheMs,
+    };
+  });
+  expect(r.start).toContain("<Frage 4> | <Frage 5>");
+  expect(r.start).toContain("deine vier Einstiegsfragen, danach eine weitere");
+  expect(r.fuenf).toEqual(["Was gilt ab wann?", "Wer ist betroffen?", "Welche Nachweise?", "Wer hilft mir?"]);   // gezeigt werden vier
+  expect(r.halbFuenf).toBe(true);
+  expect(r.halbVier).toBe(false);
+  expect(r.drei).toBe(false);
+  expect(r.gleich).toBe(true);
+  expect(r.textAnders).toBe(false);
+  expect(r.ruhe).toBe(800);
+});

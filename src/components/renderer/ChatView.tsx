@@ -29,7 +29,7 @@ import { RueckfrageKarte } from "./RueckfrageKarte";
 import { feinjustierungErinnerung } from "@/lib/agentenlogik";
 import { brauchtBibliothek, mitBibliotheksAgenten } from "@/lib/agenten";
 import { kartenFlach, sseFlach, zeitenText, type Zeiten } from "@/lib/zeiten";
-import { FOLGEFRAGEN_ENTFALLEN, FOLGEFRAGEN_REGEL, FOLGEFRAGEN_START, folgefragenAnfrage, folgefragenAus, folgefragenKarten, folgefragenKommen, folgenAnfrageFertig, KARTEN, ohneFolgefragenZeile, ohneQuellenblock, quellenBlock } from "@/lib/folgefragen";
+import { FOLGEFRAGEN_ENTFALLEN, FOLGEFRAGEN_REGEL, FOLGEFRAGEN_START, folgefragenAnfrage, folgefragenAus, folgefragenKarten, folgefragenKommen, folgenAnfrageFertig, folgenZeileFertig, KARTEN, START_KARTEN, ohneFolgefragenZeile, ohneQuellenblock, quellenBlock } from "@/lib/folgefragen";
 
 import { useRun } from "./runContext";
 import type { Mode } from "./BlockContent";
@@ -62,6 +62,8 @@ const START_AUFTRAG = "Der Chat wurde gerade geöffnet; die Person hat noch nich
 const FRUEH_RUHE_MS = 2000;
 type FolgenErgebnis = { fragen: string[]; anfrage: NonNullable<Zeiten["folgenAnfrage"]> };
 const FOLGEN_FERTIG: FertigPruefung = { pruefen: (t) => { const f = folgefragenAus(t).fragen; return f.length >= 3 && f.every((q) => q.endsWith("?")); }, ruheMs: 1500 };
+/** Eröffnung: fünf Fragen verlangt, fertig mit den ersten vier und 0,8 s Ruhe; die wachsende fünfte setzt die Ruhe nicht zurück */
+const FOLGEN_START_FERTIG: FertigPruefung = folgenZeileFertig(START_KARTEN, 800);
 const MAX_NACHSCHLAGEN = 2;   // weitere Suchdurchläufe je Frage, wenn die Auszüge auf andere Dokumente verweisen
 
 const CHAT_ACCEPT = `${FILE_ACCEPT},image/*`;
@@ -398,7 +400,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
       setzeAntwort({ diagnose: { suche: req.diagnose?.suche ?? "", gelesen: !!req.diagnose?.gelesen, auszuege: req.diagnose?.auszuege ?? [], hausregeln: /Hausregeln und Kontext/.test(req.system), gespraech: !!gespraech.current, system: req.system.length } });
       setStand(req.bilder?.length ? "Bilder werden übergeben\u00a0…" : "");
       // Eine „NACHSCHLAGEN:“-Zeile ist keine Antwort und wird nicht angezeigt
-      return kiSenden(req, c.signal, (t) => { if (!c.signal.aborted && !NACHSCHLAGEN.test(t.trim().slice(0, 40))) { bisherText = folgen || rueckAn ? (folgen ? ohneFolgefragenZeile : (x: string) => x)(rueckAn ? ohneRueckfragenZeilen(t) : t) : t; const k = rueckAn && rueckfragenKommen(t) ? "rueck" : folgen && folgefragenKommen(t) ? "folgen" : null; setKommt(k); if (k && z.nachlaufAb === null) z.nachlaufAb = performance.now(); if (k === "folgen" && z.kartenKomplett === null && FOLGEN_FERTIG.pruefen(t)) z.kartenKomplett = performance.now(); if (z.bisErstes === null && t.trim()) z.bisErstes = performance.now() - t0; if (t.trim()) { const jetzt = performance.now(); if (z.zuletzt !== null && jetzt - z.zuletzt > z.pause) { z.pause = jetzt - z.zuletzt; z.pauseBei = z.laenge; } z.zuletzt = jetzt; z.laenge = bisherText.length; } zeigeBald(bisherText); fruehPruefen(t); } }, { gespraech: gespraech.current ?? undefined, onGespraech: (id) => { gespraech.current = id; }, fertig: folgen ? FOLGEN_FERTIG : undefined }).then((x) => { letzteCopilotMessung.v = letzteMessung; return x; });
+      return kiSenden(req, c.signal, (t) => { if (!c.signal.aborted && !NACHSCHLAGEN.test(t.trim().slice(0, 40))) { bisherText = folgen || rueckAn ? (folgen ? ohneFolgefragenZeile : (x: string) => x)(rueckAn ? ohneRueckfragenZeilen(t) : t) : t; const k = rueckAn && rueckfragenKommen(t) ? "rueck" : folgen && folgefragenKommen(t) ? "folgen" : null; setKommt(k); if (k && z.nachlaufAb === null) z.nachlaufAb = performance.now(); if (k === "folgen" && z.kartenKomplett === null && (opts.start ? FOLGEN_START_FERTIG : FOLGEN_FERTIG).pruefen(t)) z.kartenKomplett = performance.now(); if (z.bisErstes === null && t.trim()) z.bisErstes = performance.now() - t0; if (t.trim()) { const jetzt = performance.now(); if (z.zuletzt !== null && jetzt - z.zuletzt > z.pause) { z.pause = jetzt - z.zuletzt; z.pauseBei = z.laenge; } z.zuletzt = jetzt; z.laenge = bisherText.length; } zeigeBald(bisherText); fruehPruefen(t); } }, { gespraech: gespraech.current ?? undefined, onGespraech: (id) => { gespraech.current = id; }, fertig: folgen ? (opts.start ? FOLGEN_START_FERTIG : FOLGEN_FERTIG) : undefined }).then((x) => { letzteCopilotMessung.v = letzteMessung; return x; });
     };
     try {
       let text: string;
