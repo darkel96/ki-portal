@@ -19,7 +19,7 @@ const NACHBAU = `
       const a = verlauf.length === 1 ? eins
         : verlauf.length === 2 ? (stoerung.vergessen ? "Ein Kleinteilelager lagert Behälter in Gassen und holt sie. 123456" : /Prüfnummer (\\d+)/.exec(verlauf[0])[1])
         : "4711";
-      mess = { anmeldung: 0, gespraech: 0, ersteZeichen: 1234, antwort: 5678, gestreamt: true, ausVorrat: false, sse: { abbruchEigen: !!o.fertig, turn: verlauf.length } };
+      mess = { anmeldung: 0, gespraech: 0, ersteZeichen: 1234, antwort: 5678, gestreamt: true, ausVorrat: false, sse: { abbruchEigen: !!o.fertig, turn: verlauf.length, textLetzte: 1000, turnZeit: 3000, nameZeit: 3040, letztesEreignis: 3050, ende: 3100 } };
       o.onGespraech?.(id);
       return a;
     };
@@ -132,4 +132,22 @@ test("Prüfseite: ohne Copilot-Anbindung kein Start", async ({ page }, info) => 
   await page.goto("/pruefung/abbruch");
   await expect(page.getByText("Nur mit Copilot-Anbindung.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Prüfung starten" })).toBeDisabled();
+});
+
+test("Abbruchtest: Zeitpunkte im Strom je Antwort, Mediane nur über bis zum Ende gelesene Ströme", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  await modul(page);
+  const r = await page.evaluate(async () => {
+    const a = await import("/src/lib/abbruchtest.ts");
+    type Nb = { fragen: never; messung: never; warten: never };
+    const nb = () => (window as never as { __nachbau: () => Nb }).__nachbau();
+    const lauf = (v: "kontrolle" | "abbruch") => { const x = nb(); return a.pruefLauf(1, v, { fragen: x.fragen, messung: x.messung, warten: x.warten, zufall: () => 0.5 }); };
+    const k = await lauf("kontrolle"), ab = await lauf("abbruch");
+    return { k, z: a.zusammenfassen([k, ab]), json: JSON.parse(a.ergebnisText([k])) };
+  });
+  expect(r.k.strom1).toEqual({ textLetzte: 1, turnZeit: 3, nameZeit: 3, letztesEreignis: 3.1, ende: 3.1 });
+  expect(r.k.strom3).toEqual(r.k.strom1);
+  const k = r.z.find((s: { variante: string }) => s.variante === "kontrolle")!;
+  expect(k).toMatchObject({ turnVorEndeMedian: 0.1, stilleMedian: 2.1 });
+  expect(r.json.version).toBe(2);
 });
