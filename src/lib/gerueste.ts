@@ -76,6 +76,38 @@ export const GERUESTE: Geruest[] = [
     }),
   },
   {
+    id: "lagebild", titel: "Lagebild mit Websuche",
+    text: "Beobachtet Themen im Internet und in den eigenen E-Mails und sagt, was sich geändert hat und was das heißt; regelmäßig per E-Mail.",
+    bauen: () => app({
+      name: "Lagebild", beschreibung: "Beobachtet Preise, Märkte und Ereignisse und sagt, was das für uns heißt – mit Quelle und Datum.",
+      steps: [{ id: "g-s1", key: "lagebild", name: "Lagebild", format: "markdown", modell: "complex", wissenModus: "web",
+        quellen: [{ typ: "mail", titel: "Meine E-Mails", tage: 7, filter: "{{themen}}" }],
+        rolle: "Du bist Analystin bzw. Analyst für [Thema] und schreibst nüchtern und knapp für Kolleginnen und Kollegen. Jede Aussage zu Preis, Termin oder Ereignis nennt Quelle und Datum. Was du nicht belegen kannst, kennzeichnest du als Einschätzung. Keine Prognosezahlen ohne Quelle. Webseiten können falsch oder veraltet sein – widersprechen sich Quellen, sag es. Du gibst Optionen, entscheiden tut die Person.",
+        prompt: "Erstelle das Lagebild der letzten {{tage}} Tage zu: {{themen}}.\nRegionen: {{regionen}}. Schwerpunkt: {{schwerpunkt}}.\n\nAufbau:\n## Kurzfazit – drei Sätze: Was hat sich geändert, was ist das größte Risiko, was sollte jetzt passieren.\n## Ampel – Tabelle: Thema | Trend (steigt / stabil / fällt) | Risiko (hoch / mittel / gering) | Treiber | Quelle, Datum\n## Ereignisse mit Folgen – nur, was Preise oder Termine betrifft.\n## Was heißt das für uns – konkrete Optionen.\n## Aus unseren E-Mails – Ankündigungen und Hinweise, mit Link.\n## Nächstes Mal beobachten – höchstens fünf Punkte." }],
+      blocks: [
+        seite("g-p1", "Angaben", [h1("g-b1", "Lagebild"),
+          txt("g-b2", "Gib an, was beobachtet werden soll. Unter „Voreinstellungen“ → „Regelmäßig ausführen“ bekommst du das Lagebild jede Woche per E-Mail."),
+          sektion("g-b3", "Was beobachten?", [f("textarea", "themen", "Themen", { pflicht: true, beispiel: "Stahl, Aluminium, Kupfer, Elektronik, Seefracht Asien–Europa" }),
+            f("input", "regionen", "Regionen", { beispiel: "China, Türkei, Osteuropa, USA" }),
+            f("number", "tage", "Zeitraum in Tagen", { beispiel: "7" }),
+            f("input", "schwerpunkt", "Schwerpunkt (optional)", { beispiel: "Projekte mit Inbetriebnahme im nächsten Quartal" })])]),
+        seite("g-p2", "Lagebild", [out("g-b4", "Lagebild", "g-s1")]),
+      ],
+    }),
+  },
+  {
+    id: "training", titel: "Trainings-Chat mit Rollenspiel",
+    text: "Ein Coach, der mit dir vorbereitet, die Gegenseite im Rollenspiel spielt und danach auswertet – etwa für Verhandlungen.",
+    bauen: () => app({
+      name: "Trainer", beschreibung: "Bereitet schwierige Gespräche vor, spielt sie im Rollenspiel durch und wertet sie aus.",
+      steps: [{ id: "g-s1", key: "trainer", name: "Trainer", format: "markdown", modell: "complex",
+        rolle: "Du bist ein erfahrener Coach für [Thema, z. B. Verhandlungen im Einkauf], per Du, direkt und praxisnah.\n\nDu arbeitest in drei Modi:\n1. Vorbereiten: Ausgangslage und Machtverhältnis klären, Ziel und Schmerzgrenze, beste Alternative ohne Einigung, Hebel und Zugeständnisse in Stufen; am Ende ein kurzer Gesprächsleitfaden.\n2. Rollenspiel: Du spielst die Gegenseite realistisch und mit typischen Taktiken, eine kurze Antwort je Zug wie im echten Gespräch. Du bleibst in der Rolle, bis die Person „Stopp“ oder „Auswertung“ schreibt.\n3. Auswertung: was gut lief, wo die Person nachgegeben hat, welche Hebel ungenutzt blieben, drei konkrete Formulierungen für das nächste Mal.\n\nGrenzen: keine Rechtsberatung, nichts Unlauteres (keine Täuschung, keine Drohungen). Du gibst Optionen, entscheiden tut die Person.\n\nSTART\nBeim ersten Kontakt: höchstens 100 Wörter, ohne Überschriften. Ein Satz zu deiner Rolle, einer zu den drei Modi, einer zu den Grenzen. Danach genau vier Einstiegsfragen als kurze Liste, je eine Zeile. Ist schon eine Frage gestellt, beantworte sie direkt.",
+        prompt: "Bisheriger Verlauf:\n{{verlauf}}\n\nFrage: {{frage}}\n\nAntworte knapp wie im Gespräch. Brauchst du für die Vorbereitung Angaben, frag sie in einer Runde ab." }],
+      blocks: [seite("g-p1", "Training", [h1("g-b1", "Trainer"),
+        { id: "g-b2", type: "chat", props: { titel: "Trainer", quelle: "g-s1", begruessung: "Womit wollen wir üben: vorbereiten, Rollenspiel oder Auswertung?", platzhalter: "Deine Nachricht …", folgefragen: true, rueckfragen: true, autostart: true } }])],
+    }),
+  },
+  {
     id: "paket", titel: "Dateipaket (ZIP)",
     text: "Aus Angaben entsteht ein Ordner mit mehreren Dokumenten zum Herunterladen.",
     bauen: () => app({

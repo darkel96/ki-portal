@@ -131,7 +131,7 @@ test("Grundgerüste: ohne offene Punkte, öffnen im Baukasten mit geführtem Sta
     const m = await import("/src/lib/model.ts");
     return g.GERUESTE.map((x) => ({ id: x.id, harte: m.appWarnings(x.bauen()).filter((w) => !w.weich).map((w) => w.text) }));
   });
-  expect(r.length).toBe(5);
+  expect(r.length).toBe(7);
   for (const x of r) expect(x.harte, x.id).toEqual([]);
   await page.goto("/neu");
   await page.getByRole("button", { name: /Datei lesen → prüfen → Bericht/ }).click();

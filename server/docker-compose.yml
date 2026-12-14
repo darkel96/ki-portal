@@ -20,6 +20,9 @@ services:
       HUB_PORT: 8787
       HUB_DATEN: /daten
       HUB_STATISCH: /app/dist
+      # Version für /api/dienst: beim Ausrollen aus git setzen (HUB_VERSION=$(git log -1 --format=%cd-%h --date=short) docker compose …);
+      # ohne Angabe gilt der Wert aus .env, den scripts/dienst-einrichten.sh beim Einrichten schreibt
+      HUB_VERSION: ${HUB_VERSION:-entwicklung}
     ports:
       - "127.0.0.1:8787:8787"
     volumes:

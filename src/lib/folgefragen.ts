@@ -11,6 +11,12 @@ const MAX_LAENGE = 200;
 
 /** Regel für die Eröffnung (wird an die Rolle gehängt, wenn der Chat Folgefragen anbietet; spätere Antworten holen die Fragen in einer eigenen Anfrage) */
 export const FOLGEFRAGEN_REGEL = `Folgefragen: Beende jede Antwort mit genau einer letzten Zeile ${MARKE} <Frage 1> | <Frage 2> | <Frage 3>. Es sind drei sehr kurze Fragen (höchstens acht Wörter je Frage, jedes Wort kostet Wartezeit), die die Person als Nächstes stellen könnte, so formuliert, wie sie sie selbst stellen würde (Ich-Form oder neutral), passend zu deiner Antwort und im Rahmen deiner Rolle. Frage nichts, was deine Antwort schon beantwortet hat, sondern eine Vertiefung oder den nächsten Schritt. Denke sie dir nur aus dem eben Geschriebenen aus, ohne dafür noch einmal in den Unterlagen zu suchen oder lange abzuwägen: Die Zeile soll sofort kommen. Keine Aufzählung, keine Anführungszeichen, nichts nach dieser Zeile.`;
+/**
+ * Globale Regel für jeden Chat: Quellen als eigener Block am Ende. Daran erkennt der Chat, dass der Hauptteil fertig ist
+ * (`quellenBlock`), und gibt die Eingabe früh frei; eine vorgemerkte Frage liest dann schon vorab. Ohne diese Regel kam
+ * der Block nur, wenn der Prompt eines Experten ihn verlangte.
+ */
+export const QUELLEN_REGEL = "Quellen: Stützt sich deine Antwort auf Unterlagen, E-Mails, Chats oder Webseiten, schließe sie mit einer eigenen Zeile „Quellen:“ und darunter je Quelle einem Listenpunkt mit Markdown-Link [Dokument oder Seite, Abschnitt oder Datum](Adresse), jede Quelle nur einmal. Keine Quellenangaben mitten im Text. Ohne Quelle (Rückfrage, Begrüßung, Rollenspiel) entfällt der Block.";
 
 /**
  * Auftrag-Zusatz bei der Eröffnung: Die Einstiegsfragen kommen als Karten, nicht als Liste im Text. Verlangt werden fünf, gezeigt
