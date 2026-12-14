@@ -18,6 +18,7 @@ const MeinHubPage = lazy(nachladen(() => import("@/pages/MeinHubPage").then((m) 
 const NeuPage = lazy(nachladen(() => import("@/pages/NeuPage").then((m) => ({ default: m.NeuPage }))));
 const AgentenPage = lazy(nachladen(() => import("@/pages/AgentenPage").then((m) => ({ default: m.AgentenPage }))));
 const VerwaltungPage = lazy(nachladen(() => import("@/pages/VerwaltungPage").then((m) => ({ default: m.VerwaltungPage }))));
+const PruefungPage = lazy(nachladen(() => import("@/pages/PruefungPage").then((m) => ({ default: m.PruefungPage }))));
 const laden = <p className="hint">Wird geladen …</p>;
 
 // Andere nachgeladene Teile (z. B. Word- oder PDF-Erzeugung) einer inzwischen ersetzten Version: Hinweis statt stiller Fehler,
@@ -43,6 +44,8 @@ const router = (import.meta.env.VITE_ROUTER === "hash" ? createHashRouter : crea
       { path: "/baukasten/:id", element: <Suspense fallback={laden}><BuilderPage /></Suspense> },
       { path: "/agenten", element: <Suspense fallback={laden}><AgentenPage /></Suspense> },
       { path: "/verwaltung", element: <Suspense fallback={laden}><VerwaltungPage /></Suspense> },
+      // Prüfseite für den Vortest „Abbruch und Gesprächsverlauf“ (nicht verlinkt)
+      { path: "/pruefung/abbruch", element: <Suspense fallback={laden}><PruefungPage /></Suspense> },
       // Sprechende Adresse je App („/cra-experte“, lib/adresse); feste Seiten oben gehen vor
       { path: "/:id", element: <Suspense fallback={laden}><AppPage /></Suspense> },
       { path: "*", element: <NotFoundPage /> },
