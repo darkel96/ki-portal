@@ -56,6 +56,8 @@ export type SseMessung = {
   turnWechsel: number;
   nameWechsel: number;
   zustandWechsel: number;
+  /** letzter turnCount im Strom (Zahl, sonst null): zeigt, ob Copilot einen abgebrochenen Zug mitzählt */
+  turn: number | null;
 };
 export type Messung = { anmeldung: number; gespraech: number; ersteZeichen: number | null; antwort: number; gestreamt: boolean; ausVorrat: boolean; sse?: SseMessung };
 export let letzteMessung: Messung | null = null;
@@ -303,7 +305,7 @@ export async function streamLesen(res: Response, frage: string, onTeil: (t: stri
   let fertigTimer: ReturnType<typeof setTimeout> | undefined;
   let fertigWert: string | null | undefined;
   // Diagnose: nur Zeitpunkte und Zähler, nie Inhalte (die Vergleichswerte bleiben im Speicher dieser Funktion)
-  const sse: SseMessung = { ereignisse: 0, textLetzte: null, quelleTextErste: null, quelleTextLetzte: null, pause: 0, aenderungen: 0, pauseBei: 0, zeichen: 0, pauseEreignisse: 0, pauseStrom: 0, abbruchEigen: false, quelleLetzte: null, quellenErste: null, ende: null, nachText: 0, turnWechsel: 0, nameWechsel: 0, zustandWechsel: 0 };
+  const sse: SseMessung = { ereignisse: 0, textLetzte: null, quelleTextErste: null, quelleTextLetzte: null, pause: 0, aenderungen: 0, pauseBei: 0, zeichen: 0, pauseEreignisse: 0, pauseStrom: 0, abbruchEigen: false, quelleLetzte: null, quellenErste: null, ende: null, nachText: 0, turnWechsel: 0, nameWechsel: 0, zustandWechsel: 0, turn: null };
   messung.sse = sse;
   const sseJetzt = () => performance.now() - start;
   let vorTurn: unknown, vorName: unknown, vorZustand: unknown, ersterStand = true, vorQuellen = "0:2", vorQuellenText = "";
@@ -312,6 +314,7 @@ export async function streamLesen(res: Response, frage: string, onTeil: (t: stri
     sse.ereignisse++; sse.nachText++;
     if (!ersterStand) { if (c.turnCount !== vorTurn) sse.turnWechsel++; if (c.displayName !== vorName) sse.nameWechsel++; if (c.state !== vorZustand) sse.zustandWechsel++; }
     ersterStand = false; vorTurn = c.turnCount; vorName = c.displayName; vorZustand = c.state;
+    if (typeof c.turnCount === "number") sse.turn = c.turnCount;
     const attr: unknown[] = [...(Array.isArray(c.attributions) ? c.attributions : []), ...(Array.isArray(c.messages) ? c.messages : []).flatMap((m: { attributions?: unknown }) => (Array.isArray(m?.attributions) ? m.attributions : []))];
     const sig = `${attr.length}:${JSON.stringify(attr).length}`;
     if (sig !== vorQuellen) { vorQuellen = sig; sse.quelleLetzte = sseJetzt(); if (attr.length && sse.quellenErste === null) sse.quellenErste = sse.quelleLetzte; }
