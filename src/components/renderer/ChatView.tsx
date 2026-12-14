@@ -755,7 +755,8 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
           </div>
         ))}
         {laeuft && kommt && <div className="o-rueck wartet" role="status"><span className="o-punkte" aria-hidden="true"><i /><i /><i /></span>{kommt === "rueck" ? "Rückfragen werden vorbereitet …" : "Vorschläge werden vorbereitet …"}</div>}
-        {laeuft && frei && !kommt && <div className="o-rueck wartet o-chat-abschluss" role="status">{frei === "karten" ? "Antwort wird abgeschlossen …" : frei === "ergaenzt" ? "Antwort wird noch ergänzt …" : "Quellen werden vervollständigt …"}</div>}
+        {/* Karten stehen schon: keine eigene Zeile, nur der kleine Knopf „Antwort nicht weiter abwarten“ zeigt, dass Copilot noch abschließt */}
+        {laeuft && frei && frei !== "karten" && !kommt && <div className="o-rueck wartet o-chat-abschluss" role="status">{frei === "ergaenzt" ? "Antwort wird noch ergänzt …" : "Quellen werden vervollständigt …"}</div>}
         {vorgemerkt && <div className="o-rueck wartet o-chat-vorgemerkt" role="status">
           <span>Deine Frage wird gesendet, sobald die Antwort fertig ist{vorgemerkt.text ? `: „${vorgemerkt.text.length > 120 ? `${vorgemerkt.text.slice(0, 120)} …` : vorgemerkt.text}“` : ""}{vorgemerkt.anhaenge.length ? ` (${vorgemerkt.anhaenge.length} Anhang${vorgemerkt.anhaenge.length > 1 ? "e" : ""})` : ""}</span>
           <button type="button" className="o-chat-link" onClick={zurueckziehen}>Zurückziehen</button>
