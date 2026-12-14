@@ -493,30 +493,49 @@ async function dateiLaden(q: Quelle, token: string, signal?: AbortSignal): Promi
  * breiter: Suchtext mit dem Thema der App (Name, Schrittname). Liefert die Suche zur eigentlichen Frage nichts (bei sehr
  * kurzen Fragen wie „was ist der cra“ passiert das), wird einmal damit nachgesucht.
  */
-export async function wissenAuszuege(quellen: Quelle[], suche: string, signal?: AbortSignal, breiter?: string): Promise<Auszug[]> {
+/** m: wird mit der Diagnose der Vorbereitung gefüllt (nur Zahlen) */
+export async function wissenAuszuege(quellen: Quelle[], suche: string, signal?: AbortSignal, breiter?: string, m: WissenMessung = wissenMessungNeu()): Promise<Auszug[]> {
+  const t0 = performance.now();
+  // Dauer je Quelle für die Diagnose (nur Zahlen): die langsamste zählt
+  const gemessen = async <T,>(p: () => Promise<T>): Promise<T> => { const s = performance.now(); try { return await p(); } finally { m.quellen++; m.quelleMax = Math.max(m.quelleMax ?? 0, performance.now() - s); } };
   const { istM365Quelle, m365Auszug } = await import("./m365quellen");
   const lesbar = quellen.filter((q) => (q.typ === "sharepoint" || q.typ === "datei" || q.typ === "connector") && q.url.trim());
   const m365 = quellen.filter(istM365Quelle);
   const spTeil: Promise<Auszug[]> = lesbar.length && wissenMoeglich()
     ? (async () => {
+      const ts = performance.now();
       const token = await graphToken();
-      return Promise.all(lesbar.map(async (q) => {
+      m.token = performance.now() - ts;
+      return Promise.all(lesbar.map((q) => gemessen(async () => {
         try {
           if (q.typ === "connector") return await (await import("./connector")).connectorAuszug(q, suche, token, signal, breiter);
           return q.typ === "datei" ? await dateiAuszug(q, token, signal) : await sharepointAuszuege(q, suche, token, signal, breiter);
         }
         catch (e) { return { titel: q.titel || q.url, url: q.url, text: "", fehler: e instanceof Error ? e.message : String(e) }; }
-      }));
+      })));
     })()
     : Promise.resolve([]);
   // Eigene E-Mails, Teams und Kalender: unabhängig vom SharePoint-Wissen, mit Beispielen ohne Copilot-Anmeldung
-  const mTeil = Promise.all(m365.map((q) => m365Auszug(q, signal)));
+  const mTeil = Promise.all(m365.map((q) => gemessen(() => m365Auszug(q, signal))));
   // Netzlaufwerk: liest der Hub-Dienst (unabhängig von der KI-Anbindung)
   const laufwerk = quellen.filter((q) => q.typ === "laufwerk");
-  const lTeil = laufwerk.length ? import("./laufwerkquelle").then((l) => Promise.all(laufwerk.map((q) => l.laufwerkAuszug(q, suche, breiter)))) : Promise.resolve([]);
-  const [a, b, c] = await Promise.all([spTeil, mTeil, lTeil]);
-  return [...a, ...b, ...c];
+  const lTeil = laufwerk.length ? import("./laufwerkquelle").then((l) => Promise.all(laufwerk.map((q) => gemessen(() => l.laufwerkAuszug(q, suche, breiter))))) : Promise.resolve([]);
+  try {
+    const [a, b, c] = await Promise.all([spTeil, mTeil, lTeil]);
+    const alle = [...a, ...b, ...c];
+    m.fehler = alle.filter((x) => x.fehler).length;
+    return alle;
+  } finally {
+    m.gesamt = performance.now() - t0;
+  }
 }
+
+/**
+ * Diagnose der Vorbereitung (ms): Quellen lesen gesamt, davon die Graph-Anmeldung und die langsamste einzelne Quelle,
+ * Zahl der gelesenen Quellen und der Fehler. Nur Zahlen, keine Namen oder Adressen.
+ */
+export type WissenMessung = { gesamt: number; token: number | null; quelleMax: number | null; quellen: number; fehler: number };
+export const wissenMessungNeu = (): WissenMessung => ({ gesamt: 0, token: null, quelleMax: null, quellen: 0, fehler: 0 });
 
 /*
  * Regeln für jeden Agenten mit Wissensquellen (gelten unabhängig von seiner Rolle, die nur Tonfall, Länge und Belegregel

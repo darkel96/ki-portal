@@ -31,12 +31,22 @@ const ZEILE =/(?:^|\n)[ \t]*(?:[*_#>-]+[ \t]*)?(?:\*\*|__)?FOLGEFRAGEN:?(?:\*\*|
 export function folgefragenAus(text: string): { text: string; fragen: string[] } {
   const m = ZEILE.exec(text);
   if (!m) return { text, fragen: [] };
-  const fragen = m[1].split("|")
-    .map((f) => f.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").replace(/^[„"“'»«\s]+|[“"'»«\s*_]+$/g, "").trim())
-    .filter((f) => f.length >= 3)
-    .map((f) => f.slice(0, MAX_LAENGE))
-    .slice(0, MAX_FRAGEN);
-  return { text: text.slice(0, m.index).trimEnd(), fragen };
+  return { text: text.slice(0, m.index).trimEnd(), fragen: zeileFragen(m[1]).slice(0, MAX_FRAGEN) };
+}
+
+const zeileFragen = (zeile: string) => zeile.split("|")
+  .map((f) => f.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").replace(/^[„"“'»«\s]+|[“"'»«\s*_]+$/g, "").trim())
+  .filter((f) => f.length >= 3)
+  .map((f) => f.slice(0, MAX_LAENGE));
+
+/**
+ * Diagnose der Folgefragen-Zeile, nur Zahlen nach außen: wie viele Fragen Copilot geschrieben hat (ohne die Grenze der Anzeige),
+ * wie viele davon vollständig sind (mit „?“), und ein Vergleichswert, um die letzte inhaltliche Änderung zu erkennen.
+ */
+export function folgefragenStand(text: string): { anzahl: number; fertig: number; inhalt: string } {
+  const m = ZEILE.exec(text);
+  const f = m ? zeileFragen(m[1]) : [];
+  return { anzahl: f.length, fertig: f.filter((q) => q.endsWith("?")).length, inhalt: f.join("|") };
 }
 
 /** Während die Antwort noch wächst: Zeile und angefangene Marke am Ende nicht anzeigen */

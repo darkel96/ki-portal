@@ -37,6 +37,9 @@ export type SseMessung = {
   /** längster Abstand zwischen zwei Textänderungen und Zahl der Textänderungen */
   pause: number;
   aenderungen: number;
+  /** Zeichen des Rohtexts (mit Karten-Zeilen) beim Beginn der längsten Pause und am Ende: zeigt, wie viel Copilot zurückhielt */
+  pauseBei: number;
+  zeichen: number;
   /** der Chat hat den Strom selbst beendet (Antwort vollständig und Ruhezeit abgelaufen), statt auf sein Ende zu warten */
   abbruchEigen: boolean;
   /** letzte Änderung der Quellen-Angaben (attributions) und erstes Auftreten */
@@ -297,7 +300,7 @@ export async function streamLesen(res: Response, frage: string, onTeil: (t: stri
   let fertigTimer: ReturnType<typeof setTimeout> | undefined;
   let fertigWert: string | null | undefined;
   // Diagnose: nur Zeitpunkte und Zähler, nie Inhalte (die Vergleichswerte bleiben im Speicher dieser Funktion)
-  const sse: SseMessung = { ereignisse: 0, textLetzte: null, quelleTextErste: null, quelleTextLetzte: null, pause: 0, aenderungen: 0, abbruchEigen: false, quelleLetzte: null, quellenErste: null, ende: null, nachText: 0, turnWechsel: 0, nameWechsel: 0, zustandWechsel: 0 };
+  const sse: SseMessung = { ereignisse: 0, textLetzte: null, quelleTextErste: null, quelleTextLetzte: null, pause: 0, aenderungen: 0, pauseBei: 0, zeichen: 0, abbruchEigen: false, quelleLetzte: null, quellenErste: null, ende: null, nachText: 0, turnWechsel: 0, nameWechsel: 0, zustandWechsel: 0 };
   messung.sse = sse;
   const sseJetzt = () => performance.now() - start;
   let vorTurn: unknown, vorName: unknown, vorZustand: unknown, ersterStand = true, vorQuellen = "0:2", vorQuellenText = "";
@@ -341,7 +344,8 @@ export async function streamLesen(res: Response, frage: string, onTeil: (t: stri
     else text = t;   // umgeschriebener Gesamttext
     if (text === vorher) return;
     const jetzt = sseJetzt();
-    if (sse.textLetzte !== null) sse.pause = Math.max(sse.pause, jetzt - sse.textLetzte);
+    if (sse.textLetzte !== null && jetzt - sse.textLetzte > sse.pause) { sse.pause = jetzt - sse.textLetzte; sse.pauseBei = vorher.length; }
+    sse.zeichen = text.length;
     sse.textLetzte = jetzt; sse.nachText = 0; sse.aenderungen++;
     const qt = quellenBlock(text)?.quellen ?? "";
     if (qt && sse.quelleTextErste === null) sse.quelleTextErste = jetzt;
