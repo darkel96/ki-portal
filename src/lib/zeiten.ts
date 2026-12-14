@@ -52,6 +52,8 @@ export type Zeiten = {
   vorbereitungQuelleMax?: number | null;
   vorbereitungAnzahl?: number | null;
   vorbereitungFehler?: number | null;
+  /** 1: die Quellen wurden schon gelesen, während die vorige Antwort abschloss (vorgemerkte Frage); vorbereitungQuellen ist dann die Lesezeit von damals */
+  vorbereitungVorab?: number | null;
   /**
    * Frühe Freigabe der Eingabe (Quellenblock begonnen, Hauptteil 2 s unverändert): ms ab dem Klick, Vorsprung bis zum echten Strom-Ende,
    * ob sich der Hauptteil danach noch änderte (und um wie viele Zeichen), Quelleneinträge bei der Freigabe und am Ende, ob die Person
@@ -115,7 +117,7 @@ const zahl = (n: number) => n.toLocaleString("de-DE");
 export function zeitenText(z: Zeiten): string {
   return [
     `bis zum ersten Wort ${sek(z.bisErstes)}`,
-    `Vorbereitung ${sek(z.vorbereitung)}${z.vorbereitungQuellen != null ? ` (${z.vorbereitungSuchbegriffe ? `Suchbegriffe ${sek(z.vorbereitungSuchbegriffe)}, ` : ""}Quellen lesen ${sek(z.vorbereitungQuellen)}${z.vorbereitungToken ? `, davon Anmeldung ${sek(z.vorbereitungToken)}` : ""}, langsamste von ${z.vorbereitungAnzahl ?? 0} Quellen ${sek(z.vorbereitungQuelleMax ?? null)}${z.vorbereitungFehler ? `, ${z.vorbereitungFehler} mit Fehler` : ""})` : ""}`,
+    `Vorbereitung ${sek(z.vorbereitung)}${z.vorbereitungQuellen != null ? ` (${z.vorbereitungSuchbegriffe ? `Suchbegriffe ${sek(z.vorbereitungSuchbegriffe)}, ` : ""}Quellen lesen ${sek(z.vorbereitungQuellen)}${z.vorbereitungVorab ? " schon vorab, während die vorige Antwort abschloss" : ""}${z.vorbereitungToken ? `, davon Anmeldung ${sek(z.vorbereitungToken)}` : ""}, langsamste von ${z.vorbereitungAnzahl ?? 0} Quellen ${sek(z.vorbereitungQuelleMax ?? null)}${z.vorbereitungFehler ? `, ${z.vorbereitungFehler} mit Fehler` : ""})` : ""}`,
     z.gespraech != null ? `Copilot: Gespräch ${sek(z.gespraech)}${z.vorrat ? " (vorbereitet)" : ""}, erstes Zeichen nach ${sek(z.ersteCopilot)}, Schreiben ${sek(z.schreiben)}` : "",
     `gesamt ${sek(z.gesamt)}`,
     z.laengstePause != null ? `längste Pause beim Schreiben ${sek(z.laengstePause)}${z.pauseBei != null && z.laengstePause > 3000 ? ` (nach ${zahl(z.pauseBei)} von ${zahl(z.zeichenAntwort)} Zeichen)` : ""}` : "",

@@ -57,7 +57,7 @@ export type KiRequest = {
     /** Dokumente mit Adresse aus den Auszügen: damit der Hub Quellennamen ohne Link selbst verlinken kann */
     links?: { titel: string; link: string }[];
     /** Phasen der Vorbereitung in ms (nur Zahlen): Suchbegriffe von der KI, Quellen lesen gesamt, Graph-Anmeldung, langsamste Quelle */
-    messung?: { suchbegriffe: number | null; quellenGesamt: number; token: number | null; quelleMax: number | null; quellen: number; fehler: number } };
+    messung?: { suchbegriffe: number | null; quellenGesamt: number; token: number | null; quelleMax: number | null; quellen: number; fehler: number; vorab?: boolean } };
   /** Die gelesenen Auszüge selbst (für ein Nachschlagen, das sie behält) */
   auszuege?: WissenAuszug[];
 };
