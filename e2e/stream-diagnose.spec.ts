@@ -336,3 +336,39 @@ test("Stream: ein später wiederkehrender Anfang ist kein verstecktes Zweitfassu
   expect(r.text).toContain("Punkt zwei ist die SBOM");
   expect(r.sichtbarZwei).toBe(true);
 });
+
+test("Stream-Diagnose: Zeitpunkt von turnCount- und Titelwechsel und letztes Ereignis, auch wenn danach kein Text mehr kommt", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  await page.goto("/");
+  const r = await page.evaluate(async () => {
+    const c = await import("/src/lib/ki/copilot.ts");
+    const z = await import("/src/lib/zeiten.ts");
+    const ev = (t: string, turn: number, name: string) => `data: ${JSON.stringify({ id: "c1", turnCount: turn, displayName: name, messages: [{ text: "FRAGE" }, { text: t }] })}\n\n`;
+    const strom = new Response(new ReadableStream({
+      start(ctl) {
+        const e = new TextEncoder();
+        ctl.enqueue(e.encode(ev("Text", 0, "")));
+        ctl.enqueue(e.encode(ev("Text fertig.", 0, "")));
+        // Zug gemeldet ohne neuen Text, danach noch ein stilles Ereignis und das Ende
+        setTimeout(() => ctl.enqueue(e.encode(ev("Text fertig.", 1, "Titel"))), 300);
+        setTimeout(() => ctl.enqueue(e.encode(ev("Text fertig.", 1, "Titel"))), 600);
+        setTimeout(() => ctl.close(), 900);
+      },
+    }), { headers: { "content-type": "text/event-stream" } });
+    const m: { sse?: Record<string, number | null> } = {};
+    await c.streamLesen(strom, "FRAGE", () => {}, performance.now(), m as never);
+    const s = m.sse as never as Parameters<typeof z.sseFlach>[0];
+    return { sse: m.sse!, flach: z.sseFlach(s), text: z.zeitenText({ art: "kurz", eroeffnung: false, bisErstes: 1, vorbereitung: 0, anmeldung: 0, gespraech: 0, ersteCopilot: 1, schreiben: 1, vorrat: false, durchlaeufe: 1, gesamt: 1, zeichenAntwort: 1, zeichenAuszuege: 0, zeichenAnweisung: 0, laengstePause: null, pauseBei: null, nachlauf: null, kartenZeile: null, sse: s } as never) };
+  });
+  expect(r.sse.textLetzte!).toBeLessThan(100);
+  expect(r.sse.turnZeit!).toBeGreaterThan(250);
+  expect(r.sse.turnZeit!).toBeLessThan(550);
+  expect(r.sse.nameZeit).toBe(r.sse.turnZeit);
+  expect(r.sse.letztesEreignis!).toBeGreaterThan(550);
+  expect(r.sse.ende!).toBeGreaterThanOrEqual(r.sse.letztesEreignis!);
+  expect(r.sse.turn).toBe(1);
+  expect(r.flach).toMatchObject({ sseTurn: 1 });
+  expect(typeof r.flach.sseTurnZeit).toBe("number");
+  expect(typeof r.flach.sseLetztesEreignis).toBe("number");
+  expect(r.text).toMatch(/turnCount zuletzt 1, gewechselt bei 0,\d s, Titel bei 0,\d s, letztes Ereignis bei 0,\d s/);
+});

@@ -58,6 +58,10 @@ export type SseMessung = {
   zustandWechsel: number;
   /** letzter turnCount im Strom (Zahl, sonst null): zeigt, ob Copilot einen abgebrochenen Zug mitzählt */
   turn: number | null;
+  /** Zeitpunkte (ms seit dem Absenden): letzter Wechsel von turnCount und Titel, letztes Ereignis überhaupt. Zeigt, ob Copilot den Zug vor dem Strom-Ende als abgeschlossen meldet */
+  turnZeit: number | null;
+  nameZeit: number | null;
+  letztesEreignis: number | null;
 };
 export type Messung = { anmeldung: number; gespraech: number; ersteZeichen: number | null; antwort: number; gestreamt: boolean; ausVorrat: boolean; sse?: SseMessung };
 export let letzteMessung: Messung | null = null;
@@ -305,14 +309,15 @@ export async function streamLesen(res: Response, frage: string, onTeil: (t: stri
   let fertigTimer: ReturnType<typeof setTimeout> | undefined;
   let fertigWert: string | null | undefined;
   // Diagnose: nur Zeitpunkte und Zähler, nie Inhalte (die Vergleichswerte bleiben im Speicher dieser Funktion)
-  const sse: SseMessung = { ereignisse: 0, textLetzte: null, quelleTextErste: null, quelleTextLetzte: null, pause: 0, aenderungen: 0, pauseBei: 0, zeichen: 0, pauseEreignisse: 0, pauseStrom: 0, abbruchEigen: false, quelleLetzte: null, quellenErste: null, ende: null, nachText: 0, turnWechsel: 0, nameWechsel: 0, zustandWechsel: 0, turn: null };
+  const sse: SseMessung = { ereignisse: 0, textLetzte: null, quelleTextErste: null, quelleTextLetzte: null, pause: 0, aenderungen: 0, pauseBei: 0, zeichen: 0, pauseEreignisse: 0, pauseStrom: 0, abbruchEigen: false, quelleLetzte: null, quellenErste: null, ende: null, nachText: 0, turnWechsel: 0, nameWechsel: 0, zustandWechsel: 0, turn: null, turnZeit: null, nameZeit: null, letztesEreignis: null };
   messung.sse = sse;
   const sseJetzt = () => performance.now() - start;
   let vorTurn: unknown, vorName: unknown, vorZustand: unknown, ersterStand = true, vorQuellen = "0:2", vorQuellenText = "";
   const sseEreignis = (o: unknown) => {
     const c = (o && typeof o === "object" ? o : {}) as { turnCount?: unknown; displayName?: unknown; state?: unknown; attributions?: unknown; messages?: unknown };
     sse.ereignisse++; sse.nachText++;
-    if (!ersterStand) { if (c.turnCount !== vorTurn) sse.turnWechsel++; if (c.displayName !== vorName) sse.nameWechsel++; if (c.state !== vorZustand) sse.zustandWechsel++; }
+    sse.letztesEreignis = sseJetzt();
+    if (!ersterStand) { if (c.turnCount !== vorTurn) { sse.turnWechsel++; sse.turnZeit = sse.letztesEreignis; } if (c.displayName !== vorName) { sse.nameWechsel++; sse.nameZeit = sse.letztesEreignis; } if (c.state !== vorZustand) sse.zustandWechsel++; }
     ersterStand = false; vorTurn = c.turnCount; vorName = c.displayName; vorZustand = c.state;
     if (typeof c.turnCount === "number") sse.turn = c.turnCount;
     const attr: unknown[] = [...(Array.isArray(c.attributions) ? c.attributions : []), ...(Array.isArray(c.messages) ? c.messages : []).flatMap((m: { attributions?: unknown }) => (Array.isArray(m?.attributions) ? m.attributions : []))];

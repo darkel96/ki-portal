@@ -85,13 +85,13 @@ export function PruefungPage() {
                 <thead><tr>
                   <th scope="col">Variante</th><th scope="col">Läufe</th><th scope="col">abgebrochen</th><th scope="col">gleiches Gespräch</th>
                   <th scope="col">Prüfnummer richtig</th><th scope="col">Antwortnummer genannt</th><th scope="col">Antwortnummer richtig</th>
-                  <th scope="col">alter Text in 2</th><th scope="col">Fehler</th><th scope="col">1. Zeichen 2 (Median, s)</th>
+                  <th scope="col">alter Text in 2</th><th scope="col">Fehler</th><th scope="col">1. Zeichen 2 (Median, s)</th><th scope="col">turnCount vor Ende (Median, s)</th><th scope="col">Stille nach Text (Median, s)</th>
                 </tr></thead>
                 <tbody>
                   {summe.map((s) => (
                     <tr key={s.variante} data-variante={s.variante}>
                       <th scope="row">{VARIANTE_TEXT[s.variante]}</th><td>{s.laeufe}</td><td>{s.abgebrochen}</td><td>{s.gleichesGespraech}</td>
-                      <td>{s.pruefnummer}</td><td>{s.antwortnummerDa}</td><td>{s.antwortnummer}</td><td>{s.alterText2}</td><td>{s.fehler}</td><td>{zahl(s.erstes2Median)}</td>
+                      <td>{s.pruefnummer}</td><td>{s.antwortnummerDa}</td><td>{s.antwortnummer}</td><td>{s.alterText2}</td><td>{s.fehler}</td><td>{zahl(s.erstes2Median)}</td><td>{zahl(s.turnVorEndeMedian)}</td><td>{zahl(s.stilleMedian)}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -65,8 +65,18 @@ export type Lauf = {
   laenge1: number | null;
   laenge2: number | null;
   laenge3: number | null;
+  /** Zeitpunkte im Strom je Antwort (s seit dem Absenden): wann meldet Copilot den Zug (turnCount) im Verhältnis zu Text und Strom-Ende */
+  strom1: Strom | null;
+  strom2: Strom | null;
+  strom3: Strom | null;
   /** erste Störung: Schritt und Art (Statuscode oder Klasse), nie die Meldung */
   fehler: string | null;
+};
+
+export type Strom = { textLetzte: number | null; turnZeit: number | null; nameZeit: number | null; letztesEreignis: number | null; ende: number | null };
+const stromAus = (m: Messung | null): Strom | null => {
+  const s = m?.sse;
+  return s ? { textLetzte: sek(s.textLetzte), turnZeit: sek(s.turnZeit), nameZeit: sek(s.nameZeit), letztesEreignis: sek(s.letztesEreignis), ende: sek(s.ende) } : null;
 };
 
 export function frage1(pruef: string): string {
@@ -112,7 +122,7 @@ export async function pruefLauf(nr: number, variante: Variante, d: Abhaengigkeit
   const pruef = String(100000 + Math.floor(zufall() * 900000));
   const l: Lauf = {
     nr, variante, abgebrochen: null, dauer1: null, erstes2: null, dauer2: null, erstes3: null, dauer3: null, turn1: null, turn2: null, turn3: null,
-    gleichesGespraech: null, pruefnummer: null, antwortnummerDa: null, antwortnummer: null, alterText2: null, laenge1: null, laenge2: null, laenge3: null, fehler: null,
+    gleichesGespraech: null, pruefnummer: null, antwortnummerDa: null, antwortnummer: null, alterText2: null, laenge1: null, laenge2: null, laenge3: null, strom1: null, strom2: null, strom3: null, fehler: null,
   };
   const ids: (string | undefined)[] = [];
   const schritt = async (i: number, text: string, fertig?: FertigPruefung) => {
@@ -128,20 +138,20 @@ export async function pruefLauf(nr: number, variante: Variante, d: Abhaengigkeit
   const r1 = await schritt(0, frage1(pruef), variante === "kontrolle" ? undefined : ABBRUCH_FERTIG);
   if (!r1) return l;
   l.abgebrochen = !!r1.m?.sse?.abbruchEigen;
-  l.dauer1 = sek(r1.m?.antwort); l.turn1 = r1.m?.sse?.turn ?? null; l.laenge1 = r1.text.length;
+  l.dauer1 = sek(r1.m?.antwort); l.turn1 = r1.m?.sse?.turn ?? null; l.laenge1 = r1.text.length; l.strom1 = stromAus(r1.m);
   const nummer = antwortnummerAus(r1.text);
   l.antwortnummerDa = !!nummer;
   if (variante === "abbruchWarten") await warten(WARTEN_MS);
 
   const r2 = await schritt(1, FRAGE2);
   if (!r2) return l;
-  l.erstes2 = sek(r2.m?.ersteZeichen); l.dauer2 = sek(r2.m?.antwort); l.turn2 = r2.m?.sse?.turn ?? null; l.laenge2 = r2.text.length;
+  l.erstes2 = sek(r2.m?.ersteZeichen); l.dauer2 = sek(r2.m?.antwort); l.turn2 = r2.m?.sse?.turn ?? null; l.laenge2 = r2.text.length; l.strom2 = stromAus(r2.m);
   l.pruefnummer = zahlen(r2.text).includes(pruef);
   l.alterText2 = alterText(r1.text, r2.text);
 
   const r3 = await schritt(2, FRAGE3);
   if (!r3) return l;
-  l.erstes3 = sek(r3.m?.ersteZeichen); l.dauer3 = sek(r3.m?.antwort); l.turn3 = r3.m?.sse?.turn ?? null; l.laenge3 = r3.text.length;
+  l.erstes3 = sek(r3.m?.ersteZeichen); l.dauer3 = sek(r3.m?.antwort); l.turn3 = r3.m?.sse?.turn ?? null; l.laenge3 = r3.text.length; l.strom3 = stromAus(r3.m);
   l.antwortnummer = nummer ? zahlen(r3.text).includes(nummer) : null;
   l.gleichesGespraech = !!ids[0] && ids[1] === ids[0] && ids[2] === ids[0];
   return l;
@@ -150,8 +160,13 @@ export async function pruefLauf(nr: number, variante: Variante, d: Abhaengigkeit
 export type Zusammenfassung = {
   variante: Variante; laeufe: number; abgebrochen: number; gleichesGespraech: number; pruefnummer: number;
   antwortnummerDa: number; antwortnummer: number; alterText2: number; fehler: number; erstes2Median: number | null;
+  /** Mediane über alle bis zum Ende gelesenen Antworten (s): turnCount-Wechsel vor dem Strom-Ende, Stille nach dem letzten Text */
+  turnVorEndeMedian: number | null; stilleMedian: number | null;
 };
 const median = (w: number[]) => { if (!w.length) return null; const s = [...w].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) * 5) / 10; };
+const runden = (x: number) => Math.round(x * 10) / 10;
+/** Ströme, die bis zu ihrem Ende gelesen wurden (Antwort 1 der Abbruch-Varianten nicht) */
+const gelesen = (l: Lauf[]): Strom[] => l.flatMap((x) => [x.abgebrochen ? null : x.strom1, x.strom2, x.strom3]).filter((s): s is Strom => !!s && s.ende !== null);
 export function zusammenfassen(laeufe: Lauf[]): Zusammenfassung[] {
   return VARIANTEN.map((v) => {
     const l = laeufe.filter((x) => x.variante === v);
@@ -160,9 +175,11 @@ export function zusammenfassen(laeufe: Lauf[]): Zusammenfassung[] {
       variante: v, laeufe: l.length, abgebrochen: n((x) => x.abgebrochen), gleichesGespraech: n((x) => x.gleichesGespraech), pruefnummer: n((x) => x.pruefnummer),
       antwortnummerDa: n((x) => x.antwortnummerDa), antwortnummer: n((x) => x.antwortnummer), alterText2: n((x) => x.alterText2), fehler: l.filter((x) => x.fehler).length,
       erstes2Median: median(l.map((x) => x.erstes2).filter((x): x is number => x !== null)),
+      turnVorEndeMedian: median(gelesen(l).filter((s) => s.turnZeit !== null).map((s) => runden(s.ende! - s.turnZeit!))),
+      stilleMedian: median(gelesen(l).filter((s) => s.textLetzte !== null).map((s) => runden(s.ende! - s.textLetzte!))),
     };
   });
 }
 
 /** Ergebnis zum Kopieren: nur Zahlen und Ja/Nein */
-export const ergebnisText = (laeufe: Lauf[]) => JSON.stringify({ test: "abbruch", version: 1, laeufe, zusammenfassung: zusammenfassen(laeufe) });
+export const ergebnisText = (laeufe: Lauf[]) => JSON.stringify({ test: "abbruch", version: 2, laeufe, zusammenfassung: zusammenfassen(laeufe) });
