@@ -2,7 +2,7 @@
  * Folgefragen im Fachexperten-Chat, angezeigt als Karten unter der letzten Antwort; ein Klick stellt die Frage.
  * Normale Antworten bleiben frei davon: Ist die Antwort fertig, holt der Chat die Fragen in einer eigenen, kurzen Anfrage
  * (`folgefragenAnfrage`), ohne dass die Person darauf warten muss. Nur die Eröffnung hängt die Zeile
- * „FOLGEFRAGEN: Frage 1 | Frage 2 | Frage 3 | Frage 4“ an ihren Text (die Einstiegsfragen stehen in der Rolle); der Chat schneidet sie heraus.
+ * „FOLGEFRAGEN: Frage 1 | … | Frage 5“ an ihren Text (die Einstiegsfragen stehen in der Rolle); der Chat schneidet sie heraus und zeigt vier.
  * Fehlen die Fragen, gibt es keine Karten.
  */
 const MARKE = "FOLGEFRAGEN:";
@@ -12,8 +12,15 @@ const MAX_LAENGE = 200;
 /** Regel für die Eröffnung (wird an die Rolle gehängt, wenn der Chat Folgefragen anbietet; spätere Antworten holen die Fragen in einer eigenen Anfrage) */
 export const FOLGEFRAGEN_REGEL = `Folgefragen: Beende jede Antwort mit genau einer letzten Zeile ${MARKE} <Frage 1> | <Frage 2> | <Frage 3>. Es sind drei sehr kurze Fragen (höchstens acht Wörter je Frage, jedes Wort kostet Wartezeit), die die Person als Nächstes stellen könnte, so formuliert, wie sie sie selbst stellen würde (Ich-Form oder neutral), passend zu deiner Antwort und im Rahmen deiner Rolle. Frage nichts, was deine Antwort schon beantwortet hat, sondern eine Vertiefung oder den nächsten Schritt. Denke sie dir nur aus dem eben Geschriebenen aus, ohne dafür noch einmal in den Unterlagen zu suchen oder lange abzuwägen: Die Zeile soll sofort kommen. Keine Aufzählung, keine Anführungszeichen, nichts nach dieser Zeile.`;
 
-/** Auftrag-Zusatz bei der Eröffnung: Die Einstiegsfragen kommen als Karten, nicht als Liste im Text */
-export const FOLGEFRAGEN_START = `Gib die Einstiegsfragen nicht im Text aus, sondern nur in der letzten Zeile ${MARKE} <Frage 1> | <Frage 2> | <Frage 3> | <Frage 4>.`;
+/**
+ * Auftrag-Zusatz bei der Eröffnung: Die Einstiegsfragen kommen als Karten, nicht als Liste im Text. Verlangt werden fünf, gezeigt
+ * vier (2×2): Copilot hält das letzte Stück eines Texts zurück (gemessen bis 9,6 s), die Pause soll auf die fünfte fallen.
+ * „vier Einstiegsfragen, danach eine weitere“, weil Rollen im Abschnitt START oft „bis zu vier Einstiegsfragen“ verlangen.
+ */
+export const FOLGEFRAGEN_START = `Gib die Einstiegsfragen nicht im Text aus, sondern nur in der letzten Zeile ${MARKE} <Frage 1> | <Frage 2> | <Frage 3> | <Frage 4> | <Frage 5> (deine vier Einstiegsfragen, danach eine weitere).`;
+
+/** So viele Einstiegsfragen zeigt die Eröffnung (2×2) */
+export const START_KARTEN = 4;
 
 /** Im weitergeführten Gespräch: Die Eröffnung hat die Zeile eingeführt, danach kommen die Vorschläge getrennt */
 export const FOLGEFRAGEN_ENTFALLEN = `(Schreibe keine Zeile ${MARKE} mehr: Die Vorschläge für die nächste Frage kommen getrennt.)`;
@@ -128,6 +135,19 @@ export function folgenAnfrageFertig(vorher: string[] = []): { pruefen: (t: strin
     pruefen: (t) => { const k = karten(t); return k.length === KARTEN && k.every((q) => q.endsWith("?")); },
     vergleich: (t) => JSON.stringify(karten(t)),
     ruheMs: 800,
+  };
+}
+
+/**
+ * Wann die Eröffnung fertig ist: die ersten `anzahl` Fragen der Zeile vollständig (mit „?“), danach `ruheMs` Ruhe. Die Ruhe läuft
+ * weiter, solange sich Text und diese Fragen nicht ändern; eine wachsende weitere Frage setzt sie nicht zurück.
+ */
+export function folgenZeileFertig(anzahl: number, ruheMs: number): { pruefen: (t: string) => boolean; vergleich: (t: string) => string; ruheMs: number } {
+  const teile = (t: string) => { const a = folgefragenAus(t); return { text: a.text, fragen: a.fragen.slice(0, anzahl) }; };
+  return {
+    pruefen: (t) => { const f = teile(t).fragen; return f.length === anzahl && f.every((q) => q.endsWith("?")); },
+    vergleich: (t) => JSON.stringify(teile(t)),
+    ruheMs,
   };
 }
 

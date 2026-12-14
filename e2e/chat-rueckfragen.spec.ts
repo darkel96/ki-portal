@@ -210,3 +210,23 @@ test("Rückfragen: wächst die Karte, bleiben die Knöpfe im Bild", async ({ pag
   await karte.getByRole("radio", { name: "Eigene Antwort …" }).first().click();   // ein Textfeld kommt dazu
   await expect.poll(knopfImBild).toBe(true);
 });
+
+test("Rückfragen: eine einzelne Option, die nur zur Eingabe auffordert, wird zur freien Frage; die Regel zeigt richtig und falsch", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  await page.goto("/");
+  const r = await page.evaluate(async () => {
+    const m = await import("/src/lib/rueckfragen.ts");
+    const { fragen } = m.rueckfragenAus([
+      "Dafür brauche ich ein paar Angaben.",
+      "RÜCKFRAGE: Wie heißt dein Projekt? :: Projektname angeben",
+      "RÜCKFRAGE: Wer ist der Kunde? :: Kundennamen eintragen",
+      "RÜCKFRAGE: Liefert Körber das Gesamtsystem? :: Ja | Nein",
+      "RÜCKFRAGE: Wie geht es weiter? :: Fortfahren",
+    ].join("\n"));
+    return { optionen: fragen.map((f) => f.optionen), regel: m.rueckfragenRegel(true), erinnerung: m.RUECKFRAGEN_ERINNERUNG };
+  });
+  expect(r.optionen).toEqual([[], [], ["Ja", "Nein"], ["Fortfahren"]]);   // echte Einzeloptionen bleiben
+  expect(r.regel).toContain("falsch RÜCKFRAGE: Wie heißt das Projekt? :: Projektname angeben");
+  expect(r.regel).toContain("eine Aufforderung, etwas einzutragen, ist keine Option");
+  expect(r.erinnerung).toContain("Namen und Nummern ohne „::“");
+});
