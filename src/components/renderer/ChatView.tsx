@@ -5,7 +5,7 @@ import type { App, Block } from "@/lib/schema";
 import { fill } from "@/lib/model";
 import { GespraechVerfallen, KiSimulation, kiFragen, kiModus, kiSenden } from "@/lib/ki";
 import type { FertigPruefung } from "@/lib/ki/copilot";
-import { OHNE_ADRESSE, anfrageVorbereiten, kontext } from "@/lib/runner";
+import { OHNE_ADRESSE, anfrageVorbereiten, kontext, wissenVorab } from "@/lib/runner";
 import { markdown } from "@/lib/markdown";
 import { linksBenennen, quellenVerlinken, verweiseAufloesen, type DokLink } from "@/lib/verweise";
 import type { WissenAuszug } from "@/lib/request";
@@ -64,6 +64,8 @@ const START_AUFTRAG = "Der Chat wurde gerade geöffnet; die Person hat noch nich
 const FRUEH_RUHE_MS = 2000;
 /** Text ohne Unterschiede im Leerraum: zum Vergleich des Hauptteils einer Antwort */
 const ohneLeerraum = (s: string) => s.replace(/\s+/g, " ").trim();
+/** Diktierte Fragen: Die KI soll Erkennungsfehler bei Fachbegriffen sinngemäß verstehen */
+const diktiertText = (f: string, diktiert: boolean) => (diktiert ? `${f}\n(Die Frage wurde diktiert; Erkennungsfehler bei Namen und Fachbegriffen bitte sinngemäß verstehen.)` : f);
 type FolgenErgebnis = { fragen: string[]; anfrage: NonNullable<Zeiten["folgenAnfrage"]> };
 const FOLGEN_FERTIG: FertigPruefung = { pruefen: (t) => { const f = folgefragenAus(t).fragen; return f.length >= 3 && f.every((q) => q.endsWith("?")); }, ruheMs: 1500 };
 /** Eröffnung: fünf Fragen verlangt, fertig mit den ersten vier und 0,8 s Ruhe; die wachsende fünfte setzt die Ruhe nicht zurück */
@@ -305,6 +307,19 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
       messungMelden({ app: app.id, art: "karten", folgenFrueh: !!frueh, folgenNach: nach, ...kartenFlach(erg.anfrage) });
     } finally { if (folgenCtl.current === fc) { folgenCtl.current = null; setFolgenLaedt(false); } }
   };
+  /**
+   * Vorgemerkte Frage: Wissensquellen schon lesen, während Copilot die vorige Antwort abschließt (gemessen 2 bis 6,5 s Quellen lesen,
+   * bisher erst nach dem Ende). Gleiche Eingaben wie die spätere Folgefrage im Gespräch (kurz): Suchtext aus den letzten Fragen,
+   * Links der Frage als Quellen. Passt am Ende etwas nicht (anderer Weg, FAQ-Treffer, Gespräch neu), liest die Anfrage wie immer selbst.
+   */
+  const vorabLesen = (text: string, istDiktiert: boolean) => {
+    if (!step || !run || !text || !gespraech.current) return;
+    const vorher = verlauf.filter((n) => n.von === "mensch").map((n) => n.text);
+    const suche = [...vorher.slice(-2), text].join(" | ");
+    const chatStep = { ...step, format: "markdown" as const, quellen: [...step.quellen, ...linkQuellen(text)] };
+    const ctx = { ...kontext(app, run.werte, run.files), frage: diktiertText(text, istDiktiert), verlauf: "" };
+    void wissenVorab(app, chatStep, ctx, run.files, suche).catch(() => { /* dann liest die Anfrage selbst */ });
+  };
   /** text/basis: beim erneuten Fragen „trotzdem die KI“ nach einer gespeicherten Antwort */
   /** vorgemerkt: die Frage war während des Abschlusses der vorigen Antwort vorgemerkt (Text und Anhänge kommen mit, das Eingabefeld bleibt, wie es ist) */
   const senden = async (opts: { ohneFaq?: boolean; text?: string; basis?: Nachricht[]; start?: boolean; anhaenge?: Anhang[]; vorgemerkt?: boolean } = {}) => {
@@ -318,6 +333,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
       if (vormerk.current || (ausFeld && liest) || (!text && !mit.length)) return;
       setVorgemerkt({ text, anhaenge: mit, diktiert: ausFeld && diktiert.current, ab: performance.now() });
       freiNutzung.current.vorgemerkt = true;
+      vorabLesen(text, ausFeld && diktiert.current);
       if (ausFeld) { diktiert.current = false; setFrage(""); setAnhaenge([]); }
       return;
     }
@@ -342,7 +358,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
       return;
     }
     // Diktierte Fragen: Die KI soll Erkennungsfehler bei Fachbegriffen sinngemäß verstehen
-    const frageText = diktiert.current ? `${f}\n(Die Frage wurde diktiert; Erkennungsfehler bei Namen und Fachbegriffen bitte sinngemäß verstehen.)` : f;
+    const frageText = diktiertText(f, diktiert.current);
     diktiert.current = false;
     setVerlauf(opts.start ? [{ von: "experte", text: "", start: true, vermerk: false }] : [...bisher, { von: "mensch", text: f, anhaenge: neu }, { von: "experte", text: "" }]);
     if (!opts.start && !opts.vorgemerkt) { setFrage(""); setAnhaenge([]); }
@@ -358,7 +374,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
       // Diagnose der Karten-Zeilen (Rück- oder Folgefragen): Zahl, davon fertig, längste Pause darin, fertige bei ihrem Beginn, letzte inhaltliche Änderung
       kartenAnzahl: 0, kartenFertig: 0, kartenPause: 0, kartenBeiPause: null as number | null, kartenLetzte: null as number | null, kartenInhalt: "", kartenSteht: null as number | null,
       // Phasen der Vorbereitung (alle Durchläufe): Suchbegriffe, Quellen lesen, Graph-Anmeldung, langsamste Quelle, Zahl der Quellen und Fehler
-      vb: null as { suchbegriffe: number; quellenGesamt: number; token: number; quelleMax: number; quellen: number; fehler: number } | null };
+      vb: null as { suchbegriffe: number; quellenGesamt: number; token: number; quelleMax: number; quellen: number; fehler: number; vorab: boolean } | null };
     const vorbereiten = async (...a: Parameters<typeof anfrageVorbereiten>) => { const s = performance.now(); try { return await anfrageVorbereiten(...a); } finally { z.vorbereitung += performance.now() - s; } };
     let bisherText = "";   // schon gestreamter Teil der Antwort (bleibt beim Stoppen stehen)
     // Folgefragen schon in der Endpause holen: Hat der Quellenblock begonnen und ändert sich der Hauptteil FRUEH_RUHE_MS nicht mehr, ist die
@@ -498,7 +514,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
       freiZurueck(); kartenZurueck();   // ein weiterer Durchlauf (Nachschlagen) beginnt von vorn
       z.kartenAnzahl = 0; z.kartenFertig = 0; z.kartenPause = 0; z.kartenBeiPause = null; z.kartenLetzte = null; z.kartenInhalt = ""; z.kartenSteht = null;
       const vm = req.diagnose?.messung;
-      if (vm) z.vb = { suchbegriffe: (z.vb?.suchbegriffe ?? 0) + (vm.suchbegriffe ?? 0), quellenGesamt: (z.vb?.quellenGesamt ?? 0) + vm.quellenGesamt, token: (z.vb?.token ?? 0) + (vm.token ?? 0), quelleMax: Math.max(z.vb?.quelleMax ?? 0, vm.quelleMax ?? 0), quellen: (z.vb?.quellen ?? 0) + vm.quellen, fehler: (z.vb?.fehler ?? 0) + vm.fehler };
+      if (vm) z.vb = { suchbegriffe: (z.vb?.suchbegriffe ?? 0) + (vm.suchbegriffe ?? 0), quellenGesamt: (z.vb?.quellenGesamt ?? 0) + vm.quellenGesamt, token: (z.vb?.token ?? 0) + (vm.token ?? 0), quelleMax: Math.max(z.vb?.quelleMax ?? 0, vm.quelleMax ?? 0), quellen: (z.vb?.quellen ?? 0) + vm.quellen, fehler: (z.vb?.fehler ?? 0) + vm.fehler, vorab: !!z.vb?.vorab || !!vm.vorab };
       z.art = req.system ? "voll" : "kurz"; z.anweisung = req.system.length; z.auszuege = (req.auszuege ?? []).reduce((s, a) => s + a.text.length, 0);
       for (const l of req.diagnose?.links ?? []) if (!linkverzeichnis.current.some((x) => x.link === l.link)) linkverzeichnis.current = [...linkverzeichnis.current, l];
       setzeAntwort({ diagnose: { suche: req.diagnose?.suche ?? "", gelesen: !!req.diagnose?.gelesen, auszuege: req.diagnose?.auszuege ?? [], hausregeln: /Hausregeln und Kontext/.test(req.system), gespraech: !!gespraech.current, system: req.system.length } });
@@ -539,7 +555,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
         ersteCopilot: cm?.ersteZeichen ?? null, schreiben: cm ? cm.antwort - (cm.ersteZeichen ?? 0) : null, vorrat: !!cm?.ausVorrat, durchlaeufe: z.durchlaeufe,
         gesamt: performance.now() - t0, zeichenAntwort: sauber.length, zeichenAuszuege: z.auszuege, zeichenAnweisung: z.anweisung, laengstePause: z.zuletzt !== null ? z.pause : null, pauseBei: z.zuletzt !== null ? z.pauseBei : null, nachlauf: z.nachlaufAb !== null ? performance.now() - z.nachlaufAb : null, kartenZeile: z.nachlaufAb !== null && z.kartenKomplett !== null ? z.kartenKomplett - z.nachlaufAb : null,
         ...(z.nachlaufAb !== null ? { kartenAnzahl: z.kartenAnzahl, kartenFertig: z.kartenFertig, kartenPause: z.kartenPause, kartenBeiPause: z.kartenBeiPause, kartenSteht: z.kartenSteht !== null ? z.kartenSteht - z.nachlaufAb : null } : {}),
-        ...(z.vb ? { vorbereitungSuchbegriffe: z.vb.suchbegriffe, vorbereitungQuellen: z.vb.quellenGesamt, vorbereitungToken: z.vb.token, vorbereitungQuelleMax: z.vb.quelleMax, vorbereitungAnzahl: z.vb.quellen, vorbereitungFehler: z.vb.fehler } : {}),
+        ...(z.vb ? { vorbereitungSuchbegriffe: z.vb.suchbegriffe, vorbereitungQuellen: z.vb.quellenGesamt, vorbereitungToken: z.vb.token, vorbereitungQuelleMax: z.vb.quelleMax, vorbereitungAnzahl: z.vb.quellen, vorbereitungFehler: z.vb.fehler, vorbereitungVorab: z.vb.vorab ? 1 : 0 } : {}),
         ...(fg.ab !== null ? (() => {
           const ende = antwortStand(sauber), hauptEnde = ende?.haupt ?? ohneQuellenblock(sauber), v = vormerk.current;
           return {

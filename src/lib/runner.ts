@@ -167,42 +167,26 @@ export async function anfrageVorbereiten(app: App, s: Step, ctx: Record<string, 
   let auszuege = "";
   let gelesene: WissenAuszug[] = [];
   const diagnose: NonNullable<KiRequest["diagnose"]> = { suche: "", gelesen: false, auszuege: [], links: [] };
-  const { istM365Quelle, filterAufloesen } = await import("./ki/m365quellen");
-  const wq = wissenFuer(app, s).quellen
-    .filter((q) => !(vorlagenQuelle && q.url.trim() === vorlagenQuelle.url.trim()))
-    // Filter wie „{{thema}}“ bei E-Mail- und Teams-Quellen aus den Eingaben füllen
-    .map((q) => filterAufloesen(q, ctx as Record<string, unknown>));
-  const lesbar = (q: Quelle) => q.typ === "sharepoint" || q.typ === "datei" || q.typ === "connector";
+  const wq = await wissenQuellen(app, s, ctx, vorlagenQuelle?.url);
   // Eine SharePoint- oder Dateiquelle ohne Adresse kann der Hub nicht lesen: Das steht in der Diagnose, statt still zu fehlen
   diagnose.auszuege = wq.filter((q) => lesbar(q) && !q.url.trim()).map((q) => ({ titel: q.titel || "Wissensquelle", zeichen: 0, fehler: OHNE_ADRESSE }));
-  const laufwerk = (q: Quelle) => q.typ === "laufwerk";
-  if (wq.some((q) => (lesbar(q) && q.url.trim()) || istM365Quelle(q) || laufwerk(q))) {
+  if (await wissenNoetig(wq)) {
     const w = await import("./ki/wissen");
-    // E-Mails, Teams und Kalender liest der Hub auch ohne SharePoint-Anbindung (Beispiele ohne Copilot-Anmeldung), das Netzlaufwerk der Dienst
-    if (w.wissenMoeglich() || wq.some(istM365Quelle) || wq.some(laufwerk)) {
-      melden?.("Wissensquellen werden gelesen\u00a0…");
-      // Suchtext: im Chat die Frage (mit Vorfragen), sonst die Aufgabe mit Eingaben. Sehr kurze Fragen („was ist der cra“)
-      // bekommen das Thema der App dazu; liefert die Suche nichts, wird einmal mit dem Thema nachgesucht.
-      let vorab = suche ?? buildRequest(app, s, ctx, files).nachricht;
-      let suchbegriffe: number | null = null;
-      // Netzlaufwerk (Volltextsuche): Im Chat macht die KI aus der Frage zuerst Suchbegriffe, wie sie in Dokumenten stehen.
-      // Nicht beim Nachschlagen (vorher gesetzt): Dort sind die Begriffe schon von der KI.
-      if (suche && !vorher.length && wq.some(laufwerk)) {
-        melden?.("Suchbegriffe werden ermittelt …");
-        const ts = performance.now();
-        vorab = await (await import("./ki/suchbegriffe")).suchbegriffeErgaenzen(suche, signal);
-        suchbegriffe = performance.now() - ts;
-        melden?.("Wissensquellen werden gelesen …");
-      }
-      const thema = [app.name, s.name].filter(Boolean).join(" ");
-      const inhaltswoerter = vorab.toLowerCase().replace(/[^a-zäöüß0-9 ]/g, " ").split(/\s+/).filter((x) => x.length >= 4).length;
-      const abfrage = `${s.name}: ${vorab.slice(0, 1200)}`;
-      const breiter = `${abfrage} ${thema}`;
-      diagnose.suche = inhaltswoerter < 4 ? breiter : abfrage;
+    {
+      melden?.("Wissensquellen werden gelesen …");
+      // Vorgemerkte Chat-Frage: Die Quellen wurden schon gelesen, während Copilot die vorige Antwort abschloss (wissenVorab).
+      // Nur bei gleichen Eingaben (Person, Schritt, Quellen, Suchtext); sonst oder bei einem Fehler wird wie immer gelesen.
+      const schluessel = suche && !vorher.length ? await vorabSchluessel(app, s, wq, suche) : null;
+      const vorab = schluessel ? vorabNehmen(schluessel) : null;
+      let erg: WissenErgebnis | null = null;
+      if (vorab) { try { erg = await vorab; } catch { erg = null; } }
+      const ausVorab = !!erg;
+      erg ??= await wissenLesen(app, s, ctx, files, wq, suche, vorher, signal, melden);
+      diagnose.suche = erg.suche;
       diagnose.gelesen = true;
-      const wm = w.wissenMessungNeu();
-      const gefunden = auszuegeZusammen(vorher, await w.wissenAuszuege(wq, diagnose.suche, signal, breiter, wm));
-      diagnose.messung = { suchbegriffe, quellenGesamt: wm.gesamt, token: wm.token, quelleMax: wm.quelleMax, quellen: wm.quellen, fehler: wm.fehler };
+      const { wm, suchbegriffe } = erg;
+      const gefunden = auszuegeZusammen(vorher, erg.gefunden);
+      diagnose.messung = { suchbegriffe, quellenGesamt: wm.gesamt, token: wm.token, quelleMax: wm.quelleMax, quellen: wm.quellen, fehler: wm.fehler, vorab: ausVorab };
       gelesene = gefunden;
       diagnose.auszuege = [...diagnose.auszuege, ...gefunden.map((x) => ({ titel: x.titel, zeichen: x.text.length, ...(x.fehler ? { fehler: x.fehler } : {}) }))];
       diagnose.links = gefunden.flatMap((x): DokLink[] => [...dokumentLinks(x.text), ...(x.quelleTyp === "datei" && x.text ? [{ titel: x.titel, link: x.url }] : [])]);
@@ -211,6 +195,83 @@ export async function anfrageVorbereiten(app: App, s: Step, ctx: Record<string, 
     }
   }
   return { ...buildRequest(app, s, ctx, files, vorlagen, auszuege), diagnose, auszuege: gelesene };
+}
+
+const lesbar = (q: Quelle) => q.typ === "sharepoint" || q.typ === "datei" || q.typ === "connector";
+const laufwerk = (q: Quelle) => q.typ === "laufwerk";
+/** Wissensquellen eines Schritts, ohne den Vorlagenordner eines Dateipakets; Filter wie „{{thema}}“ bei E-Mail- und Teams-Quellen aus den Eingaben gefüllt */
+async function wissenQuellen(app: App, s: Step, ctx: Record<string, string>, vorlagenUrl?: string): Promise<Quelle[]> {
+  const { filterAufloesen } = await import("./ki/m365quellen");
+  return wissenFuer(app, s).quellen
+    .filter((q) => !(vorlagenUrl && q.url.trim() === vorlagenUrl.trim()))
+    .map((q) => filterAufloesen(q, ctx as Record<string, unknown>));
+}
+/** Gibt es etwas zu lesen? E-Mails, Teams und Kalender liest der Hub auch ohne SharePoint-Anbindung, das Netzlaufwerk der Dienst */
+async function wissenNoetig(wq: Quelle[]): Promise<boolean> {
+  const { istM365Quelle } = await import("./ki/m365quellen");
+  if (!wq.some((q) => (lesbar(q) && q.url.trim()) || istM365Quelle(q) || laufwerk(q))) return false;
+  const w = await import("./ki/wissen");
+  return w.wissenMoeglich() || wq.some(istM365Quelle) || wq.some(laufwerk);
+}
+
+type WissenErgebnis = { gefunden: WissenAuszug[]; suche: string; suchbegriffe: number | null; wm: import("./ki/wissen").WissenMessung };
+/** Suchtext bilden (beim Netzlaufwerk mit Suchbegriffen von der KI) und die Quellen lesen; ohne Auszüge früherer Runden */
+async function wissenLesen(app: App, s: Step, ctx: Record<string, string>, files: Record<string, FileInfo>, wq: Quelle[], suche: string | undefined, vorher: WissenAuszug[], signal?: AbortSignal, melden?: (text: string) => void): Promise<WissenErgebnis> {
+  const w = await import("./ki/wissen");
+  // Suchtext: im Chat die Frage (mit Vorfragen), sonst die Aufgabe mit Eingaben. Sehr kurze Fragen („was ist der cra“)
+  // bekommen das Thema der App dazu; liefert die Suche nichts, wird einmal mit dem Thema nachgesucht.
+  let vorab = suche ?? buildRequest(app, s, ctx, files).nachricht;
+  let suchbegriffe: number | null = null;
+  // Netzlaufwerk (Volltextsuche): Im Chat macht die KI aus der Frage zuerst Suchbegriffe, wie sie in Dokumenten stehen.
+  // Nicht beim Nachschlagen (vorher gesetzt): Dort sind die Begriffe schon von der KI.
+  if (suche && !vorher.length && wq.some(laufwerk)) {
+    melden?.("Suchbegriffe werden ermittelt …");
+    const ts = performance.now();
+    vorab = await (await import("./ki/suchbegriffe")).suchbegriffeErgaenzen(suche, signal);
+    suchbegriffe = performance.now() - ts;
+    melden?.("Wissensquellen werden gelesen …");
+  }
+  const thema = [app.name, s.name].filter(Boolean).join(" ");
+  const inhaltswoerter = vorab.toLowerCase().replace(/[^a-zäöüß0-9 ]/g, " ").split(/\s+/).filter((x) => x.length >= 4).length;
+  const abfrage = `${s.name}: ${vorab.slice(0, 1200)}`;
+  const breiter = `${abfrage} ${thema}`;
+  const gesucht = inhaltswoerter < 4 ? breiter : abfrage;
+  const wm = w.wissenMessungNeu();
+  return { gefunden: await w.wissenAuszuege(wq, gesucht, signal, breiter, wm), suche: gesucht, suchbegriffe, wm };
+}
+
+/**
+ * Vorab gelesene Quellen für eine vorgemerkte Chat-Frage: Der Chat liest sie, sobald die Frage vorgemerkt ist, und die eigentliche
+ * Anfrage nach dem Ende der vorigen Antwort nimmt sie einmal (vorabNehmen). Schlüssel mit der angemeldeten Person, damit im
+ * Hub-Dienst nie Auszüge einer anderen Person genommen werden. Nach VORAB_MS verfällt ein nicht genommener Eintrag.
+ */
+const VORAB_MS = 120_000;
+const vorabSpeicher = new Map<string, { zeit: number; p: Promise<WissenErgebnis> }>();
+let vorabPerson = async (): Promise<string | null> => (await import("./ki/auth")).nutzerKennung().catch(() => null);
+/** Nur für Tests: wer als angemeldete Person gilt (ohne Microsoft-Anmeldung gibt es keine, dann wird nie vorab gelesen) */
+export const vorabPersonFuerTests = (f: () => Promise<string | null>) => { vorabPerson = f; };
+async function vorabSchluessel(app: App, s: Step, wq: Quelle[], suche: string): Promise<string | null> {
+  const wer = await vorabPerson();
+  return wer ? JSON.stringify([wer, app.id, app.name, s.id, s.name, wq, suche]) : null;
+}
+function vorabNehmen(schluessel: string): Promise<WissenErgebnis> | null {
+  const e = vorabSpeicher.get(schluessel);
+  vorabSpeicher.delete(schluessel);
+  return e && Date.now() - e.zeit < VORAB_MS ? e.p : null;
+}
+/** Quellen für eine vorgemerkte Chat-Frage schon lesen (gleiche Eingaben wie die spätere anfrageVorbereiten). Gibt zurück, ob gelesen wird. */
+export async function wissenVorab(app: App, s: Step, ctx: Record<string, string>, files: Record<string, FileInfo>, suche: string): Promise<boolean> {
+  if (s.format === "dateien") return false;
+  for (const [k, e] of vorabSpeicher) if (Date.now() - e.zeit >= VORAB_MS) vorabSpeicher.delete(k);
+  const wq = await wissenQuellen(app, s, ctx);
+  if (!(await wissenNoetig(wq))) return false;
+  const schluessel = await vorabSchluessel(app, s, wq, suche);
+  if (!schluessel) return false;
+  if (vorabSpeicher.has(schluessel)) return true;
+  const p = wissenLesen(app, s, ctx, files, wq, suche, []);
+  p.catch(() => { /* die eigentliche Anfrage liest dann selbst */ });
+  vorabSpeicher.set(schluessel, { zeit: Date.now(), p });
+  return true;
 }
 
 /**
