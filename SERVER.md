@@ -80,7 +80,8 @@ Jede Applikation hat eine eigene Adresse aus ihrem Namen, ohne „#“: „CRA-E
 Adresse entsteht und welche Namen der Hub selbst belegt, steht in `src/lib/adresse.ts`. Wer eine App umbenennt, ändert
 ihre Adresse; `/app/<id>` führt immer zur App. Auf GitHub Pages bleibt es bei `…/#/cra-experte`.
 
-Aktualisieren: `git pull && docker compose -f server/docker-compose.yml up -d --build`. Die Daten liegen im
+Aktualisieren: `git pull && HUB_VERSION=$(git log -1 --format=%cd-%h --date=short) docker compose -f server/docker-compose.yml up -d --build`
+(`HUB_VERSION` setzt die Version, die `/api/dienst` meldet; ohne bleibt die vom Einrichten stehen). Die Daten liegen im
 Volume `hub-daten` und bleiben erhalten. Protokoll: `docker compose -f server/docker-compose.yml logs -f`.
 
 ## Azure: Was in der App-Registrierung dazukommt

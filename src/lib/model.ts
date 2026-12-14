@@ -68,6 +68,7 @@ export function allKeys(app: Pick<App, "blocks" | "steps">, except?: unknown): S
 export function makeBlock<T extends BlockType>(type: T, app?: Pick<App, "blocks" | "steps">): Block {
   const props = PropsSchemas[type].parse({}) as PropsOf<T>;
   const b = { id: rid("b"), type, props } as Block;
+  if (type === "chat") (b.props as PropsOf<"chat">).folgefragen = true;   // neue Chats bekommen Folgefragen als Karten (das Schema bleibt aus, damit gespeicherte Bausteine ohne Feld gleich bleiben)
   if (type === "section" || type === "seite") b.children = [];
   if (type === "columns") b.cols = [[], []];
   if (isFieldType(type) && app) {

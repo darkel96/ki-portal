@@ -186,11 +186,29 @@ test("Eröffnung: „Antwort nicht weiter abwarten“ schickt die vorgemerkte Ka
   expect(await anfragen(page)).toBe(1);
 });
 
-test("Stoppen im Copilot-Gespräch: Die nächste Frage beginnt ein neues Gespräch mit vollem Kontext", async ({ page }, info) => {
+test("Stoppen oder Fehler im Copilot-Gespräch: Die nächste Frage beginnt ein neues Gespräch mit vollem Kontext", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "einmal reicht");
   // im Quelltext belegt: ohne Copilot gibt es kein Gespräch, das sich prüfen ließe
   await page.goto("/");
   const quelle = await page.evaluate(async () => (await fetch("/src/components/renderer/ChatView.tsx?raw")).text());
-  expect(quelle).toMatch(/if \(z\.durchlaeufe\) gespraech\.current = null;/);
+  expect(quelle).toMatch(/if \(z\.durchlaeufe && !\(e instanceof KiSimulation\)\) gespraech\.current = null;\\n\s*if \(e instanceof KiSimulation\)/);   // ?raw liefert Zeilenumbrüche als „\n“   // vor jeder Verzweigung: gilt für Stoppen und jeden Fehler
   expect(quelle).not.toMatch(/fertig: folgen \? \(opts\.start \? FOLGEN_START_FERTIG : FOLGEN_FERTIG\)/);   // der Chat beendet den Strom im Gespräch nie selbst
+});
+
+test("Quellen-Regel gilt in jedem Chat: Die Anfrage verlangt den Block „Quellen:“ am Ende, auch wenn der Prompt nichts dazu sagt", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  const chat = await nachbau(page, MIT_QUELLEN, 10);
+  await chat.getByLabel("Frage").fill("Welche Frist?");
+  await chat.getByLabel("Frage").press("Enter");
+  await expect(chat.getByText("Die Meldefrist beträgt 24 Stunden.")).toBeVisible();
+  const body = await page.evaluate(() => (window as unknown as { __anfragen: string[] }).__anfragen[0]);
+  expect(body).toContain("schließe sie mit einer eigenen Zeile „Quellen:“");
+  expect(APP.steps[0].prompt).not.toContain("Quelle");
+});
+
+test("Neuer Chat-Baustein im Baukasten: Folgefragen als Karten sind an, Rückfragen auch, Eröffnung aus", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  await page.goto("/");
+  const p = await page.evaluate(async () => (await import("/src/lib/model.ts")).makeBlock("chat").props);
+  expect(p).toMatchObject({ folgefragen: true, rueckfragen: true, autostart: false });
 });

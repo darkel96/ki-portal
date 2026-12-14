@@ -29,7 +29,7 @@ import { RueckfrageKarte } from "./RueckfrageKarte";
 import { feinjustierungErinnerung } from "@/lib/agentenlogik";
 import { brauchtBibliothek, mitBibliotheksAgenten } from "@/lib/agenten";
 import { freiFlach, kartenFlach, sseFlach, zeitenText, type Zeiten } from "@/lib/zeiten";
-import { antwortStand, FOLGEFRAGEN_ENTFALLEN, FOLGEFRAGEN_REGEL, FOLGEFRAGEN_START, folgefragenAnfrage, folgefragenAus, folgefragenKarten, folgefragenKommen, folgefragenStand, folgenAnfrageFertig, folgenZeileFertig, KARTEN, START_KARTEN, ohneFolgefragenZeile, ohneQuellenblock, quellenBlock } from "@/lib/folgefragen";
+import { antwortStand, FOLGEFRAGEN_ENTFALLEN, FOLGEFRAGEN_REGEL, FOLGEFRAGEN_START, QUELLEN_REGEL, folgefragenAnfrage, folgefragenAus, folgefragenKarten, folgefragenKommen, folgefragenStand, folgenAnfrageFertig, folgenZeileFertig, KARTEN, START_KARTEN, ohneFolgefragenZeile, ohneQuellenblock, quellenBlock } from "@/lib/folgefragen";
 
 import { useRun } from "./runContext";
 import type { Mode } from "./BlockContent";
@@ -459,7 +459,7 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
     // Nur die Eröffnung bekommt die Folgefragen als Zeile im Text; bei allen anderen Antworten holt der Chat sie danach in einer eigenen Anfrage
     const inline = !!folgen && !!opts.start;
     const rueckAn = b.props.rueckfragen !== false;   // Rückfragen als Karten: eigener Schalter, unabhängig von den Folgefragen
-    const mitRegel = (rolle: string) => `${rolle.trim()}\n\n${NACHSCHLAGEN_REGEL}${inline ? `\n\n${FOLGEFRAGEN_REGEL}` : ""}${rueckAn ? `\n\n${rueckfragenRegel(inline)}` : ""}`;
+    const mitRegel = (rolle: string) => `${rolle.trim()}\n\n${NACHSCHLAGEN_REGEL}\n\n${QUELLEN_REGEL}${inline ? `\n\n${FOLGEFRAGEN_REGEL}` : ""}${rueckAn ? `\n\n${rueckfragenRegel(inline)}` : ""}`;
     // Im weitergeführten Gespräch kennt Copilot die Rolle nur von der ersten Nachricht: Regeln der Feinjustierung bei jeder Frage wiederholen
     // und: Die Eröffnung hat Copilot die Zeile mit Folgefragen beigebracht, es hängt sie im Gespräch sonst weiter an (die Vorschläge kommen jetzt getrennt)
     const regeln = () => { const r = gespraech.current ? feinjustierungErinnerung(step.rolle) : ""; return [r, gespraech.current && folgen ? FOLGEFRAGEN_ENTFALLEN : ""].filter(Boolean).map((x) => `\n\n${x}`).join(""); };
@@ -585,13 +585,12 @@ export function ChatView({ app: appGespeichert, b, mode }: { app: App; b: Extrac
       if (frueh.v) { folgenStopp(); frueh.v = null; }
       vorgemerktZurueck();   // Fehler oder Stopp: die vorgemerkte Frage geht nicht raus, sie steht wieder im Eingabefeld
       taktStop();
+      // Ein abgebrochener Strom zählt bei Copilot nicht (Vortest #215): Es kennt diese Frage und Antwort nicht, nach der Eröffnung auch die Rolle
+      // nicht. Dasselbe gilt, wenn der Strom an einem Fehler endet (Netz, Proxy, Server): Ob Copilot den Zug gezählt hat, ist dann offen.
+      // Die nächste Frage geht darum mit vollem Kontext in ein neues Gespräch.
+      if (z.durchlaeufe && !(e instanceof KiSimulation)) gespraech.current = null;
       if (e instanceof KiSimulation) setzeAntwort({ text: "", simulation: "nachricht" in e.req ? e.req.nachricht : "" });
-      else if (c.signal.aborted) {
-        setzeAntwort({ text: bisherText ? `${bisherText}\n\n(gestoppt)` : "(gestoppt)", gestoppt: true });
-        // Ein abgebrochener Strom zählt bei Copilot nicht (Vortest #215): Es kennt diese Frage und Antwort nicht, nach der Eröffnung auch die Rolle
-        // nicht. Die nächste Frage geht darum mit vollem Kontext in ein neues Gespräch.
-        if (z.durchlaeufe) gespraech.current = null;
-      }
+      else if (c.signal.aborted) setzeAntwort({ text: bisherText ? `${bisherText}\n\n(gestoppt)` : "(gestoppt)", gestoppt: true });
       else if (opts.start) { setVerlauf([]); toast.error(`Der Experte konnte das Gespräch nicht eröffnen: ${e instanceof Error ? e.message : String(e)}`); }   // die feste Begrüßung bleibt
       else setzeAntwort({ text: e instanceof Error ? e.message : String(e), fehler: true });
     } finally {
