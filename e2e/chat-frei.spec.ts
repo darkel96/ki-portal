@@ -11,7 +11,7 @@ const APP = {
 };
 
 /** Die erste Antwort steht sofort da und endet erst nach endeMs (wie Copilot in der Endpause); jede weitere endet sofort */
-async function nachbau(page: Page, erste: string, endeMs: number) {
+async function nachbau(page: Page, erste: string, endeMs: number, app: object = APP) {
   await page.addInitScript(({ a, erste, endeMs }) => {
     localStorage.setItem("kihub-anthropic-key", "sk-ant-test");
     localStorage.setItem("kihub-apps-v3", JSON.stringify([a]));
@@ -36,7 +36,7 @@ async function nachbau(page: Page, erste: string, endeMs: number) {
       });
       return new Response(strom, { status: 200, headers: { "content-type": "text/event-stream" } });
     };
-  }, { a: APP, erste, endeMs });
+  }, { a: app, erste, endeMs });
   await page.goto("/app/frei-app");
   return page.locator(".o-chat");
 }
@@ -127,4 +127,69 @@ test("Eingabe früh frei: Quellenblock nur außerhalb eines Codeblocks, Einträg
   expect(r.code).toBeNull();
   expect(r.codeZu?.quellen).toBe(1);
   expect(r.ohne).toBeNull();
+});
+
+/** Eröffnung mit Folgefragen-Zeile: Copilot schreibt fünf Fragen, die fünfte wächst noch, der Strom bleibt offen */
+const START_APP = {
+  ...APP, id: "frei-app",
+  steps: [{ ...APP.steps[0], rolle: "Du bist Experte.\n\nSTART\nBeim ersten Kontakt: Rolle bestätigen." }],
+  blocks: [{ ...APP.blocks[0], children: [{ ...APP.blocks[0].children[0], props: { ...APP.blocks[0].children[0].props, autostart: true, folgefragen: true } }] }],
+};
+const ERÖFFNUNG = "Ich bin dein Experte für den CRA.\n\nFOLGEFRAGEN: Was gilt ab wann? | Wer muss melden? | Wie schnell melden? | Was kostet ein Verstoß? | Und was noch";
+
+test("Eröffnung: die Karten stehen nach 0,8 s, der Strom wird trotzdem bis zum Ende gelesen; eine Karte wird vorgemerkt und geht danach genau einmal raus", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  const chat = await nachbau(page, ERÖFFNUNG, 6000, START_APP);
+  await expect(chat.getByText("Ich bin dein Experte für den CRA.")).toBeVisible();
+  const karten = chat.getByRole("group", { name: "Vorschläge für die nächste Frage" });
+  // früh gezeigt: die ersten vier Fragen, obwohl der Strom noch gut 5 s offen ist
+  await expect(karten.getByRole("button")).toHaveCount(4, { timeout: 3000 });
+  await expect(chat.getByText("Antwort wird abgeschlossen …")).toBeVisible();
+  await expect(chat.getByText("Vorschläge werden vorbereitet …")).toHaveCount(0);
+  await expect(chat.getByRole("button", { name: "Antwort nicht weiter abwarten" })).toBeVisible();
+  await karten.getByRole("button", { name: "Wer muss melden?" }).click();
+  await expect(chat.getByText("Deine Frage wird gesendet, sobald die Antwort fertig ist: „Wer muss melden?“")).toBeVisible();
+  await karten.getByRole("button", { name: "Was gilt ab wann?" }).click();   // höchstens eine vorgemerkt
+  expect(await anfragen(page)).toBe(1);
+  // erst nach dem echten Ende: genau eine weitere Anfrage mit der Karte
+  await expect(chat.getByText("Antwort Nummer 2.")).toBeVisible({ timeout: 8000 });
+  await expect(chat.getByText("Antwort wird abgeschlossen …")).toHaveCount(0);
+  await page.waitForTimeout(500);
+  // Chat-Anfragen (mit Rolle); danach folgt nur noch die eigene Karten-Anfrage zu Antwort 2
+  const chatAnfragen = await page.evaluate(() => (window as unknown as { __anfragen: string[] }).__anfragen.filter((b) => b.includes("Du bist Experte")).length);
+  expect(chatAnfragen).toBe(2);
+  const zweite = await page.evaluate(() => (window as unknown as { __anfragen: string[] }).__anfragen[1]);
+  expect(zweite).toContain("Wer muss melden?");
+  expect(zweite).not.toContain("Was gilt ab wann?");
+});
+
+test("Eröffnung: Karten erst, wenn vier Fragen fertig sind, bis dahin bleibt Stoppen", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  const chat = await nachbau(page, "Ich bin dein Experte.\n\nFOLGEFRAGEN: Was gilt ab wann? | Wer muss melden? | Wie schnell", 5000, START_APP);
+  await expect(chat.getByText("Ich bin dein Experte.")).toBeVisible();
+  await page.waitForTimeout(2000);
+  await expect(chat.getByRole("group", { name: "Vorschläge für die nächste Frage" })).toHaveCount(0);   // erst drei Fragen da (die dritte ohne „?“)
+  await expect(chat.getByText("Vorschläge werden vorbereitet …")).toBeVisible();
+  await expect(chat.getByRole("button", { name: "Stoppen", exact: true })).toBeVisible();
+});
+
+test("Eröffnung: „Antwort nicht weiter abwarten“ schickt die vorgemerkte Karte nicht, sie steht im Eingabefeld", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  const chat = await nachbau(page, ERÖFFNUNG, 8000, START_APP);
+  const karten = chat.getByRole("group", { name: "Vorschläge für die nächste Frage" });
+  await expect(karten.getByRole("button")).toHaveCount(4, { timeout: 3000 });
+  await karten.getByRole("button", { name: "Wer muss melden?" }).click();
+  await chat.getByRole("button", { name: "Antwort nicht weiter abwarten" }).click();
+  await expect(chat.getByLabel("Frage", { exact: true })).toHaveValue("Wer muss melden?");
+  await page.waitForTimeout(1000);
+  expect(await anfragen(page)).toBe(1);
+});
+
+test("Stoppen im Copilot-Gespräch: Die nächste Frage beginnt ein neues Gespräch mit vollem Kontext", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "einmal reicht");
+  // im Quelltext belegt: ohne Copilot gibt es kein Gespräch, das sich prüfen ließe
+  await page.goto("/");
+  const quelle = await page.evaluate(async () => (await fetch("/src/components/renderer/ChatView.tsx?raw")).text());
+  expect(quelle).toMatch(/if \(z\.durchlaeufe\) gespraech\.current = null;/);
+  expect(quelle).not.toMatch(/fertig: folgen \? \(opts\.start \? FOLGEN_START_FERTIG : FOLGEN_FERTIG\)/);   // der Chat beendet den Strom im Gespräch nie selbst
 });
