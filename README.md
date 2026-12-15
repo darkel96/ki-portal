@@ -222,10 +222,14 @@ Vorlage „Retrofit-Terminplan (GU-Kalkulation)“ (`src/lib/seedRetrofit.ts`, A
   Gerechnet wird mit der Arbeitszeit: Tagesdauer minus Pause (45 min ab 9 h, 30 min ab 6 h), also 7 h 18 min bzw.
   9 h 15 min.
 - Sonderaufwände (`src/lib/sonderaufwand.ts`, Seite „Sonderaufwände“, nur intern): Installation und Inbetriebnahme mit
-  Stunden legt der Hub je Person auf Tage. Einfache Fahrzeit = Anreise in km („PM - BL“) ÷ km/h („GD“), auf der Seite
-  „Projekt“ vorbelegt. Bis 30 Minuten wird täglich gependelt (ohne Spesen und Übernachtung). Darüber gilt im Inland die
-  Woche: Anreise am ersten, Abreise am letzten Arbeitstag, Fahrt, Arbeit und Pause am Reisetag zusammen höchstens 10 h,
-  keine Anreise für einen einzelnen Tag vor dem Wochenende. Im Ausland gilt die 10/4-Regel: 10 Arbeitstage am Stück,
+  Stunden legt der Hub je Person auf Tage. Fahrzeit laut Kalkulation (Zeile „Fahrzeit …“ des Gewerks, Spalte
+  „Fahrzeit (h)“ der Arbeitspakete, alle Personen zusammen) geht vor: je Person Fahrzeit ÷ Personen, verteilt auf die
+  Hin- und Rückfahrten des Einsatzes – passt sie nicht zur Entfernung, steht ein Hinweis da. Ohne sie: einfache
+  Fahrzeit = Anreise in km („PM - BL“) ÷ km/h („GD“), auf der Seite „Projekt“ vorbelegt. Bis 30 Minuten wird täglich
+  gependelt (ohne Spesen und Übernachtung); das Fahren ist Arbeitszeit, das Team arbeitet gemeinsam. Darüber gilt im
+  Inland die Woche: Anreise am ersten, Abreise am letzten Arbeitstag, keine Anreise für einen einzelnen Tag vor dem
+  Wochenende. An Reisetagen und beim Pendeln Fahrt und Arbeit zusammen höchstens 10 h, für alle (Sonderregeln); die
+  Pause kommt dazu und richtet sich nach beidem. Im Ausland gilt die 10/4-Regel: 10 Arbeitstage am Stück,
   dazwischen über das Wochenende vor Ort, danach 4 Tage frei. Übernachtung und Spesen kommen aus „GD“ (Satz für den Ort der
   Baustelle; ohne Satz die Sonderregeln: 120 €, 43 €, An- und Abreisetag 22 €). Ergebnis je Vorgang: Fahrzeit in
   Stunden und Auslösung in Euro, dazu die Zellen der Kalkulation (Reiter „Automatisierung“: „Fahrzeit …“ in Spalte I,

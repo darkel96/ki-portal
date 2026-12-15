@@ -322,6 +322,35 @@ test("Kalender: Feiertage am Einsatzort, Stunden im Haus und auf der Baustelle, 
   expect(r.bwTage["2027-05-27"]).toBe("Fronleichnam");
 });
 
+test("Sonderregeln: Fahrzeit laut Kalkulation je Person, Pendeln als Arbeitszeit, Reisetage höchstens 10 h", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "reine Logik: einmal reicht");
+  await page.goto("/");
+  const r = await page.evaluate(async () => {
+    const { funktionAusfuehren } = await import("/src/lib/funktionen.ts");
+    const { einsatzPlanen } = await import("/src/lib/sonderaufwand.ts");
+    const { kalender } = await import("/src/lib/guterminplan.ts");
+    const schritt = { id: "s", name: "S", key: "s", art: "funktion", funktion: "gu-sonderaufwand", format: "markdown", prompt: "" } as never;
+    // Inbetriebnahme 360 h mit 3 Personen ab Montag 01.03.2027, Entfernung 2 h einfach
+    const lauf = (fahrzeit: string, feld: string) => funktionAusfuehren(schritt, { projektstart: "2027-03-01", fahrzeit: feld, arbeitspakete: JSON.stringify({ zeilen: [
+      { zeile: "1", gewerk: "AUT FT", phase: "Inbetriebnahme", vorgang: "Inbetriebnahme", stunden: "360", personen: "3", fahrzeit, nach: "Start" }], zusatz: [] }) }, {}) as string;
+    const zeile = (md: string) => md.split("\n").find((l) => /^\| 1 \|/.test(l))!.split("|").map((x) => x.trim());
+    const reise = (fz: number, rhythmus: "pendeln" | "woche") => ({ fahrzeit: fz, tagesdauer: 10, rhythmus, inland: true, uebernachtung: 120, spesenVoll: 43, spesenTeil: 22 });
+    const tage = (fz: number, rhythmus: "pendeln" | "woche") => einsatzPlanen(kalender({}), Date.UTC(2027, 2, 1), 40, reise(fz, rhythmus)).tage.map((d) => `${d.art}|${d.arbeit}|${d.fahrt}|${d.pause}`);
+    return { km: zeile(lauf("", "2")), kalk: zeile(lauf("120", "2")), kalkText: lauf("120", "2"), ohneKm: lauf("120", ""), pendeln: tage(0.5, "pendeln"), woche: tage(2, "woche") };
+  });
+  // Spalten: Nr, Gewerk, Vorgang, Personen, Stunden, vor Ort, Arbeitstage, Fahrten, einfache Fahrt, Nächte, Fahrzeit (h)
+  expect(r.km.slice(7, 12)).toEqual(["14", "3", "2 h (Entfernung)", "11", "36"]);
+  // 120 h laut Kalkulation ÷ 3 Personen = 40 h je Person: 4 Fahrten zu 5 h – die Inbetriebnahme dauert länger
+  expect(r.kalk.slice(7, 12)).toEqual(["17", "4", "5 h (Kalkulation)", "13", "120"]);
+  expect(r.kalkText).toContain("**Fahrzeit prüfen – Nr 1 Inbetriebnahme:** Laut Kalkulation 120 h, das sind bei 4 Fahrten je Person 5 h einfach; aus der Entfernung 2 h.");
+  expect(r.ohneKm).toContain("Entfernung unbekannt");
+  expect(r.ohneKm).not.toContain("Einfache Fahrzeit fehlt");
+  // Pendeln 2 × 30 min ist Arbeitszeit: 9 h vor Ort (Fahrt + Arbeit = 10 h, 45 min Pause)
+  expect(r.pendeln[0]).toBe("Pendeln|9|1|0.75");
+  // Reisetag: 2 h Fahrt + 8 h Arbeit = 10 h, Pause dazu; dazwischen 9 h 15 min
+  expect(r.woche.slice(0, 2)).toEqual(["Anreise|8|2|0.75", "vor Ort|9.25|0|0.75"]);
+});
+
 test("Funktionsschritte überstehen Speichern und Laden (sanitize)", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "reine Logik: einmal reicht");
   await page.goto("/");
@@ -405,7 +434,7 @@ test("Retrofit-Terminplan: Kalkulation hochladen, prüfen, Terminpläne ohne KI,
   await expect(page.getByRole("row", { name: /Elektrokonstruktion \(HW\) 6 2027-01-04 2027-01-12/ })).toBeVisible();   // 40 h ÷ 7 h 18 min
   // 200 km ÷ 100 km/h = 2 h Fahrt: 40 h je Person in der Woche Mo–Fr (7 h 30 min, 3 × 9 h 15 min, Abreise 4 h 45 min)
   await expect(page.getByRole("row", { name: /Installation \(durch KSCA Leingarten Mitarbeiter\) 5 2027-01-25 2027-01-29/ })).toBeVisible();   // Montage endet Do 21.01.: keine Anreise für Freitag allein
-  await expect(page.getByText(/Fahrzeiten 110- FT- Paletten laut Kalkulation 10 h – im Plan durch die gerechnete An- und Abreise ersetzt/)).toBeVisible();
+  await expect(page.getByText(/Fahrzeiten 110- FT- Paletten laut Kalkulation 10 h – im Plan als An- und Abreise eingerechnet, verteilt auf die Personen/)).toBeVisible();
   await expect(page.getByRole("row", { name: /^Werkstatt 20 16 / })).toBeVisible();                    // Stundenabgleich unter dem Plan
   await expect(page.getByRole("row", { name: /Eigenleistung gesamt 604 600 .*Azubi-Faktor/ })).toBeVisible();
   // Die Vorbelegung ist die Regel: keine Meldung „geändert“ oder „nicht übernommen“
@@ -417,8 +446,9 @@ test("Retrofit-Terminplan: Kalkulation hochladen, prüfen, Terminpläne ohne KI,
   await page.getByRole("button", { name: "Alle Ergebnisse" }).click();
   await ergebnisse.getByRole("button", { name: /^Sonderaufwände/ }).click();
   await expect(page.getByText(/Einfache Fahrzeit ab Leingarten: 2 h \(200 km ÷ 100 km\/h/)).toBeVisible();
-  // Installation: 1 Woche, 4 Nächte, 2 × 2 h Fahrt, Spesen 22 + 3 × 43 + 22 = 173 €, Übernachtung 4 × 120 = 480 € – je Person
-  await expect(page.getByRole("row", { name: /^Automatisierung!I13 .* 8 h 10 h$/ })).toBeVisible();
+  // Installation: Fahrzeit laut Kalkulation 10 h ÷ 2 Personen = 5 h je Person, eine Woche mit 4 Nächten,
+  // Spesen 22 + 3 × 43 + 22 = 173 €, Übernachtung 4 × 120 = 480 € – je Person
+  await expect(page.getByRole("row", { name: /^Automatisierung!I13 .* 10 h 10 h$/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /^Automatisierung!N30 .* 1\.306 € –$/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /^Automatisierung!N31 / })).toBeVisible();
   expect(kiAufrufe).toEqual([]);

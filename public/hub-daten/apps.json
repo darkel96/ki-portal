@@ -1490,7 +1490,7 @@
               "key": "arbeitspakete",
               "keyAuto": false,
               "pflicht": false,
-              "hilfe": "Phase steuert die Regel für die Reihenfolge: Projektleitung, Baustellenleitung, Engineering, Werkstatt, Lieferung, Montage, Installation, Inbetriebnahme, Dokumentation. Tage: Lieferung in Kalendertagen, Montage in Arbeitstagen, sonst Stunden ÷ (Stunden je Tag × Personen). „Beginnt nach“: anklicken und die Vorgänge ankreuzen, die vorher fertig sein müssen; „Start“ = ab Projektstart; leer = Regel.",
+              "hilfe": "Phase steuert die Regel für die Reihenfolge: Projektleitung, Baustellenleitung, Engineering, Werkstatt, Lieferung, Montage, Installation, Inbetriebnahme, Dokumentation. Tage: Lieferung in Kalendertagen, Montage in Arbeitstagen, sonst Stunden ÷ (Stunden je Tag × Personen). Fahrzeit: laut Kalkulation, alle Personen zusammen – der Plan legt sie je Person auf die Reisetage. „Beginnt nach“: Vorgänge ankreuzen, die vorher fertig sein müssen; „Start“ = ab Projektstart; leer = Regel.",
               "beispiel": "",
               "placeholder": "",
               "aus": "lesen.arbeitspakete",
@@ -1543,6 +1543,13 @@
                   "typ": "zahl",
                   "art": "ki",
                   "summe": false
+                },
+                {
+                  "key": "fahrzeit",
+                  "titel": "Fahrzeit (h)",
+                  "typ": "zahl",
+                  "art": "ki",
+                  "summe": true
                 },
                 {
                   "key": "nach",
@@ -1788,8 +1795,8 @@
       "nutzen": []
     },
     "schutz": "intern",
-    "version": 9,
-    "geaendert": "2026-12-15T13:42:31.730Z"
+    "version": 10,
+    "geaendert": "2026-12-15T14:04:16.983Z"
   },
   "app-mxg8u2lxb23n": {
     "id": "app-mxg8u2lxb23n",

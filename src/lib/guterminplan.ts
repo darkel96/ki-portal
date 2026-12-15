@@ -21,14 +21,15 @@
  */
 import { PHASEN, type Phase } from "./gukalk";
 import { STANDARD_ORT, feiertage, ostern } from "./feiertage";
-import { TAG_HAUS, TAG_VOR_ORT, arbeitszeit, einsatzPlanen, hm, type Einsatz, type Reise } from "./sonderaufwand";
+import { TAG_HAUS, TAG_VOR_ORT, arbeitszeit, einsatzMitFahrzeit, hm, type Einsatz, type Reise } from "./sonderaufwand";
 
 /**
  * tage: Lieferzeit (Kalendertage), Montagezeit (Arbeitstage), Baustellenleitung (Arbeitstage vor Ort).
  * zeile: Nummer der Zeile auf der Prüfseite; nach: Zeilen, die vorher fertig sein müssen – fehlt es, gilt die Regel,
  * eine leere Liste heißt „ab Projektstart“.
  */
-export type Paket = { gewerk: string; vorgang: string; phase: Phase; stunden: number; tage: number; personen: number; zeile?: string; nach?: string[] };
+/** fahrzeit: Fahrzeit laut Kalkulation für alle Personen zusammen (nur Installation und Inbetriebnahme) */
+export type Paket = { gewerk: string; vorgang: string; phase: Phase; stunden: number; tage: number; personen: number; zeile?: string; nach?: string[]; fahrzeit?: number };
 /** vorgaenger: Ende-Anfang; aa: Anfang-Anfang (nur im externen Plan, wenn Phasen sich überlappen) */
 export type PlanVorgang = { nr: number; name: string; gewerk: string; phase: Phase | "Meilenstein"; anfang: string; ende: string; dauer: number; vorgaenger: number[]; aa?: number[]; info?: string; zeile?: string; einsatz?: Einsatz };
 /**
@@ -218,7 +219,7 @@ function planAb(pakete: Paket[], e: Einstellungen, kk: Kalender2, t0: number): P
     // Lieferung in Kalendertagen: am nächsten Werktag nach dem letzten Liefertag da
     // Installation und Inbetriebnahme nach Stunden: Einsatz vor Ort mit An- und Abreise (Stunden je Person)
     const einsatz = e.reise && (p.phase === "Installation" || p.phase === "Inbetriebnahme") && !(p.tage > 0) && p.stunden > 0
-      ? einsatzPlanen(k, t1, p.stunden / Math.max(1, p.personen || 1), e.reise) : undefined;
+      ? einsatzMitFahrzeit(k, t1, p.stunden / Math.max(1, p.personen || 1), e.reise, (p.fahrzeit ?? 0) / Math.max(1, p.personen || 1)) : undefined;
     // Beginnt der Einsatz später (keine Anreise für einen Tag vor dem Wochenende), zählt sein erster Tag
     const ta = einsatz?.tage.length ? einsatz.tage[0].t : t1;
     const t2 = einsatz ? einsatz.ende : p.phase === "Lieferung" && p.tage > 0 ? k.werktagAb(t1 + (Math.ceil(p.tage) - 1) * TAG) : k.endeNach(t1, dauerTage(p, std));
@@ -408,6 +409,6 @@ export const ANNAHMEN = [
   "  Installation nach Elektrokonstruktion und Werkstatt des Gewerks und nach den Zukauf-Montagen, die es betreffen (erkannt am Namen; Regal und Stahlbau betreffen alle, ohne Treffer alle Montagen).",
   "  Inbetriebnahme nach Installation und Software des Gewerks; IT und Visualisierung nach allen Installationen.",
   "Projektleitung begleitet das ganze Projekt, die Baustellenleitung die Arbeit vor Ort – jeweils bis zum letzten Arbeitstag vor der Übergabe.",
-  "Installation und Inbetriebnahme mit Stunden: Einsatz vor Ort nach den Sonderregeln – An- und Abreise mit höchstens 10 h Fahrt und Arbeit am Tag, Pendeln bis 30 Minuten Fahrzeit, im Ausland 10/4-Regel. Einzelheiten, Fahrzeit, Spesen und Übernachtung auf der Seite „Sonderaufwände“.",
+  "Installation und Inbetriebnahme mit Stunden: Einsatz vor Ort nach den Sonderregeln – Fahrzeit laut Kalkulation je Person (Fahrzeit ÷ Personen) auf die An- und Abreisetage verteilt, ohne sie aus der Entfernung; Fahrt und Arbeit höchstens 10 h am Tag, Pendeln bis 30 Minuten (die Fahrt ist Arbeitszeit), im Ausland 10/4-Regel. Einzelheiten auf der Seite „Sonderaufwände“.",
   "Wochenend- und Nachtarbeit sind nicht eingeplant.",
 ];

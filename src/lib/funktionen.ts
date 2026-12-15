@@ -40,7 +40,7 @@ function guKalkLesen(files: Record<string, FileInfo>): string {
   const mitZeile = k.arbeitspakete.map((p, i) => ({ ...p, zeile: String(i + 1) }));
   const vorRegel = regelZeilen(mitZeile);
   const beginntNach = (p: Paket) => (BEGLEITEND.includes(p.phase) ? "begleitend" : !vorRegel.has(p) ? "" : vorRegel.get(p)!.length ? [...vorRegel.get(p)!].sort((a, b) => Number(a) - Number(b)).join(", ") : "Start");
-  const pakete = mitZeile.map((p) => ({ zeile: p.zeile, gewerk: p.gewerk, phase: p.phase, vorgang: p.vorgang, stunden: p.stunden || "", tage: p.tage || "", personen: p.personen, nach: beginntNach(p), quelle: p.quelle }));
+  const pakete = mitZeile.map((p) => ({ zeile: p.zeile, gewerk: p.gewerk, phase: p.phase, vorgang: p.vorgang, stunden: p.stunden || "", tage: p.tage || "", personen: p.personen, fahrzeit: p.ziel?.fahrzeitKalk || "", nach: beginntNach(p), quelle: p.quelle }));
   // Einsatzort aus dem Land der Kalkulation; Deutschland bleibt leer (das Bundesland steht nicht in der Kalkulation)
   const land = k.rahmen.land.trim();
   const einsatzort = !land || /^deutschland|^germany/i.test(land) ? "" : EINSATZORTE.find((o) => o === land || o.startsWith(`${land} (`)) ?? "";
@@ -76,7 +76,7 @@ function grundlagen(werte: Werte, files: Record<string, FileInfo>) {
     // Tabellen von früher haben „wochen“ statt „tage“: Lieferzeit 7, sonst 5 Tage je Woche
     const tage = zahl(z.tage) || zahl(z.wochen) * (phase === "Lieferung" ? 7 : 5);
     nachText.push((z.nach ?? "").trim());
-    return { gewerk: z.gewerk || "Ohne Gewerk", vorgang: z.vorgang || z.gewerk || "Vorgang", phase: phase ?? "Engineering", stunden: zahl(z.stunden), tage, personen: zahl(z.personen) || 1, zeile: (z.zeile ?? "").trim() };
+    return { gewerk: z.gewerk || "Ohne Gewerk", vorgang: z.vorgang || z.gewerk || "Vorgang", phase: phase ?? "Engineering", stunden: zahl(z.stunden), tage, personen: zahl(z.personen) || 1, zeile: (z.zeile ?? "").trim(), fahrzeit: zahl(z.fahrzeit) };
   });
   if (!pakete.length) throw new Error("Keine Arbeitspakete – bitte zuerst die GU-Kalkulation hochladen und die Tabelle auf der Prüfseite prüfen.");
   // Pakete ohne Stunden und Tage fallen aus dem Plan – nie still: ohne ein einziges gibt es keinen Plan, sonst einen Hinweis
@@ -110,18 +110,19 @@ function grundlagen(werte: Werte, files: Record<string, FileInfo>) {
   const aut = new Set((k?.arbeitspakete ?? []).filter((p) => p.gewerk.startsWith("AUT ")).map((p) => p.gewerk.slice(4)));
   for (const h of k?.hinweise ?? []) {
     const m = /^(.*): Fahrzeiten: (.*?) – nicht im Terminplan/.exec(h);
-    annahmen.push(m && aut.has(m[1]) ? `Fahrzeiten ${m[1]} laut Kalkulation ${m[2]} – im Plan durch die gerechnete An- und Abreise ersetzt (Seite „Sonderaufwände“).` : `Nicht eingeplant – ${h.replace(/ – nicht im Terminplan.*$/, "")}`);
+    annahmen.push(m && aut.has(m[1]) ? `Fahrzeiten ${m[1]} laut Kalkulation ${m[2]} – im Plan als An- und Abreise eingerechnet, verteilt auf die Personen (Seite „Sonderaufwände“).` : `Nicht eingeplant – ${h.replace(/ – nicht im Terminplan.*$/, "")}`);
   }
   // Reise: Fahrzeit aus dem Feld, sonst aus der Kalkulation; Sätze aus „GD“, fehlen sie, die der Sonderregeln (Inland)
   const fzFeld = zahlAus(String(werte.fahrzeit ?? "")), fz = !Number.isNaN(fzFeld) && fzFeld >= 0 ? fzFeld : k ? fahrzeitKalk(k) : 0;
   const land = k?.rahmen.land.trim() ?? "";
   const inland = ort ? ort.startsWith("Deutschland") : !land || /^deutschland|^germany/i.test(land);
   const ueb = k?.rahmen.uebernachtung ?? 0, sp = k?.rahmen.spesen ?? 0;
-  const reise: Reise = { fahrzeit: fz, tagesdauer: e.stundenVorOrt ?? TAG_VOR_ORT, rhythmus: rhythmusFuer(fz, inland),
+  const reise: Reise = { fahrzeit: fz, tagesdauer: e.stundenVorOrt ?? TAG_VOR_ORT, rhythmus: rhythmusFuer(fz, inland), inland,
     uebernachtung: ueb > 0 ? ueb : SAETZE_INLAND.uebernachtung, spesenVoll: sp > 0 ? sp : SAETZE_INLAND.spesenVoll, spesenTeil: inland || !(sp > 0) ? SAETZE_INLAND.spesenTeil : sp };
   e.reise = reise;
   const grund: Grundlage = { ort: ort || "", land, km: k?.rahmen.anreise_km ?? 0, kmh: k?.rahmen.kmh || 100, reise, inland, tagHaus: e.stundenProTag, ausKalk: { uebernachtung: ueb > 0, spesen: sp > 0 } };
-  if (fz <= 0) annahmen.unshift("**Fahrzeit fehlt:** Weder auf der Seite „Projekt“ noch in der Kalkulation („PM - BL“, Anreise in km) steht eine Anreise – Installation und Inbetriebnahme ohne An- und Abreise gerechnet.");
+  const mitFahrzeit = pakete.some((p) => (p.phase === "Installation" || p.phase === "Inbetriebnahme") && (p.fahrzeit ?? 0) > 0);
+  if (fz <= 0 && !mitFahrzeit) annahmen.unshift("**Fahrzeit fehlt:** Weder auf der Seite „Projekt“ noch in der Kalkulation („PM - BL“, Anreise in km) steht eine Anreise, und die Arbeitspakete haben keine Fahrzeit – Installation und Inbetriebnahme ohne An- und Abreise gerechnet.");
   else if (!inland && !(sp > 0)) annahmen.push(`Ausland ohne Spesensatz in der Kalkulation („GD“): mit den Inlandssätzen gerechnet – bitte prüfen.`);
   return { tab, pakete, e, annahmen, rueckwaerts, automatisch, termin, k, grund };
 }
@@ -207,7 +208,7 @@ function sonderaufwand(werte: Werte, files: Record<string, FileInfo>): string {
   const kalk = new Map((k?.arbeitspakete ?? []).map((p) => [p.quelle, p]));
   const v: VorOrt[] = intern.filter((x) => x.einsatz).map((x) => {
     const p = pakete.find((y) => y.zeile === x.zeile && y.vorgang === x.name);
-    return { nr: x.nr, gewerk: x.gewerk, name: x.name, stunden: p?.stunden ?? 0, personen: p?.personen ?? 1, einsatz: x.einsatz!, ziel: kalk.get(quelle.get(x.zeile ?? "") ?? "")?.ziel };
+    return { nr: x.nr, gewerk: x.gewerk, name: x.name, stunden: p?.stunden ?? 0, personen: p?.personen ?? 1, einsatz: x.einsatz!, fahrzeitTabelle: p?.fahrzeit, ziel: kalk.get(quelle.get(x.zeile ?? "") ?? "")?.ziel };
   });
   const ohne = pakete.filter((p) => (p.phase === "Installation" || p.phase === "Inbetriebnahme") && p.tage > 0)
     .map((p) => `${p.gewerk}: ${p.vorgang} steht mit Tagen statt Stunden in der Tabelle – ohne Fahrzeit, Spesen und Übernachtung gerechnet.`);
