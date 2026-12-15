@@ -15,6 +15,7 @@
  * - "gu-sonderaufwand": derselbe Plan, daraus je Installation und Inbetriebnahme Fahrzeit, Spesen und Übernachtung nach
  *   den Sonderregeln (sonderaufwand.ts) mit den Zellen der Kalkulation, in die sie gehören. Nur intern.
  */
+import { kurzGewerk, kurzName } from "./kurzname";
 import type { Step } from "./schema";
 import type { FileInfo } from "./request";
 import type { Werte } from "./runner";
@@ -104,14 +105,16 @@ function grundlagen(werte: Werte, files: Record<string, FileInfo>) {
   if (unklar.length) annahmen.unshift(`**Betriebsferien nicht erkannt:** ${unklar.join("; ")} – bitte als „24.12.2026–06.01.2027“ eintragen, mehrere durch Semikolon getrennt.`);
   if (leer.length) annahmen.unshift(`**Ohne Stunden und Tage, nicht eingeplant:** ${leer.map((p) => `${p.gewerk}: ${p.vorgang}`).join("; ")}.`);
   if (unbekannt.length) annahmen.push(`Unbekannte Phase, als Engineering eingeplant: ${unbekannt.join("; ")}. Erlaubt: ${PHASEN.join(", ")}.`);
-  if (pakete.some((p) => p.personen > 1)) annahmen.push("Bei mehreren Personen verkürzt sich die Dauer entsprechend.");
   const k = guKalkAus(files);
   // Fahrzeiten der Automatisierung rechnet der Plan selbst (An- und Abreise); die übrigen bleiben Hinweis
   const aut = new Set((k?.arbeitspakete ?? []).filter((p) => p.gewerk.startsWith("AUT ")).map((p) => p.gewerk.slice(4)));
+  const fahrzeiten: string[] = [];
   for (const h of k?.hinweise ?? []) {
     const m = /^(.*): Fahrzeiten: (.*?) – nicht im Terminplan/.exec(h);
-    annahmen.push(m && aut.has(m[1]) ? `Fahrzeiten ${m[1]} laut Kalkulation ${m[2]} – im Plan als An- und Abreise eingerechnet, verteilt auf die Personen (Seite „Sonderaufwände“).` : /wochenend|nacht/i.test(h) ? `**Nicht eingeplant:** ${h.replace(/ – nicht im Terminplan.*$/, "")} – Wochenendarbeit im Haus bzw. Nachtarbeit.` : `Nicht eingeplant – ${h.replace(/ – nicht im Terminplan.*$/, "")}`);
+    if (m && aut.has(m[1])) fahrzeiten.push(`${kurzGewerk(`AUT ${m[1]}`)} ${m[2]}`);
+    else annahmen.push(/wochenend|nacht/i.test(h) ? `**Nicht eingeplant:** ${h.replace(/ – nicht im Terminplan.*$/, "")} – Wochenendarbeit im Haus bzw. Nachtarbeit.` : `Nicht eingeplant – ${h.replace(/ – nicht im Terminplan.*$/, "")}`);
   }
+  if (fahrzeiten.length) annahmen.push(`Fahrzeiten laut Kalkulation als An- und Abreise eingerechnet: ${fahrzeiten.join("; ")}.`);
   // Reise: Fahrzeit aus dem Feld, sonst aus der Kalkulation; Sätze aus „GD“, fehlen sie, die der Sonderregeln (Inland)
   const fzFeld = zahlAus(String(werte.fahrzeit ?? "")), fz = !Number.isNaN(fzFeld) && fzFeld >= 0 ? fzFeld : k ? fahrzeitKalk(k) : 0;
   const land = k?.rahmen.land.trim() ?? "";
@@ -155,10 +158,11 @@ function terminplan(werte: Werte, files: Record<string, FileInfo>, extern: boole
   if (we.length) {
     const zz = (n: number) => n.toLocaleString("de-DE", { maximumFractionDigits: 1 });
     const wochenenden = (v: (typeof we)[number]) => new Set(v.einsatz!.tage.filter((d) => d.art !== "frei vor Ort").map((d) => iso(d.t - ((new Date(d.t).getUTCDay() + 6) % 7) * TAG))).size;
-    annahmen.unshift(`**Wochenendarbeit vor Ort (Samstag und Sonntag):** ${we.map((v) => {
-      const p = pakete.find((x) => x.zeile === v.zeile && x.vorgang === v.name), pp = p?.personen ?? 1;
-      return `Nr ${v.nr} ${v.name.replace(/\s*–\s*wochenende\s*$/i, "")}: ${zz(p?.stunden ?? 0)} h mit ${pp} ${pp === 1 ? "Person" : "Personen"} = ${wochenenden(v)} ${wochenenden(v) === 1 ? "Wochenende" : "Wochenenden"} (${de(v.anfang)}–${de(v.ende)})`;
-    }).join("; ")}. Mehr Personen verkürzen das – Spalte „Personen“ auf der Seite „Arbeitspakete“.`);
+    // Nur der längste steht ausführlich da, die übrigen als Spanne
+    const liste = we.map((v) => ({ v, n: wochenenden(v), pp: pakete.find((x) => x.zeile === v.zeile && x.vorgang === v.name)?.personen ?? 1 })).sort((a, b) => b.n - a.n);
+    const l = liste[0], rest = liste.slice(1), we1 = (n: number) => `${zz(n)} ${n === 1 ? "Wochenende" : "Wochenenden"}`;
+    const spanne = rest.length ? (rest[0].n === rest.at(-1)!.n ? `je ${we1(rest[0].n)}` : `${rest.at(-1)!.n}–${we1(rest[0].n)}`) : "";
+    annahmen.unshift(`**Wochenendarbeit Sa/So:** Nr ${l.v.nr} ${kurzName(l.v.name.replace(/\s*–\s*wochenende\s*$/i, ""))} braucht ${we1(l.n)} (${de(l.v.anfang)}–${de(l.v.ende)}) mit ${l.pp} ${l.pp === 1 ? "Person" : "Personen"}${l.n >= 4 ? " – mehr Personen verkürzen das (Seite „Arbeitspakete“, Spalte „Personen“)" : ""}.${rest.length ? ` Dazu ${rest.length} ${rest.length === 1 ? "Vorgang" : "Vorgänge"} mit ${spanne}.` : ""}`);
   }
   // Durchlaufzeit laut Kalkulation gegen den Plan; ist er länger, die Kette nennen, die die Übergabe bestimmt
   const soll = zahlAus(String(werte.durchlauf_wochen ?? "")), ist = planWochen(intern);

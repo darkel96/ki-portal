@@ -305,7 +305,7 @@ const ANDERS: [RegExp, (gewerk: string, vorgang: string) => boolean][] = [
   [/^IT- ?Inbetriebnahme$/i, (g, v) => /^IT-Software/i.test(g) && /^IT-IBN\b/i.test(v)],
 ];
 const gleich = (a: string, b: string) => a.toLowerCase().replace(/\s+/g, " ").trim() === b.toLowerCase().replace(/\s+/g, " ").trim();
-const AZUBI = "Die Kalkulation rechnet Ausbildungsstunden mit dem Azubi-Faktor um; im Plan zählen die eingetragenen Stunden.";
+const AZUBI = "Azubi-Faktor der Kalkulation – im Plan zählen die eingetragenen Stunden.";
 
 function abgleichen(k: GuKalk, posten: Posten[], nebenbei: Nebenbei[]) {
   const alle = [...k.arbeitspakete.map((p) => ({ g: p.gewerk, v: p.vorgang, h: p.stunden })),
@@ -390,10 +390,10 @@ export function stundenabgleich(k: Pick<GuKalk, "abgleich" | "stunden">): string
   const gesamt = !k.stunden.kalkulation ? [] : [`| **Eigenleistung gesamt** | **${zf(k.stunden.kalkulation)}** | **${zf(k.stunden.gelesen)}** | ${
     Math.abs(k.stunden.kalkulation - k.stunden.gelesen) < 0.5 ? "✓" : Math.abs(rest(k)) < 0.5 ? `${diff(k.stunden.kalkulation, k.stunden.gelesen)} – nur der Azubi-Faktor der Werkstatt`
       : `${diff(k.stunden.kalkulation, k.stunden.gelesen)} – davon ${zf(Math.abs(rest(k)))} h ohne bekannten Grund, bitte prüfen`} |`];
-  return ["**Stundenabgleich mit der Kalkulation** (Reiter „Angebotskalk“; Projektposten wie Projektmanagement und Baustellenleitung stammen von dort)", "",
+  return ["**Stundenabgleich mit der Kalkulation** (Reiter „Angebotskalk“)", "",
     "| Posten | Kalkulation (h) | gelesen (h) | Ergebnis |", "| --- | ---: | ---: | --- |",
     ...k.abgleich.map((a) => `| ${a.posten.replace(/\|/g, "/")} | ${zf(a.kalkulation)} | ${zf(a.gelesen)} | ${a.hinweis ? `${diff(a.kalkulation, a.gelesen)} – ${a.hinweis}` : "✓"} |`),
-    ...gesamt, "", "Gesamt einschließlich Fahrzeiten, Wochenend- und Nachtarbeit; die stehen nicht im Terminplan."].join("\n");
+    ...gesamt, "", "Gesamt mit Fahrzeiten, Wochenend- und Nachtarbeit."].join("\n");
 }
 
 /** Kurzer Hinweis für die Tabelle auf der Prüfseite; klaeren, wenn Stunden ohne bekannten Grund fehlen */

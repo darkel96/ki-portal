@@ -176,7 +176,7 @@ test("GU-Kalkulation: Leser findet Stunden und Zukaufzeiten, keine Preise; Termi
   for (const v of r.plan.filter((x) => x.dauer > 0)) expect(r.md).toContain(`:v${v.nr}, ${v.anfang}, ${nachTag(v.ende)}`);
   // Jeder Balken nennt den Aufwand; links ist Platz für den längsten Gewerk-Namen
   expect(r.md).toMatch(/\n  Elektrokonstruktion \(HW\) \(40 h\) :v\d+/);
-  expect(r.md).toMatch(/\n  Installation \(durch KSCA Leingarten Mitarbeiter\) \(80 h – 2 Personen\) :v\d+/);
+  expect(r.md).toMatch(/\n  Installation \(80 h · 2 Pers\.\) :v\d+/);
   expect(r.md).toMatch(/\n  Lieferung [^\n]*\(\d+ Kalendertage\) :v\d+/);
   expect(r.md).toMatch(/%%\{init: \{"gantt": \{"leftPadding": (\d+)\}\}\}%%\ngantt/);
   expect(Number(/"leftPadding": (\d+)/.exec(r.md)![1])).toBeGreaterThan(75);
@@ -269,7 +269,7 @@ test("Abgestimmt mit der Fachseite: Lieferzeit in Kalendertagen, Reihenfolge je 
   expect(r.vorLuft).toMatch(/Vorwärts geplant: Übergabe \d\d\.01\.2027, \d+ Werktage vor dem Liefertermin 06\.03\.2027\./);
   expect(r.vorUeber).toMatch(/\*\*Liefertermin überschritten:\*\* Vorwärts ab 04\.01\.2027 gerechnet, liegt die Übergabe am \d\d\.01\.2027 – \d+ Werktage nach dem Liefertermin 20\.01\.2027\./);
   // Regel als Unterpunkte unter der Überschrift zur Reihenfolge
-  expect(r.vorLuft).toMatch(/vorbelegt nach dieser Regel:\n  - Engineering startet zum Projektstart/);
+  expect(r.vorLuft).toMatch(/vorbelegt:\n  - Engineering ab Projektstart/);
   const start = Object.values(r.rueckTab).map((v) => v.anfang).sort()[0];
   expect(start > "2027-01-04").toBe(true);
   expect(r.zuSpaet).toContain("Liefertermin so nicht zu halten");
@@ -304,7 +304,7 @@ test("Kalender: Feiertage am Einsatzort, Stunden im Haus und auf der Baustelle, 
   // Im Haus 7 h 48 min (7 h 18 min Arbeit): 14 h = 2 Tage (Mo, Di); vor Ort 10 h (9 h 15 min Arbeit): 27 h = 3 Tage ab Mi
   expect(r.bw["Elektrokonstruktion"]).toMatchObject({ anfang: "2027-12-06", ende: "2027-12-07", dauer: "2" });
   expect(r.bw["Installation"]).toMatchObject({ anfang: "2027-12-08", ende: "2027-12-10", dauer: "3" });
-  expect(r.bwText).toContain("Arbeitstag je Person: im Haus 7 h 48 min, auf der Baustelle 10 h – abzüglich Pause (30 Minuten ab 6 Stunden, 45 ab 9) bleiben 7 h 18 min bzw. 9 h 15 min Arbeitszeit");
+  expect(r.bwText).toContain("Arbeitstag im Haus 7 h 48 min, vor Ort 10 h – ohne Pause 7 h 18 min bzw. 9 h 15 min Arbeit");
   expect(r.bwText).toContain("**Fahrzeit fehlt:**");
   expect(r.bwText).toContain("ohne Feiertage in Baden-Württemberg und Betriebsferien");
   // Österreich: 08.12. ist vor Ort frei – die Installation beginnt am 09.12.; im Haus gilt er nicht
@@ -364,7 +364,7 @@ test("Sonderregeln: Fahrzeit laut Kalkulation je Person, Pendeln als Arbeitszeit
   // 120 h laut Kalkulation ÷ 3 Personen = 40 h je Person: 4 Fahrten zu 5 h – die Inbetriebnahme dauert länger
   expect(r.kalk.slice(7, 11)).toEqual(["17", "8 × 5 h (Kalk.)", "13", "120 h"]);
   expect(r.kalkText).toMatch(/^> \*\*Bitte prüfen\*\*$/m);
-  expect(r.kalkText).toContain("**Fahrzeit prüfen – Nr 1 Inbetriebnahme:** Laut Kalkulation 120 h, das sind bei 8 einfachen Fahrten je Person 5 h je Fahrt; aus der Entfernung 2 h.");
+  expect(r.kalkText).toContain("**Fahrzeit Nr 1 Inbetriebnahme:** Kalkulation 120 h = 5 h je Fahrt (8 Fahrten je Person), aus der Entfernung 2 h.");
   expect(r.ohneKm).toContain("Entfernung unbekannt");
   expect(r.ohneKm).not.toContain("Einfache Fahrzeit fehlt");
   // Pendeln 2 × 30 min ist Arbeitszeit: 9 h vor Ort (Fahrt + Arbeit = 10 h, 45 min Pause)
@@ -373,17 +373,17 @@ test("Sonderregeln: Fahrzeit laut Kalkulation je Person, Pendeln als Arbeitszeit
   expect(r.woche.slice(0, 2)).toEqual(["Anreise|8|2|0.75", "vor Ort|9.25|0|0.75"]);
   // Zusammengelegt: Installation nur Anreise (2 Nächte, Di voller Spesensatz), IBN-Unterstützung nur Abreise – eine Heimfahrt weniger
   expect(r.zusammenZeilen).toEqual(["2 / 1 × 3 h / 2 / 6 h / 610 €", "1 / 1 × 3 h / 0 / 6 h / 44 €"]);
-  expect(r.zusammen).toContain("Zusammengelegt: Nr 1 → Nr 2 – dieselben 2 Personen bleiben vor Ort, keine Heimfahrt dazwischen.");
-  expect(r.zusammen).toContain("schon vor Ort (von Nr 1); Abreise 03.03.: 3 h Fahrt, 4 h Arbeit");
+  expect(r.zusammen).toContain("Ohne Heimfahrt dazwischen: Nr 1 → 2.");
+  expect(r.zusammen).toContain("vor Ort seit Nr 1, Ab Mi");
   // Andere Personenzahl: getrennt, mit Heimfahrt – und so gemeldet
   expect(r.getrenntZeilen).toEqual(["2 / 2 × 3 h / 1 / 12 h / 328 €", "2 / 2 × 3 h / 1 / 6 h / 164 €"]);
-  expect(r.getrennt).toContain("Getrennt gerechnet: Nr 1 → Nr 2 folgen direkt aufeinander, aber mit anderer Personenzahl");
+  expect(r.getrennt).toContain("Mit Heimfahrt, weil andere Personenzahl: Nr 1 → 2.");
   // Wochenendarbeit: eigener Vorgang Sa–So; die Leute bleiben Freitag vor Ort (5 Nächte, eine Abreise am Sonntag)
   expect(r.wePlan).toContain("| 2 | Installation – Wochenende | 2 | 06.03.2027 | 07.03.2027 |");
-  expect(r.wePlan).toContain("**Wochenendarbeit vor Ort (Samstag und Sonntag):** Nr 2 Installation: 20 h mit 2 Personen = 1 Wochenende (06.03.2027–07.03.2027).");
+  expect(r.wePlan).toContain("**Wochenendarbeit Sa/So:** Nr 2 Installation braucht 1 Wochenende (06.03.2027–07.03.2027) mit 2 Personen.");
   expect(r.weZeilen).toEqual(["5 / 1 × 3 h / 5 / 6 h / 1.588 €", "2 / 1 × 3 h / 1 / 6 h / 370 €"]);
-  expect(r.weSonder).toContain("bleibt vor Ort (weiter mit Nr 2)");
-  expect(r.weSonder).toContain("schon vor Ort (von Nr 1); Abreise 07.03.: 3 h Fahrt, 45 min Arbeit");
+  expect(r.weSonder).toContain("An Mo, bleibt für Nr 2");
+  expect(r.weSonder).toContain("| 06.03.–07.03. | 1 | 2 | 10 h | 3 h | 1 | 65 € | vor Ort seit Nr 1, Ab So |");
 });
 
 test("Funktionsschritte überstehen Speichern und Laden (sanitize)", async ({ page }, info) => {
@@ -468,8 +468,8 @@ test("Retrofit-Terminplan: Kalkulation hochladen, prüfen, Terminpläne ohne KI,
   await ergebnisse.getByRole("button", { name: /^Terminplan intern/ }).click();
   await expect(page.getByRole("row", { name: /Elektrokonstruktion \(HW\) 6 04.01.2027 12.01.2027/ })).toBeVisible();   // 40 h ÷ 7 h 18 min
   // 200 km ÷ 100 km/h = 2 h Fahrt: 40 h je Person in der Woche Mo–Fr (7 h 30 min, 3 × 9 h 15 min, Abreise 4 h 45 min)
-  await expect(page.getByRole("row", { name: /Installation \(durch KSCA Leingarten Mitarbeiter\) 5 25.01.2027 29.01.2027/ })).toBeVisible();   // Montage endet Do 21.01.: keine Anreise für Freitag allein
-  await expect(page.getByText(/Fahrzeiten 110- FT- Paletten laut Kalkulation 10 h – im Plan als An- und Abreise eingerechnet, verteilt auf die Personen/)).toBeVisible();
+  await expect(page.getByRole("row", { name: /Installation 5 25.01.2027 29.01.2027/ })).toBeVisible();   // Montage endet Do 21.01.: keine Anreise für Freitag allein
+  await expect(page.getByText(/Fahrzeiten laut Kalkulation als An- und Abreise eingerechnet: AUT 110- FT- Paletten 10 h/)).toBeVisible();
   await expect(page.getByRole("row", { name: /^Werkstatt 20 16 / })).toBeVisible();                    // Stundenabgleich unter dem Plan
   await expect(page.getByRole("row", { name: /Eigenleistung gesamt 604 600 .*Azubi-Faktor/ })).toBeVisible();
   // Die Vorbelegung ist die Regel: keine Meldung „geändert“ oder „nicht übernommen“
@@ -480,7 +480,7 @@ test("Retrofit-Terminplan: Kalkulation hochladen, prüfen, Terminpläne ohne KI,
   // Sonderaufwände: Fahrzeit, Spesen und Übernachtung je Person × 2 Personen, mit den Zellen der Kalkulation
   await page.getByRole("button", { name: "Alle Ergebnisse" }).click();
   await ergebnisse.getByRole("button", { name: /^Sonderaufwände/ }).click();
-  await expect(page.getByText(/Einfache Fahrzeit ab Leingarten: 2 h \(200 km ÷ 100 km\/h/)).toBeVisible();
+  await expect(page.getByText(/Fahrt ab Leingarten: 2 h einfach \(200 km ÷ 100 km\/h\)/)).toBeVisible();
   // Installation: Fahrzeit laut Kalkulation 10 h ÷ 2 Personen = 5 h je Person, eine Woche mit 4 Nächten,
   // Spesen 22 + 3 × 43 + 22 = 173 €, Übernachtung 4 × 120 = 480 € – je Person
   await expect(page.getByRole("row", { name: /^Automatisierung!I13 .* 10 h 10 h$/ })).toBeVisible();
