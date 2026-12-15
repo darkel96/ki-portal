@@ -26,7 +26,9 @@ export const BLAETTER: Record<string, Record<number, Zeile>> = {
   },
   // „Anzahl Wochen vor Ort“ steht bei Baustellenleitung und SIM: die leere SIM-Zeile darf die 4 Wochen nicht überschreiben
   "PM - BL": {
+    5: spalten({ A: "Ort der Baustelle", C: "Deutschland" }),
     7: spalten({ B: "Projektdurchlaufzeit -> Projektbeginn bis geplante Abnahme -> 43h pro Woche", F: "Wochen", H: 20 }), 10: spalten({ B: "Projektmanagement - Eingabefeld / Korrekur", I: 40 }), 16: spalten({ B: "CAD / Layouting - Eingabefeld / Korrekur", I: 16 }),
+    19: spalten({ B: "Anreise (km - einfach   ab/bis Leingarten)", I: 200 }),
     40: spalten({ A: "Baustellenleitung", B: "Einsatzzeiten vor Ort", I: 160 }), 41: spalten({ B: "Anzahl Wochen vor Ort", H: 4 }),
     50: spalten({ A: "System Integration Manager SIM", B: "Einsatzzeiten vor Ort", I: 0 }), 51: spalten({ B: "Anzahl Wochen vor Ort", H: 0 }),
   },
@@ -39,10 +41,14 @@ export const BLAETTER: Record<string, Record<number, Zeile>> = {
     12: spalten({ D: "Installation (durch KSCA Leingarten Mitarbeiter)", H: "Lohn", I: 80 }),
     13: spalten({ D: "Fahrzeit Installation (durch KSCA Leingarten Mitarbeiter)", H: "Lohn", I: 10 }),
     14: spalten({ D: "Inbetriebnahme (AUT)", H: "Lohn", I: 40 }),
-    15: spalten({ D: "Werkstatt inkl. Ausbildung IBN-Unterstützung auf Baustelle", H: "Lohn", I: 8 }),
+    15: spalten({ D: "Fahrzeit Inbetriebnahme (AUT)", H: "Lohn", I: 0 }),
+    16: spalten({ D: "Werkstatt inkl. Ausbildung IBN-Unterstützung auf Baustelle", H: "Lohn", I: 8 }),
     19: spalten({ D: "Inbetriebnahme (AUT)", E: "Wochenendarbeiten", H: "Lohn", I: 8 }),
     27: spalten({ D: "Summe Lohn", H: "Lohn", I: 290 }),
+    30: spalten({ D: "Sonderaufwand (Auslösung Install.) (durch KSCA Leingarten Mitarbeiter)", H: "Sonderaufwand" }),
+    31: spalten({ D: "Sonderaufwand (Auslösung IBN)", H: "Sonderaufwand" }),
   },
+  "GD": { 22: spalten({ B: "Übernachtung", C: 120, D: "Deutschland" }), 23: spalten({ B: "Spesen", C: 43, D: "Deutschland" }), 34: spalten({ B: "km/h PKW", C: 100 }) },
   "Software": { 4: spalten({ C: "Zuschlagssatz", D: "Stunden", F: "Verkaufspreis" }), 5: spalten({ A: "Kalkulation 1" }), 15: spalten({ A: "IT-SW", C: "Normalarbeitszeit", D: 40, F: 98765 }), 17: spalten({ A: "IT-IBN", C: "Normalarbeitszeit", D: 16 }), 21: spalten({ A: "∑ IT-SW-Entwicklung", D: 56 }), 95: spalten({ A: "Zusammenfassung" }), 105: spalten({ A: "IT-SW", C: "Normalarbeitszeit", D: 999 }) },
   "Visualisierung": { 4: spalten({ F: "Zuschlagssatz", G: "Stunden" }), 5: spalten({ A: "Kalkulation 1" }), 6: spalten({ A: "Softwareentwicklung", G: 24 }), 12: spalten({ A: "Fahrzeit", G: 6 }) },
   "GU-Zukauf": {
@@ -74,7 +80,7 @@ test("GU-Kalkulation: Leser findet Stunden und Zukaufzeiten, keine Preise; Termi
     const k = gk.guKalkLesen(sheets);
     // Ohne die Spalte „Stunden“ in „Angebotskalk“: Eingabefelder und Abschnittssummen von „PM - BL“
     const ohne = gk.guKalkLesen(sheets.map((s) => (s.sheet === "Angebotskalk" ? { ...s, data: s.data.map((z, i) => (i === 6 ? [] : z)) } : s)));
-    const e = { projektstart: "2027-01-04", stundenProTag: 8 };
+    const e = { projektstart: "2027-01-04", stundenProTag: 8.5 };                         // 8 h Arbeit + 30 min Pause
     const plan = tp.planen(k.arbeitspakete, e);                                       // Personen schlägt der Leser vor
     const md = tp.alsMarkdown("Terminplan (intern)", plan, e, tp.ANNAHMEN);
     const ferien = tp.planen(k.arbeitspakete, { ...e, betriebsferien: "11.01.2027" });
@@ -87,7 +93,13 @@ test("GU-Kalkulation: Leser findet Stunden und Zukaufzeiten, keine Preise; Termi
   }, BLAETTER);
   expect(r.ist).toBe(true);
   expect(r.k.kopf).toMatchObject({ kunde: "Beispielkunde GmbH", projekt: "Retrofit Halle 3", angebotsnummer: "4711", bearbeiter: "Beispielplaner" });
-  expect(r.k.rahmen).toMatchObject({ durchlauf_wochen: 20, pm_stunden: 40, cad_stunden: 16, wochen_vor_ort: 4 });
+  expect(r.k.rahmen).toMatchObject({ durchlauf_wochen: 20, pm_stunden: 40, cad_stunden: 16, wochen_vor_ort: 4, anreise_km: 200, land: "Deutschland", kmh: 100, uebernachtung: 120, spesen: 43 });
+  // Zielzellen der Sonderaufwände: Fahrzeit in Spalte I, Auslösung in Spalte N des Gewerks
+  const ziel = (v: string) => r.k.arbeitspakete.find((p) => p.vorgang === v)!.ziel;
+  expect(ziel("Installation (durch KSCA Leingarten Mitarbeiter)")).toEqual({ fahrzeit: "Automatisierung!I13", fahrzeitKalk: 10, ausloesung: "Automatisierung!N30" });
+  expect(ziel("Inbetriebnahme (AUT)")).toEqual({ fahrzeit: "Automatisierung!I15", fahrzeitKalk: 0, ausloesung: "Automatisierung!N31" });
+  expect(ziel("Werkstatt inkl. Ausbildung IBN-Unterstützung auf Baustelle")).toEqual({ fahrzeit: undefined, fahrzeitKalk: undefined, ausloesung: "Automatisierung!N31" });
+  expect(ziel("Elektrokonstruktion (HW)")).toBeUndefined();
   // Stundenabgleich: alles stimmt, nur die Werkstatt weicht durch den Azubi-Faktor ab; SIM mit 0 h wird kein Paket
   expect(r.k.stunden).toEqual({ kalkulation: 604, gelesen: 600, werkstatt: 4 });
   expect(r.k.abgleich.filter((a) => a.offen)).toEqual([]);
@@ -137,7 +149,7 @@ test("GU-Kalkulation: Leser findet Stunden und Zukaufzeiten, keine Preise; Termi
   // Installation braucht die Software nicht, die Inbetriebnahme schon
   expect(v("Installation").vorgaenger).not.toContain(v("Automatisierung (SW)").nr);
   expect(v("Inbetriebnahme (AUT)").vorgaenger).toEqual(expect.arrayContaining([v("Installation").nr, v("Automatisierung (SW)").nr]));
-  expect(v("Installation").dauer).toBe(4);                                             // 80 h ÷ (10 h auf der Baustelle × 2 Personen)
+  expect(v("Installation").dauer).toBe(5);                                             // 80 h ÷ (9 h 15 min Arbeit auf der Baustelle × 2 Personen)
   expect(v("Installation").anfang > v("Montage").ende).toBe(true);
   expect(v("Inbetriebnahme (AUT)").anfang > v("Installation").ende).toBe(true);
   expect(v("IT-IBN").anfang > v("Installation").ende).toBe(true);
@@ -233,10 +245,10 @@ test("Abgestimmt mit der Fachseite: Lieferzeit in Kalendertagen, Reihenfolge je 
   expect(r.regel["Lieferung Regal"]).toMatchObject({ anfang: "2027-01-04", ende: "2027-01-13" });
   expect(r.ferien["Lieferung Regal"]).toMatchObject({ ende: "2027-01-13" });
   expect(r.regel["Montage Regal"]).toMatchObject({ anfang: "2027-01-14", ende: "2027-01-18", dauer: "3" });         // Arbeitstage
-  expect(r.regel["Installation"]).toMatchObject({ anfang: "2027-01-19", dauer: "2" });                            // 32 h ÷ (8 h × 2)
+  expect(r.regel["Installation"]).toMatchObject({ anfang: "2027-01-19", dauer: "2" });                            // 16 h je Person ÷ 9 h 15 min
   expect(r.regel["Installation"].vor.split(";")).toEqual(expect.arrayContaining([r.regel["Elektrokonstruktion"].nr, r.regel["Montage Regal"].nr]));
   // „Beginnt nach“: Installation nur nach der Elektrokonstruktion, Inbetriebnahme ab Projektstart; unbekannte Zeile gemeldet
-  expect(r.geaendert["Installation"]).toMatchObject({ anfang: "2027-01-12", vor: r.geaendert["Elektrokonstruktion"].nr });
+  expect(r.geaendert["Installation"]).toMatchObject({ anfang: "2027-01-13", vor: r.geaendert["Elektrokonstruktion"].nr });   // 40 h ÷ 7 h 18 min = 6 Tage
   expect(r.geaendert["Inbetriebnahme"]).toMatchObject({ anfang: "2027-01-04", vor: "" });
   expect(r.geaendertText).toContain("Reihenfolge auf der Prüfseite geändert: Zeile 4 beginnt nach Zeile 1; Zeile 5 ab Projektstart.");
   expect(r.geaendertText).toContain("Zeile 3: Zeile 9 gibt es nicht");
@@ -268,8 +280,8 @@ test("Kalender: Feiertage am Einsatzort, Stunden im Haus und auf der Baustelle, 
     const schritt = { id: "s", name: "Schritt", key: "s", art: "funktion", funktion: "gu-terminplan-intern", format: "markdown", prompt: "" } as never;
     // Mo 06.12.2027: Elektrokonstruktion im Haus, danach Installation vor Ort über Mi 08.12. (Mariä Empfängnis in Österreich)
     const zeilen = [
-      { zeile: "1", gewerk: "AUT FT", phase: "Engineering", vorgang: "Elektrokonstruktion", stunden: "16", personen: "1", nach: "" },
-      { zeile: "2", gewerk: "AUT FT", phase: "Installation", vorgang: "Installation", stunden: "30", personen: "1", nach: "" },
+      { zeile: "1", gewerk: "AUT FT", phase: "Engineering", vorgang: "Elektrokonstruktion", stunden: "14", personen: "1", nach: "" },
+      { zeile: "2", gewerk: "AUT FT", phase: "Installation", vorgang: "Installation", stunden: "27", personen: "1", nach: "" },
     ];
     const plan = (werte: Record<string, string>) => funktionAusfuehren(schritt, { projektstart: "2027-12-06", ...werte, arbeitspakete: JSON.stringify({ zeilen, zusatz: [] }) }, {}) as string;
     const tabelle = (md: string) => Object.fromEntries(md.split("\n").filter((l) => /^\| \d+ \|/.test(l)).map((l) => l.split("|").map((x) => x.trim())).map((c) => [c[2], { dauer: c[3], anfang: c[4], ende: c[5] }]));
@@ -281,10 +293,11 @@ test("Kalender: Feiertage am Einsatzort, Stunden im Haus und auf der Baustelle, 
       sachsen: tage("Deutschland – Sachsen", 2027), uk: tage("Großbritannien (England und Wales)", 2027), us: tage("USA (Bundesfeiertage)", 2027), bwTage: tage("Deutschland – Baden-Württemberg", 2027),
     };
   });
-  // Im Haus 8 h: 16 h = 2 Tage (Mo, Di); vor Ort 10 h: 30 h = 3 Tage ab Mi
+  // Im Haus 7 h 48 min (7 h 18 min Arbeit): 14 h = 2 Tage (Mo, Di); vor Ort 10 h (9 h 15 min Arbeit): 27 h = 3 Tage ab Mi
   expect(r.bw["Elektrokonstruktion"]).toMatchObject({ anfang: "2027-12-06", ende: "2027-12-07", dauer: "2" });
   expect(r.bw["Installation"]).toMatchObject({ anfang: "2027-12-08", ende: "2027-12-10", dauer: "3" });
-  expect(r.bwText).toContain("8 Stunden im Haus, 10 auf der Baustelle");
+  expect(r.bwText).toContain("Arbeitstag je Person: im Haus 7 h 48 min, auf der Baustelle 10 h – abzüglich Pause (30 Minuten ab 6 Stunden, 45 ab 9) bleiben 7 h 18 min bzw. 9 h 15 min Arbeitszeit");
+  expect(r.bwText).toContain("**Fahrzeit fehlt:**");
   expect(r.bwText).toContain("ohne Feiertage in Baden-Württemberg und Betriebsferien");
   // Österreich: 08.12. ist vor Ort frei – die Installation beginnt am 09.12.; im Haus gilt er nicht
   expect(r.at["Elektrokonstruktion"]).toMatchObject({ ende: "2027-12-07" });
@@ -292,7 +305,7 @@ test("Kalender: Feiertage am Einsatzort, Stunden im Haus und auf der Baustelle, 
   expect(r.atText).toContain("ohne Feiertage am Einsatzort Österreich (im Zeitraum: 08.12. Mariä Empfängnis)");
   // Weitere freie Tage vor Ort: Do 09.12. fällt aus
   expect(r.frei["Installation"]).toMatchObject({ anfang: "2027-12-08", ende: "2027-12-13" });
-  // Über 10 Stunden wird auf 10 begrenzt und gemeldet: 16 h im Haus = 2 Tage, 30 h vor Ort = 3 Tage
+  // Über 10 Stunden wird auf 10 begrenzt und gemeldet: 14 h im Haus = 2 Tage, 27 h vor Ort = 3 Tage
   expect(r.viel["Elektrokonstruktion"]).toMatchObject({ dauer: "2" });
   expect(r.viel["Installation"]).toMatchObject({ dauer: "3" });
   expect(r.vielText).toContain("**Stunden je Arbeitstag auf 10 begrenzt:** eingetragen im Haus 12, auf der Baustelle 15");
@@ -318,7 +331,7 @@ test("Funktionsschritte überstehen Speichern und Laden (sanitize)", async ({ pa
     const geladen = loadApp(JSON.parse(JSON.stringify(retrofitApp())));
     return geladen?.steps.map((s) => `${s.art}:${s.funktion}`);
   });
-  expect(funktionen).toEqual(["funktion:gu-kalk-lesen", "funktion:gu-terminplan-intern", "funktion:gu-terminplan-extern", "prompt:"]);   // zuletzt die Planprüfung (Copilot)
+  expect(funktionen).toEqual(["funktion:gu-kalk-lesen", "funktion:gu-terminplan-intern", "funktion:gu-terminplan-extern", "funktion:gu-sonderaufwand", "prompt:"]);   // zuletzt die Planprüfung (Copilot)
 });
 
 test("Retrofit-Terminplan: Kalkulation hochladen, prüfen, Terminpläne ohne KI, Planprüfung mit Copilot", async ({ page }, info) => {
@@ -382,22 +395,31 @@ test("Retrofit-Terminplan: Kalkulation hochladen, prüfen, Terminpläne ohne KI,
   await weiter();
   // Beide Pläne und die Planprüfung stehen als Kacheln in der Ergebnisübersicht; die Pläne ohne KI in unter einer Sekunde
   const ergebnisse = page.getByRole("region", { name: "Ergebnisse" });
-  await expect(ergebnisse.getByText("3 von 3 fertig")).toBeVisible({ timeout: 15_000 });
+  await expect(ergebnisse.getByText("4 von 4 fertig")).toBeVisible({ timeout: 15_000 });
   // Planprüfung: Im Test läuft die KI-Simulation – die Anfrage zeigt, dass Kopfdaten und der gerechnete Plan ankommen
   await ergebnisse.getByRole("button", { name: /^Planprüfung/ }).click();
   await expect(page.getByText(/Kunde: Beispielkunde GmbH/).first()).toBeVisible();
   await expect(page.getByText(/Terminplan \(intern\)/).first()).toBeVisible();
   await page.getByRole("button", { name: "Alle Ergebnisse" }).first().click();
   await ergebnisse.getByRole("button", { name: /^Terminplan intern/ }).click();
-  await expect(page.getByRole("row", { name: /Elektrokonstruktion \(HW\) 5 2027-01-04 2027-01-11/ })).toBeVisible();
-  await expect(page.getByRole("row", { name: /Installation \(durch KSCA Leingarten Mitarbeiter\) 4 / })).toBeVisible();   // 80 h ÷ (10 h auf der Baustelle × 2)
-  await expect(page.getByText(/Nicht eingeplant – 110- FT- Paletten: Fahrzeiten: 10 h/)).toBeVisible();
+  await expect(page.getByRole("row", { name: /Elektrokonstruktion \(HW\) 6 2027-01-04 2027-01-12/ })).toBeVisible();   // 40 h ÷ 7 h 18 min
+  // 200 km ÷ 100 km/h = 2 h Fahrt: 40 h je Person in der Woche Mo–Fr (7 h 30 min, 3 × 9 h 15 min, Abreise 4 h 45 min)
+  await expect(page.getByRole("row", { name: /Installation \(durch KSCA Leingarten Mitarbeiter\) 5 2027-01-25 2027-01-29/ })).toBeVisible();   // Montage endet Do 21.01.: keine Anreise für Freitag allein
+  await expect(page.getByText(/Fahrzeiten 110- FT- Paletten laut Kalkulation 10 h – im Plan durch die gerechnete An- und Abreise ersetzt/)).toBeVisible();
   await expect(page.getByRole("row", { name: /^Werkstatt 20 16 / })).toBeVisible();                    // Stundenabgleich unter dem Plan
   await expect(page.getByRole("row", { name: /Eigenleistung gesamt 604 600 .*Azubi-Faktor/ })).toBeVisible();
   // Die Vorbelegung ist die Regel: keine Meldung „geändert“ oder „nicht übernommen“
   await expect(page.getByText(/Reihenfolge auf der Prüfseite geändert|„Beginnt nach“ nicht übernommen/)).toHaveCount(0);
   await page.getByRole("button", { name: "Alle Ergebnisse" }).click();
   await ergebnisse.getByRole("button", { name: /^Terminplan extern/ }).click();
-  await expect(page.getByRole("row", { name: /Lieferung Zukaufgewerke 8 2027-01-07/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Lieferung Zukaufgewerke 7 2027-01-08/ })).toBeVisible();   // nach CAD: 16 h ÷ 7 h 18 min = 3 Tage
+  // Sonderaufwände: Fahrzeit, Spesen und Übernachtung je Person × 2 Personen, mit den Zellen der Kalkulation
+  await page.getByRole("button", { name: "Alle Ergebnisse" }).click();
+  await ergebnisse.getByRole("button", { name: /^Sonderaufwände/ }).click();
+  await expect(page.getByText(/Einfache Fahrzeit ab Leingarten: 2 h \(200 km ÷ 100 km\/h/)).toBeVisible();
+  // Installation: 1 Woche, 4 Nächte, 2 × 2 h Fahrt, Spesen 22 + 3 × 43 + 22 = 173 €, Übernachtung 4 × 120 = 480 € – je Person
+  await expect(page.getByRole("row", { name: /^Automatisierung!I13 .* 8 h 10 h$/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /^Automatisierung!N30 .* 1\.306 € –$/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /^Automatisierung!N31 / })).toBeVisible();
   expect(kiAufrufe).toEqual([]);
 });

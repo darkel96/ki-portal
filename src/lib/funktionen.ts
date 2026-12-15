@@ -9,8 +9,11 @@
  * - "gu-terminplan-intern" / "-extern": rechnet den Terminplan aus den Feldern arbeitspakete (Tabelle mit zeile,
  *   gewerk, phase, vorgang, stunden, tage, personen, nach), terminierung (Auswahl vorwärts/rückwärts), projektstart
  *   bzw. liefertermin (Datum), stunden_pro_tag und stunden_vor_ort (Zahl, im Haus bzw. auf der Baustelle, höchstens 10), betriebsferien (Text), einsatzort (Auswahl aus
- *   feiertage.ts) und frei_vor_ort (Text); der interne vergleicht mit
- *   durchlauf_wochen. Alte Tabellen mit der Spalte „wochen“ statt „tage“ rechnet er um.
+ *   feiertage.ts), frei_vor_ort (Text) und fahrzeit (einfache Fahrt in Stunden, leer = aus der Kalkulation); der
+ *   interne vergleicht mit durchlauf_wochen. Alte Tabellen mit der Spalte „wochen“ statt „tage“ rechnet er um.
+ *   Die Stundenfelder sind die Tagesdauer mit Pause (Sonderregeln: im Haus 7 h 48 min, vor Ort 10 h).
+ * - "gu-sonderaufwand": derselbe Plan, daraus je Installation und Inbetriebnahme Fahrzeit, Spesen und Übernachtung nach
+ *   den Sonderregeln (sonderaufwand.ts) mit den Zellen der Kalkulation, in die sie gehören. Nur intern.
  */
 import type { Step } from "./schema";
 import type { FileInfo } from "./request";
@@ -18,6 +21,7 @@ import type { Werte } from "./runner";
 import { PHASEN, abgleichKurz, stundenabgleich, type GuKalk, type Phase } from "./gukalk";
 import { ANNAHMEN, BEGLEITEND, TAG, regelZeilen, alsMarkdown, bestimmendeKette, betriebsferienAus, datumAus, iso, kalenderFuer, planWochen, planen, zusammenfassen, type Einstellungen, type Paket } from "./guterminplan";
 import { EINSATZORTE } from "./feiertage";
+import { SAETZE_INLAND, TAG_HAUS, TAG_VOR_ORT, UEBERNACHTEN_AB, rhythmusFuer, sonderaufwandMarkdown, type Grundlage, type Reise, type VorOrt } from "./sonderaufwand";
 
 /** Höchstens 10 Stunden Arbeitszeit am Tag (Arbeitszeitgesetz § 3) */
 const MAX_STUNDEN = 10;
@@ -37,9 +41,13 @@ function guKalkLesen(files: Record<string, FileInfo>): string {
   const vorRegel = regelZeilen(mitZeile);
   const beginntNach = (p: Paket) => (BEGLEITEND.includes(p.phase) ? "begleitend" : !vorRegel.has(p) ? "" : vorRegel.get(p)!.length ? [...vorRegel.get(p)!].sort((a, b) => Number(a) - Number(b)).join(", ") : "Start");
   const pakete = mitZeile.map((p) => ({ zeile: p.zeile, gewerk: p.gewerk, phase: p.phase, vorgang: p.vorgang, stunden: p.stunden || "", tage: p.tage || "", personen: p.personen, nach: beginntNach(p), quelle: p.quelle }));
+  // Einsatzort aus dem Land der Kalkulation; Deutschland bleibt leer (das Bundesland steht nicht in der Kalkulation)
+  const land = k.rahmen.land.trim();
+  const einsatzort = !land || /^deutschland|^germany/i.test(land) ? "" : EINSATZORTE.find((o) => o === land || o.startsWith(`${land} (`)) ?? "";
   return JSON.stringify({
     kunde: k.kopf.kunde, projekt: k.kopf.projekt, angebotsnummer: k.kopf.angebotsnummer, bearbeiter: k.kopf.bearbeiter, version: k.version,
     durchlauf_wochen: k.rahmen.durchlauf_wochen || "", wochen_vor_ort: k.rahmen.wochen_vor_ort || "",
+    fahrzeit: fahrzeitKalk(k) || "", einsatzort, land,
     // Mit Hinweis: Stundenabgleich gegen „Angebotskalk“ steht unter der Tabelle (vorbelegung.ts)
     arbeitspakete: hinweis ? { wert: pakete, hinweis, klaeren } : pakete,
     hinweise: k.hinweise.join("\n"),
@@ -49,11 +57,15 @@ function guKalkLesen(files: Record<string, FileInfo>): string {
 /** Phase aus einer Tabellenzelle; unbekannte Angaben zählen als Engineering (steht im Hinweis unter dem Plan) */
 const phaseAus = (s: string): Phase | null => PHASEN.find((p) => p.toLowerCase() === s.trim().toLowerCase()) ?? null;
 
+/** Einfache Fahrzeit laut Kalkulation in Stunden: Anreise (km) ÷ km/h („GD“, sonst 100), auf Minuten gerundet; 0 = keine km */
+const fahrzeitKalk = (k: GuKalk) => (k.rahmen.anreise_km > 0 ? Math.round((k.rahmen.anreise_km / (k.rahmen.kmh > 0 ? k.rahmen.kmh : 100)) * 60) / 60 : 0);
+
 /** GU-Kalkulation unter den hochgeladenen Dateien, sonst undefined */
 const guKalkAus = (files: Record<string, FileInfo>) =>
   Object.values(files).map((f) => f.struktur).find((x): x is GuKalk & FileInfo["struktur"] => x?.art === "gu-kalk");
 
-function terminplan(werte: Werte, files: Record<string, FileInfo>, extern: boolean): string {
+/** Pakete, Einstellungen und Annahmen aus den Feldern – gemeinsam für Terminplan und Sonderaufwände */
+function grundlagen(werte: Werte, files: Record<string, FileInfo>) {
   const tab = tabelleLesen(werte.arbeitspakete);
   const unbekannt: string[] = [];
   const zahl = (s: string | undefined) => { const n = zahlAus(s ?? ""); return Number.isNaN(n) || n < 0 ? 0 : n; };
@@ -78,7 +90,7 @@ function terminplan(werte: Werte, files: Record<string, FileInfo>, extern: boole
   const rueckwaerts = /^r[üu]ckw/i.test(wahl) || automatisch;
   const ort = String(werte.einsatzort ?? "").trim(), stdOrt = zahlAus(String(werte.stunden_vor_ort ?? ""));
   const stunden = (n: number, leer: number) => (Number.isNaN(n) || n <= 0 ? leer : Math.min(n, MAX_STUNDEN));
-  const e: Einstellungen = { projektstart: String(werte.projektstart ?? ""), stundenProTag: stunden(std, 8), stundenVorOrt: stunden(stdOrt, 10), betriebsferien: String(werte.betriebsferien ?? ""),
+  const e: Einstellungen = { projektstart: String(werte.projektstart ?? ""), stundenProTag: stunden(std, TAG_HAUS), stundenVorOrt: stunden(stdOrt, TAG_VOR_ORT), betriebsferien: String(werte.betriebsferien ?? ""),
     richtung: rueckwaerts ? "rückwärts" : "vorwärts", liefertermin: String(werte.liefertermin ?? ""), einsatzort: ort, freiVorOrt: String(werte.frei_vor_ort ?? "") };
   const annahmen = [...ANNAHMEN];
   const zuViel = [std > MAX_STUNDEN ? `im Haus ${std.toLocaleString("de-DE")}` : "", stdOrt > MAX_STUNDEN ? `auf der Baustelle ${stdOrt.toLocaleString("de-DE")}` : ""].filter(Boolean);
@@ -94,7 +106,28 @@ function terminplan(werte: Werte, files: Record<string, FileInfo>, extern: boole
   if (unbekannt.length) annahmen.push(`Unbekannte Phase, als Engineering eingeplant: ${unbekannt.join("; ")}. Erlaubt: ${PHASEN.join(", ")}.`);
   if (pakete.some((p) => p.personen > 1)) annahmen.push("Bei mehreren Personen verkürzt sich die Dauer entsprechend.");
   const k = guKalkAus(files);
-  for (const h of k?.hinweise ?? []) annahmen.push(`Nicht eingeplant – ${h.replace(/ – nicht im Terminplan.*$/, "")}`);
+  // Fahrzeiten der Automatisierung rechnet der Plan selbst (An- und Abreise); die übrigen bleiben Hinweis
+  const aut = new Set((k?.arbeitspakete ?? []).filter((p) => p.gewerk.startsWith("AUT ")).map((p) => p.gewerk.slice(4)));
+  for (const h of k?.hinweise ?? []) {
+    const m = /^(.*): Fahrzeiten: (.*?) – nicht im Terminplan/.exec(h);
+    annahmen.push(m && aut.has(m[1]) ? `Fahrzeiten ${m[1]} laut Kalkulation ${m[2]} – im Plan durch die gerechnete An- und Abreise ersetzt (Seite „Sonderaufwände“).` : `Nicht eingeplant – ${h.replace(/ – nicht im Terminplan.*$/, "")}`);
+  }
+  // Reise: Fahrzeit aus dem Feld, sonst aus der Kalkulation; Sätze aus „GD“, fehlen sie, die der Sonderregeln (Inland)
+  const fzFeld = zahlAus(String(werte.fahrzeit ?? "")), fz = !Number.isNaN(fzFeld) && fzFeld >= 0 ? fzFeld : k ? fahrzeitKalk(k) : 0;
+  const land = k?.rahmen.land.trim() ?? "";
+  const inland = ort ? ort.startsWith("Deutschland") : !land || /^deutschland|^germany/i.test(land);
+  const ueb = k?.rahmen.uebernachtung ?? 0, sp = k?.rahmen.spesen ?? 0;
+  const reise: Reise = { fahrzeit: fz, tagesdauer: e.stundenVorOrt ?? TAG_VOR_ORT, rhythmus: rhythmusFuer(fz, inland),
+    uebernachtung: ueb > 0 ? ueb : SAETZE_INLAND.uebernachtung, spesenVoll: sp > 0 ? sp : SAETZE_INLAND.spesenVoll, spesenTeil: inland || !(sp > 0) ? SAETZE_INLAND.spesenTeil : sp };
+  e.reise = reise;
+  const grund: Grundlage = { ort: ort || "", land, km: k?.rahmen.anreise_km ?? 0, kmh: k?.rahmen.kmh || 100, reise, inland, tagHaus: e.stundenProTag, ausKalk: { uebernachtung: ueb > 0, spesen: sp > 0 } };
+  if (fz <= 0) annahmen.unshift("**Fahrzeit fehlt:** Weder auf der Seite „Projekt“ noch in der Kalkulation („PM - BL“, Anreise in km) steht eine Anreise – Installation und Inbetriebnahme ohne An- und Abreise gerechnet.");
+  else if (!inland && !(sp > 0)) annahmen.push(`Ausland ohne Spesensatz in der Kalkulation („GD“): mit den Inlandssätzen gerechnet – bitte prüfen.`);
+  return { tab, pakete, e, annahmen, rueckwaerts, automatisch, termin, k, grund };
+}
+
+function terminplan(werte: Werte, files: Record<string, FileInfo>, extern: boolean): string {
+  const { pakete, e, annahmen, rueckwaerts, automatisch, termin, k } = grundlagen(werte, files);
   const intern = planen(pakete, e);
   const start = intern.map((v) => v.anfang).sort()[0], ende = intern.find((v) => v.phase === "Meilenstein")!.anfang;
   if (rueckwaerts) {
@@ -165,11 +198,29 @@ function nachLesen(pakete: Paket[], texte: string[], vorRegel: Map<Paket, string
   ];
 }
 
+/** Sonderaufwände: derselbe Plan wie intern, daraus Fahrzeit, Spesen und Übernachtung je Installation und Inbetriebnahme */
+function sonderaufwand(werte: Werte, files: Record<string, FileInfo>): string {
+  const { tab, pakete, e, k, grund } = grundlagen(werte, files);
+  const intern = planen(pakete, e);
+  // Zielzellen über die Fundstelle der Zeile: so bleiben sie richtig, auch wenn Zeilen ergänzt oder umsortiert sind
+  const quelle = new Map(tab.zeilen.map((z) => [(z.zeile ?? "").trim(), (z.quelle ?? "").trim()]));
+  const kalk = new Map((k?.arbeitspakete ?? []).map((p) => [p.quelle, p]));
+  const v: VorOrt[] = intern.filter((x) => x.einsatz).map((x) => {
+    const p = pakete.find((y) => y.zeile === x.zeile && y.vorgang === x.name);
+    return { nr: x.nr, gewerk: x.gewerk, name: x.name, stunden: p?.stunden ?? 0, personen: p?.personen ?? 1, einsatz: x.einsatz!, ziel: kalk.get(quelle.get(x.zeile ?? "") ?? "")?.ziel };
+  });
+  const ohne = pakete.filter((p) => (p.phase === "Installation" || p.phase === "Inbetriebnahme") && p.tage > 0)
+    .map((p) => `${p.gewerk}: ${p.vorgang} steht mit Tagen statt Stunden in der Tabelle – ohne Fahrzeit, Spesen und Übernachtung gerechnet.`);
+  if (grund.reise.fahrzeit > 0 && grund.reise.fahrzeit < UEBERNACHTEN_AB) ohne.push("Pendeln: Die Fahrzeit liegt außerhalb der Arbeitszeit; die Kalkulation bewertet sie als Fahrzeit.");
+  return sonderaufwandMarkdown(v, grund, ohne);
+}
+
 export function funktionAusfuehren(s: Step, werte: Werte, files: Record<string, FileInfo>): string {
   switch (s.funktion) {
     case "gu-kalk-lesen": return guKalkLesen(files);
     case "gu-terminplan-intern": return terminplan(werte, files, false);
     case "gu-terminplan-extern": return terminplan(werte, files, true);
+    case "gu-sonderaufwand": return sonderaufwand(werte, files);
     default: throw new Error(`Der Schritt „${s.name}“ hat keine bekannte Funktion.`);
   }
 }

@@ -76,6 +76,7 @@ const FUNKTION_LABEL: Record<string, string> = {
   "gu-kalk-lesen": "GU-Kalkulation lesen",
   "gu-terminplan-intern": "Terminplan intern rechnen",
   "gu-terminplan-extern": "Terminplan extern rechnen",
+  "gu-sonderaufwand": "Sonderaufwände rechnen",
 };
 
 function StepCard({ b, i, onAktiv }: { b: Builder; i: number; onAktiv: (id: string | null) => void }) {

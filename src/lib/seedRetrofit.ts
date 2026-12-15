@@ -7,6 +7,9 @@
  * für MS Project.
  * Die Tabelle steht allein auf ihrer Seite: Der Hub gibt ihr dann die volle Höhe (Füll-Modus). Kopffelder oder ein
  * Textfeld daneben drücken sie auf wenige Zeilen zusammen – Hinweise stehen deshalb unter den Terminplänen.
+ * Installation und Inbetriebnahme legt der Hub nach den Sonderregeln der Kalkulation auf Tage (An- und Abreise, Pausen,
+ * 10/4-Regel; sonderaufwand.ts) – die Seite „Sonderaufwände“ zeigt Fahrzeit, Spesen und Übernachtung und die Zellen der
+ * Kalkulation, in die sie gehören.
  * Gerechnet wird ohne KI. Danach prüft Copilot den internen Plan („Planprüfung“): Befunde, Vorschläge für die
  * Tabelle, Rückfragen – er rechnet keine Termine. An ihn gehen Kopfdaten, Arbeitspakete und der Plan, keine Preise
  * (die liest gukalk.ts gar nicht); die Weitergabe an Copilot ist intern freigegeben (01.12.2026).
@@ -73,10 +76,11 @@ export function retrofitApp(): App {
         feld("select", { label: "Terminierung", key: "terminierung", optionen: ["Vorwärts ab Projektstart", "Rückwärts vom Liefertermin"], hilfe: "Vorwärts: Der Plan beginnt am Projektstart. Rückwärts: Die Übergabe liegt am Liefertermin, der Hub rechnet den spätesten Projektstart. Leer = rückwärts, wenn nur ein Liefertermin und kein Projektstart angegeben ist, sonst vorwärts." }),
         feld("date", { label: "Projektstart", key: "projektstart", hilfe: "Für „Vorwärts“: Ab diesem Tag wird geplant (Montag bis Freitag). Leer = eine Woche nach heute." }),
         feld("date", { label: "Liefertermin", key: "liefertermin", pflichtWenn: "terminierung=Rückwärts vom Liefertermin", hilfe: "Für „Rückwärts“: An diesem Tag (oder dem Werktag davor) ist die Übergabe. Bei „Vorwärts“ zeigt der Plan, ob die Übergabe ihn hält." }),
-        feld("number", { label: "Stunden je Arbeitstag im Haus", key: "stunden_pro_tag", placeholder: "8", hilfe: "Büro und Werkstatt: reine Arbeitszeit je Person, höchstens 10 (Arbeitszeitgesetz), Pausen kommen dazu. Leer = 8 Stunden." }),
-        feld("number", { label: "Stunden je Arbeitstag auf der Baustelle", key: "stunden_vor_ort", placeholder: "10", hilfe: "Montage, Installation, Inbetriebnahme, Baustellenleitung: reine Arbeitszeit je Person, höchstens 10 (Arbeitszeitgesetz), Pausen kommen dazu. Leer = 10 Stunden." }),
+        feld("number", { label: "Arbeitstag im Haus (Stunden mit Pause)", key: "stunden_pro_tag", placeholder: "7,8", hilfe: "Büro und Werkstatt, je Person, höchstens 10. Die Pause geht ab: 30 Minuten ab 6 Stunden, 45 ab 9. Leer = 7 h 48 min laut Sonderregeln, also 7 h 18 min Arbeit." }),
+        feld("number", { label: "Arbeitstag auf der Baustelle (Stunden mit Pause)", key: "stunden_vor_ort", placeholder: "10", hilfe: "Montage, Installation, Inbetriebnahme, Baustellenleitung, je Person, höchstens 10. Die Pause geht ab: 30 Minuten ab 6 Stunden, 45 ab 9. Leer = 10 h laut Sonderregeln, also 9 h 15 min Arbeit." }),
+        feld("number", { label: "Einfache Fahrzeit ab Leingarten (Stunden)", key: "fahrzeit", aus: "lesen.fahrzeit", hilfe: "Aus der Kalkulation: Anreise in km („PM - BL“) ÷ km/h („GD“). Bis 0,5 h wird täglich gependelt, darüber übernachtet. Daraus rechnet der Hub An- und Abreise, Fahrzeit, Spesen und Übernachtung." }),
         feld("input", { label: "Betriebsferien", key: "betriebsferien", placeholder: "24.12.2026–06.01.2027; 02.08.2027–13.08.2027", hilfe: "Zeiträume, in denen KSCA nicht arbeitet – im Büro und vor Ort. Durch Semikolon getrennt. Feiertage rechnet der Hub selbst heraus." }),
-        feld("select", { label: "Einsatzort", key: "einsatzort", optionen: EINSATZORTE, hilfe: "Land bzw. Bundesland der Baustelle. Vor Ort – Lieferung, Montage, Installation, Inbetriebnahme, Baustellenleitung, Übergabe – gelten seine Feiertage, im Büro und in der Werkstatt die in Baden-Württemberg. Leer = Baden-Württemberg." }),
+        feld("select", { label: "Einsatzort", key: "einsatzort", aus: "lesen.einsatzort", optionen: EINSATZORTE, hilfe: "Land bzw. Bundesland der Baustelle, vorbelegt aus „Ort der Baustelle“ der Kalkulation. Vor Ort – Lieferung, Montage, Installation, Inbetriebnahme, Baustellenleitung, Übergabe – gelten seine Feiertage, im Büro und in der Werkstatt die in Baden-Württemberg. Leer = Baden-Württemberg." }),
         feld("input", { label: "Weitere freie Tage vor Ort", key: "frei_vor_ort", placeholder: "15.08.2027; 24.12.2027–31.12.2027", hilfe: "Tage, an denen beim Kunden nicht gearbeitet werden kann: regionale oder kantonale Feiertage, die die Liste nicht kennt, Werksferien oder Stillstände des Kunden. Durch Semikolon getrennt." }),
       ]),
     ]),
@@ -102,6 +106,7 @@ export function retrofitApp(): App {
     ]),
     seite("Terminplan intern", [block("output", { titel: "Terminplan intern (je Gewerk und Tätigkeit)", quelle: "rt-intern", stil: "card" })]),
     seite("Terminplan extern", [block("output", { titel: "Terminplan extern (je Phase)", quelle: "rt-extern", stil: "card" })]),
+    seite("Sonderaufwände", [block("output", { titel: "Sonderaufwände vor Ort (Fahrzeit, Spesen, Übernachtung)", quelle: "rt-sonder", stil: "card" })]),
     seite("Planprüfung", [block("output", { titel: "Planprüfung (Copilot)", quelle: "rt-pruefen", stil: "card" })]),
   ];
   const funktion = (sid: string, name: string, key: string, f: string, format: "json" | "markdown", eingaben: string) =>
@@ -114,8 +119,9 @@ export function retrofitApp(): App {
     blocks,
     steps: [
       funktion("rt-lesen", "GU-Kalkulation lesen", "lesen", "gu-kalk-lesen", "json", "{{kalkulation}}"),
-      funktion("rt-intern", "Terminplan intern", "intern", "gu-terminplan-intern", "markdown", "{{arbeitspakete}} {{terminierung}} {{projektstart}} {{liefertermin}} {{stunden_pro_tag}} {{betriebsferien}} {{durchlauf_wochen}}"),
-      funktion("rt-extern", "Terminplan extern", "extern", "gu-terminplan-extern", "markdown", "{{arbeitspakete}} {{terminierung}} {{projektstart}} {{liefertermin}} {{stunden_pro_tag}} {{betriebsferien}}"),
+      funktion("rt-intern", "Terminplan intern", "intern", "gu-terminplan-intern", "markdown", "{{arbeitspakete}} {{terminierung}} {{projektstart}} {{liefertermin}} {{stunden_pro_tag}} {{stunden_vor_ort}} {{betriebsferien}} {{einsatzort}} {{frei_vor_ort}} {{fahrzeit}} {{durchlauf_wochen}}"),
+      funktion("rt-extern", "Terminplan extern", "extern", "gu-terminplan-extern", "markdown", "{{arbeitspakete}} {{terminierung}} {{projektstart}} {{liefertermin}} {{stunden_pro_tag}} {{stunden_vor_ort}} {{betriebsferien}} {{einsatzort}} {{frei_vor_ort}} {{fahrzeit}}"),
+      funktion("rt-sonder", "Sonderaufwände", "sonder", "gu-sonderaufwand", "markdown", "{{arbeitspakete}} {{terminierung}} {{projektstart}} {{liefertermin}} {{stunden_pro_tag}} {{stunden_vor_ort}} {{betriebsferien}} {{einsatzort}} {{frei_vor_ort}} {{fahrzeit}}"),
       { id: "rt-pruefen", name: "Planprüfung", key: "pruefung", modell: "complex", format: "markdown", rolle: PRUEFER_ROLLE, prompt: PRUEFER_PROMPT },
     ],
   });

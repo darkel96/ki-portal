@@ -183,7 +183,7 @@ Vorlage „Retrofit-Terminplan (GU-Kalkulation)“ (`src/lib/seedRetrofit.ts`, A
 - Hochladen der GU-Kalkulation (`.xlsm` oder `.xlsx`, ab Version 38.0; Makros laufen nicht). `src/lib/gukalk.ts`
   erkennt sie an den Reitern und liest die Eingaben aus „PM - BL“, „Automatisierung“, „Software“, „Visualisierung“
   und „GU-Zukauf“ über Beschriftungen und Spaltenköpfe, nicht über feste Zellen. Preise und Kostensätze liest er
-  nicht; Fahrzeiten, Wochenend- und Nachtarbeit stehen als Hinweis, nicht im Plan. Projektposten (Projektmanagement,
+  nicht; Wochenend- und Nachtarbeit stehen als Hinweis, nicht im Plan. Projektposten (Projektmanagement,
   CAD, SYSE, SIM, Baustellenleitung, Schulungen) kommen aus der Spalte „Stunden“ in „Angebotskalk“, ohne sie aus den
   Eingabefeldern und Abschnittssummen von „PM - BL“.
 - Stundenabgleich: Jeder Posten in „Angebotskalk“ wird gegen die gelesenen Stunden geprüft, dazu die Summe der
@@ -194,12 +194,12 @@ Vorlage „Retrofit-Terminplan (GU-Kalkulation)“ (`src/lib/seedRetrofit.ts`, A
 - Abgestimmt mit der Fachseite (07.12.2026): Lieferzeiten im GU-Zukauf sind Kalendertage (die Lieferung läuft auch am
   Wochenende und in den Betriebsferien), Montagezeiten Arbeitstage; steht „Wochen“ in der Zelle, zählt eine Woche 7
   bzw. 5 Tage. Installation und „Werkstatt inkl. Ausbildung IBN-Unterstützung auf Baustelle“ (Reiter „Automatisierung“)
-  sind mit 2 Personen vorbelegt, sonst 1 Person zu 8 Stunden. Eine feste Reihenfolge gibt es nicht: Die Regel unten
+  sind mit 2 Personen vorbelegt, sonst 1 Person. Eine feste Reihenfolge gibt es nicht: Die Regel unten
   ist ein Vorschlag: Die Spalte „Beginnt nach“ ist damit vorbelegt und lässt sich je Paket ändern – Klick in die Zelle
   öffnet eine Liste der Vorgänge zum Ankreuzen (Tabellenspalte vom Typ „zeilen“) (Start = ab Projektstart, sonst die
   Zeilen, die vorher fertig sein müssen; ein Kreis wird gemeldet).
 - Prüfseite: Seite „Projekt“ mit Terminierung (vorwärts ab Projektstart oder rückwärts vom Liefertermin), Projektstart,
-  Liefertermin, Stunden je Tag und Betriebsferien; Seite „Arbeitspakete“ mit Zeile, Gewerk, Phase, Vorgang, Stunden,
+  Liefertermin, Arbeitstag im Haus und vor Ort, einfache Fahrzeit, Betriebsferien, Einsatzort und weitere freie Tage; Seite „Arbeitspakete“ mit Zeile, Gewerk, Phase, Vorgang, Stunden,
   Tage, Personen und „Beginnt nach“. Rückwärts sucht der Hub den spätesten Start, bei dem die Übergabe am Liefertermin
   (bzw. am Werktag davor) liegt, und meldet, wenn dieser Start schon vorbei ist. Ohne Wahl rechnet er rückwärts, wenn
   nur ein Liefertermin und kein Projektstart angegeben ist, sonst vorwärts; vorwärts mit Liefertermin steht unter dem
@@ -217,8 +217,22 @@ Vorlage „Retrofit-Terminplan (GU-Kalkulation)“ (`src/lib/seedRetrofit.ts`, A
   Baustellenleitung, Übergabe): Feiertage des Einsatzorts (`src/lib/feiertage.ts` – Bundesländer, Nachbarländer,
   Großbritannien, USA, mit Ostern und Ersatztagen gerechnet) und die „Weiteren freien Tage vor Ort“. MS Project rechnet
   mit seinem eigenen Kalender nach – der Hinweis steht unter dem Plan.
-- Stunden je Arbeitstag getrennt: im Haus (leer = 8) und auf der Baustelle (leer = 10), beide höchstens 10 nach
-  Arbeitszeitgesetz – mehr wird begrenzt und unter dem Plan gemeldet. Gemeint ist reine Arbeitszeit, Pausen kommen dazu.
+- Arbeitstag nach den Sonderregeln der Kalkulation (Fachseite, 15.12.2026): Die Felder sind die Tagesdauer mit Pause,
+  im Haus (leer = 7 h 48 min) und auf der Baustelle (leer = 10 h), höchstens 10 – mehr wird begrenzt und gemeldet.
+  Gerechnet wird mit der Arbeitszeit: Tagesdauer minus Pause (45 min ab 9 h, 30 min ab 6 h), also 7 h 18 min bzw.
+  9 h 15 min.
+- Sonderaufwände (`src/lib/sonderaufwand.ts`, Seite „Sonderaufwände“, nur intern): Installation und Inbetriebnahme mit
+  Stunden legt der Hub je Person auf Tage. Einfache Fahrzeit = Anreise in km („PM - BL“) ÷ km/h („GD“), auf der Seite
+  „Projekt“ vorbelegt. Bis 30 Minuten wird täglich gependelt (ohne Spesen und Übernachtung). Darüber gilt im Inland die
+  Woche: Anreise am ersten, Abreise am letzten Arbeitstag, Fahrt, Arbeit und Pause am Reisetag zusammen höchstens 10 h,
+  keine Anreise für einen einzelnen Tag vor dem Wochenende. Im Ausland gilt die 10/4-Regel: 10 Arbeitstage am Stück,
+  dazwischen über das Wochenende vor Ort, danach 4 Tage frei. Übernachtung und Spesen kommen aus „GD“ (Satz für den Ort der
+  Baustelle; ohne Satz die Sonderregeln: 120 €, 43 €, An- und Abreisetag 22 €). Ergebnis je Vorgang: Fahrzeit in
+  Stunden und Auslösung in Euro, dazu die Zellen der Kalkulation (Reiter „Automatisierung“: „Fahrzeit …“ in Spalte I,
+  „Sonderaufwand (Auslösung Install./IBN)“ in Spalte N) und der Einsatz je Woche. Der Terminplan rechnet mit denselben
+  Einsatztagen. Baustellenleitung und SIM rechnet die Kalkulation in „PM - BL“ selbst.
+- Einsatzort: aus „Ort der Baustelle“ der Kalkulation vorbelegt, wenn das Land in der Liste steht. Für Deutschland bleibt
+  das Feld leer, weil die Kalkulation kein Bundesland nennt.
 - Auswahllisten (`select`) haben bis zu 40 Optionen, Auswahlknöpfe (`radio`) bis zu 20.
 - Regel für die Abhängigkeiten: Geräte (Regalbediengerät, Shuttle, Fördertechnik, EBB, Sorter) werden nach Regal und Stahlbau
   montiert; eine Installation wartet auf Elektrokonstruktion, Werkstatt und die Zukauf-Montagen ihres Gewerks (erkannt

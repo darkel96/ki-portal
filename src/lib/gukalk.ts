@@ -13,6 +13,10 @@
  * sich Zeilen, findet der Leser sie trotzdem. Preise, Kostensätze und Zuschläge liest er nicht – sie stehen nicht im
  * Ergebnis und gehen nicht an die KI.
  *
+ * Für die Sonderaufwände vor Ort (sonderaufwand.ts) liest er zusätzlich: Ort der Baustelle und Anreise in km aus „PM - BL“,
+ * km/h, Übernachtung und Spesen für dieses Land aus „GD“, und je Gewerk in „Automatisierung“ die Zellen „Fahrzeit …“ und
+ * „Sonderaufwand (Auslösung Install./IBN)“, in die die gerechneten Werte gehören (Stunden Spalte I, Auslösung Spalte N).
+ *
  * Projektposten (Projektmanagement, CAD, SYSE, SIM, Baustellenleitung, Schulungen) kommen aus der Spalte „Stunden“ im
  * Reiter „Angebotskalk“ – dort rechnet Excel Eingabefelder, Korrekturen und Formeln von „PM - BL“ schon zusammen. Fehlt
  * die Spalte, gelten die Eingabefelder und Abschnittssummen in „PM - BL“. Alle übrigen Stunden werden anschließend
@@ -36,6 +40,8 @@ export type Arbeitspaket = {
   personen: number;
   /** Fundstelle, z. B. „Automatisierung!I9“ */
   quelle: string;
+  /** Nur vor Ort im Reiter „Automatisierung“: Zellen für Fahrzeit und Auslösung, Fahrzeit laut Kalkulation */
+  ziel?: { fahrzeit?: string; fahrzeitKalk?: number; ausloesung?: string };
 };
 
 /** Ein Posten im Stundenabgleich: Stunden laut „Angebotskalk“ gegen die Stunden, die der Leser gefunden hat */
@@ -45,7 +51,8 @@ export type GuKalk = {
   art: "gu-kalk";
   version: string;
   kopf: { kunde: string; projekt: string; angebotsnummer: string; bearbeiter: string; datum: string };
-  rahmen: { durchlauf_wochen: number; pm_stunden: number; cad_stunden: number; anreise_km: number; wochen_vor_ort: number };
+  /** land: Ort der Baustelle („PM - BL“); kmh, uebernachtung, spesen: aus „GD“ für dieses Land (0 = nicht gefunden) */
+  rahmen: { durchlauf_wochen: number; pm_stunden: number; cad_stunden: number; anreise_km: number; wochen_vor_ort: number; land: string; kmh: number; uebernachtung: number; spesen: number };
   arbeitspakete: Arbeitspaket[];
   /** Was gelesen, aber nicht eingeplant wurde (Fahrzeiten, Wochenend- und Nachtarbeit) und andere Hinweise */
   hinweise: string[];
@@ -171,6 +178,9 @@ const ZU_ZWEIT = /^installation|ibn-unterst/i;
 function automatisierung(b: Blatt | undefined, k: GuKalk, nebenbei: Nebenbei[]) {
   if (!b) return;
   let gewerk = "";
+  // Je Gewerk: Zeilen „Fahrzeit <Rolle>“ und „Sonderaufwand (Auslösung Install./IBN)“ – Ziel der Sonderaufwände
+  const ziele = new Map<string, { fahrzeit: Map<string, { zelle: string; stunden: number }>; install?: string; ibn?: string }>();
+  const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
   b.data.forEach((z, r) => {
     if (text(z?.[7]) === "Zuschlagssatz") {
       const name = text(z?.[3]);
@@ -179,15 +189,32 @@ function automatisierung(b: Blatt | undefined, k: GuKalk, nebenbei: Nebenbei[]) 
       if (gewerk && zusatz) gewerk = `${gewerk} – ${zusatz}`;
       return;
     }
-    if (!gewerk || text(z?.[7]) !== "Lohn") return;
+    if (!gewerk) return;
+    const g = `AUT ${gewerk}`;
+    if (!ziele.has(g)) ziele.set(g, { fahrzeit: new Map() });
+    if (text(z?.[7]) === "Sonderaufwand") {
+      const s = text(z?.[3]);
+      // Betrag in Spalte N „Einzelkosten“ – der Hub liest ihn nicht, er nennt nur die Zelle
+      if (/auslösung install/i.test(s)) ziele.get(g)!.install = zelle(b.sheet, r, 13);
+      else if (/auslösung ibn/i.test(s)) ziele.get(g)!.ibn = zelle(b.sheet, r, 13);
+      return;
+    }
+    if (text(z?.[7]) !== "Lohn") return;
     const rolle = text(z?.[3]);
     const stunden = zahl(z?.[8]);
+    if (/^fahrzeit /i.test(rolle) && !text(z?.[4])) ziele.get(g)!.fahrzeit.set(norm(rolle.replace(/^fahrzeit /i, "")), { zelle: zelle(b.sheet, r, 8), stunden });
     if (stunden <= 0 || /^summe/i.test(rolle)) return;
     const phase = rolleZuPhase(rolle);
     const we = text(z?.[4]);
     if (!phase || we) { nebenbei.push({ gewerk: `AUT ${gewerk}`, rolle, art: !phase ? "Fahrzeiten" : "Wochenendarbeiten", stunden }); return; }
     k.arbeitspakete.push({ gewerk: `AUT ${gewerk}`, vorgang: rolle, phase, stunden, tage: 0, personen: ZU_ZWEIT.test(rolle) ? 2 : 1, quelle: zelle(b.sheet, r, 8) });
   });
+  for (const p of k.arbeitspakete) {
+    const zi = ziele.get(p.gewerk);
+    if (!zi || (p.phase !== "Installation" && p.phase !== "Inbetriebnahme")) continue;
+    const f = zi.fahrzeit.get(norm(p.vorgang));
+    p.ziel = { fahrzeit: f?.zelle, fahrzeitKalk: f?.stunden, ausloesung: p.phase === "Installation" ? zi.install : zi.ibn };
+  }
 }
 
 /** Software und Visualisierung: Blöcke „Kalkulation n“, Stunden in einer Spalte mit Kopf „Stunden“ */
@@ -309,7 +336,7 @@ export function guKalkLesen(blaetter: Blatt[]): GuKalk {
       bearbeiter: rechtsVon(angebot, /^projektant:?$|^vertriebsmitarbeiter:?$/i, 12),
       datum: rechtsVon(angebot, /^datum:?$|^date:?$/i, 6),
     },
-    rahmen: { durchlauf_wochen: 0, pm_stunden: 0, cad_stunden: 0, anreise_km: 0, wochen_vor_ort: 0 },
+    rahmen: { durchlauf_wochen: 0, pm_stunden: 0, cad_stunden: 0, anreise_km: 0, wochen_vor_ort: 0, land: "", kmh: 0, uebernachtung: 0, spesen: 0 },
     arbeitspakete: [],
     hinweise: [],
     abgleich: [],
@@ -318,6 +345,12 @@ export function guKalkLesen(blaetter: Blatt[]): GuKalk {
   const nebenbei: Nebenbei[] = [];
   const posten = angebotsPosten(angebot);
   pmBl(b("PM - BL"), k, posten);
+  // Reise: Land aus „PM - BL“, km/h und die Sätze für dieses Land aus „GD“ (dort per SVERWEIS aus der Länderliste)
+  const gd = b("GD");
+  k.rahmen.land = rechtsVon(b("PM - BL"), /^ort der baustelle:?$|^site location:?$/i, 12);
+  k.rahmen.kmh = zahl(rechtsVon(gd, /^km\/h pkw$|^km\/h car$/i, 60));
+  k.rahmen.uebernachtung = zahl(rechtsVon(gd, /^übernachtung$|^overnight stay$/i, 60));
+  k.rahmen.spesen = zahl(rechtsVon(gd, /^spesen$|^charges\/meal allowance$/i, 60));
   automatisierung(b("Automatisierung"), k, nebenbei);
   kalkulationen(b("Software"), k, nebenbei, "IT-Software");
   kalkulationen(b("Visualisierung"), k, nebenbei, "Visualisierung");
@@ -365,7 +398,7 @@ export function guKalkText(k: GuKalk): string {
   const z = [
     `GU-Kalkulation ${k.version}`.trim(),
     `Kunde: ${k.kopf.kunde || "–"} · Projekt: ${k.kopf.projekt || "–"} · Angebotsnummer: ${k.kopf.angebotsnummer || "–"} · Bearbeiter: ${k.kopf.bearbeiter || "–"}`,
-    `Projektdurchlaufzeit: ${k.rahmen.durchlauf_wochen || "–"} Wochen · Wochen vor Ort: ${k.rahmen.wochen_vor_ort || "–"} · Anreise: ${k.rahmen.anreise_km || "–"} km`,
+    `Projektdurchlaufzeit: ${k.rahmen.durchlauf_wochen || "–"} Wochen · Wochen vor Ort: ${k.rahmen.wochen_vor_ort || "–"} · Ort der Baustelle: ${k.rahmen.land || "–"} · Anreise: ${k.rahmen.anreise_km || "–"} km`,
     "",
     "| Gewerk | Vorgang | Phase | Stunden | Tage | Personen | Quelle |",
     "| --- | --- | --- | ---: | ---: | ---: | --- |",

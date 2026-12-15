@@ -207,7 +207,7 @@ export const StepSchema = z.object({
   key: Key.describe("Ergebnis-Variable, in späteren Prompts {{key}}"),
   art: z.enum(["prompt", "team", "funktion"]).default("prompt").describe('"team" = mehrere Agenten lösen die Aufgabe gemeinsam; "funktion" = eingebaute Funktion ohne KI (nie selbst setzen)'),
   /** Eingebaute Funktion bei art "funktion": rechnet im Hub, ohne KI (siehe funktionen.ts) */
-  funktion: z.enum(["", "gu-kalk-lesen", "gu-terminplan-intern", "gu-terminplan-extern"]).default("").describe("nie selbst setzen"),
+  funktion: z.enum(["", "gu-kalk-lesen", "gu-terminplan-intern", "gu-terminplan-extern", "gu-sonderaufwand"]).default("").describe("nie selbst setzen"),
   rolle: z.string().max(8000).default(""),
   /** ID eines Agenten aus der Agentenbibliothek: seine Rolle und Feinjustierung gelten für diesen Schritt (wirkt in allen Apps) */
   agent: z.string().max(60).default("").describe("nie selbst setzen"),
