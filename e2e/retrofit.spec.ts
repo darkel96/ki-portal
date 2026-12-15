@@ -173,13 +173,16 @@ test("GU-Kalkulation: Leser findet Stunden und Zukaufzeiten, keine Preise; Termi
   expect(r.extern.map((x) => x.name)).toEqual(["Projektleitung", "Baustellenleitung vor Ort", "Engineering und Software", "Fertigung Schaltschränke (Werkstatt)", "Lieferung Zukaufgewerke", "Montage Zukaufgewerke", "Installation vor Ort", "Inbetriebnahme", "Übergabe"]);
   // Gantt: Mermaid zählt das Enddatum nicht mit – das Ende steht einen Tag später, sonst hat ein 1-Tages-Vorgang keinen Balken
   const nachTag = (d: string) => new Date(Date.parse(d) + 86_400_000).toISOString().slice(0, 10);
-  for (const v of r.plan.filter((x) => x.dauer > 0)) expect(r.md).toContain(`:v${v.nr}, ${v.anfang}, ${nachTag(v.ende)}`);
+  for (const v of r.plan.filter((x) => x.dauer > 0)) expect(r.md).toMatch(new RegExp(`:(crit, )?v${v.nr}, ${v.anfang}, ${nachTag(v.ende)}`));
   // Jeder Balken nennt den Aufwand; links ist Platz für den längsten Gewerk-Namen
-  expect(r.md).toMatch(/\n  Elektrokonstruktion \(HW\) \(40 h\) :v\d+/);
-  expect(r.md).toMatch(/\n  Installation \(80 h · 2 Pers\.\) :v\d+/);
-  expect(r.md).toMatch(/\n  Lieferung [^\n]*\(\d+ Kalendertage\) :v\d+/);
-  expect(r.md).toMatch(/%%\{init: \{"gantt": \{"leftPadding": (\d+)\}\}\}%%\ngantt/);
-  expect(Number(/"leftPadding": (\d+)/.exec(r.md)![1])).toBeGreaterThan(75);
+  expect(r.md).toMatch(/\n  Elektrokonstruktion \(HW\) \(40 h\) :(crit, )?v\d+/);
+  expect(r.md).toMatch(/\n  Installation \(80 h · 2 Pers\.\) :(crit, )?v\d+/);
+  expect(r.md).toMatch(/\n  Lieferung [^\n]*\(\d+ Kalendertage\) :(crit, )?v\d+/);
+  expect(r.md).toMatch(/%%\{init: \{.*"gantt":\{"leftPadding":\d+,"fontSize":13.*\}%%\ngantt/);
+  expect(Number(/"leftPadding":(\d+)/.exec(r.md)![1])).toBeGreaterThan(75);
+  // Rot: die Kette, die die Übergabe bestimmt – mit Erklärung über dem Gantt
+  expect(r.md).toMatch(/ :crit, v\d+/);
+  expect(r.md).toContain("\nRot im Gantt: die Vorgänge, die die Übergabe bestimmen.\n");
   // Achse mit festem Abstand, sonst steht bei kurzen Plänen jeder Tag doppelt
   expect(r.md).toMatch(/\n  tickInterval 1(day|week|month)\n/);
   // Extern gilt die Reihenfolge des internen Plans: jede Ausführungsphase nach der ersten hat einen Vorgänger,
@@ -233,7 +236,7 @@ test("Abgestimmt mit der Fachseite: Lieferzeit in Kalendertagen, Reihenfolge je 
     const plan = (werte: Record<string, string>, nach?: Record<string, string>) =>
       funktionAusfuehren(schritt, { projektstart: "2027-01-04", ...werte, arbeitspakete: JSON.stringify({ zeilen: zeilen(nach), zusatz: [] }) }, {}) as string;
     // Vorgangstabelle: Name → [Nr, Dauer, Anfang, Ende, Vorgänger]
-    const iso = (d: string) => d.replace(/^(\d\d)\.(\d\d)\.(\d{4})$/, "$3-$2-$1");   // Tabellen zeigen 29.07.2027
+    const iso = (d: string) => d.replace(/^(?:[A-Z][a-z] )?(\d\d)\.(\d\d)\.(\d{4})$/, "$3-$2-$1");   // Tabellen zeigen 29.07.2027
     const tabelle = (md: string) => Object.fromEntries(md.split("\n").filter((l) => /^\| \d+ \|/.test(l)).map((l) => l.split("|").map((x) => x.trim())).map((c) => [c[2], { nr: c[1], dauer: c[3], anfang: iso(c[4]), ende: iso(c[5]), vor: c[6] }]));
     const regel = plan({}), ferien = plan({ betriebsferien: "11.01.2027–12.01.2027" });
     const geaendert = plan({}, { "4": "1", "5": "0", "3": "9" });
@@ -291,7 +294,7 @@ test("Kalender: Feiertage am Einsatzort, Stunden im Haus und auf der Baustelle, 
       { zeile: "2", gewerk: "AUT FT", phase: "Installation", vorgang: "Installation", stunden: "27", personen: "1", nach: "" },
     ];
     const plan = (werte: Record<string, string>) => funktionAusfuehren(schritt, { projektstart: "2027-12-06", ...werte, arbeitspakete: JSON.stringify({ zeilen, zusatz: [] }) }, {}) as string;
-    const iso = (d: string) => d.replace(/^(\d\d)\.(\d\d)\.(\d{4})$/, "$3-$2-$1");
+    const iso = (d: string) => d.replace(/^(?:[A-Z][a-z] )?(\d\d)\.(\d\d)\.(\d{4})$/, "$3-$2-$1");
     const tabelle = (md: string) => Object.fromEntries(md.split("\n").filter((l) => /^\| \d+ \|/.test(l)).map((l) => l.split("|").map((x) => x.trim())).map((c) => [c[2], { dauer: c[3], anfang: iso(c[4]), ende: iso(c[5]) }]));
     const tage = (ort: string, j: number) => Object.fromEntries(feiertage(ort, j)!);
     const bw = plan({}), at = plan({ einsatzort: "Österreich" }), frei = plan({ frei_vor_ort: "09.12.2027" }), viel = plan({ stunden_pro_tag: "12", stunden_vor_ort: "15" });
@@ -377,7 +380,7 @@ test("Sonderregeln: Fahrzeit laut Kalkulation je Person, Pendeln als Arbeitszeit
   expect(r.getrenntZeilen).toEqual(["Mo–Di / 1 / 12 h / 328 €", "Mi–Do / 1 / 6 h / 164 €"]);
   expect(r.getrennt).toContain("Mit Heimfahrt, weil andere Personenzahl: Nr 1 → 2.");
   // Wochenendarbeit: eigener Vorgang Sa–So; die Leute bleiben Freitag vor Ort (5 Nächte, eine Abreise am Sonntag)
-  expect(r.wePlan).toContain("| 2 | Installation – Wochenende | 2 | 06.03.2027 | 07.03.2027 |");
+  expect(r.wePlan).toContain("| 2 | Installation – Wochenende | 2 | Sa 06.03.2027 | So 07.03.2027 |");
   expect(r.wePlan).toContain("**Wochenendarbeit Sa/So:** Nr 2 Installation braucht 1 Wochenende (06.03.2027–07.03.2027) mit 2 Personen.");
   expect(r.weZeilen).toEqual(["Mo–Fr, bleibt für Nr 2 / 5 / 6 h / 1.588 €", "schon vor Ort (Nr 1), Sa–So / 1 / 6 h / 370 €"]);
 });
@@ -462,16 +465,16 @@ test("Retrofit-Terminplan: Kalkulation hochladen, prüfen, Terminpläne ohne KI,
   await expect(page.getByText(/Terminplan \(intern\)/).first()).toBeVisible();
   await page.getByRole("button", { name: "Alle Ergebnisse" }).first().click();
   await ergebnisse.getByRole("button", { name: /^Terminplan intern/ }).click();
-  await expect(page.getByRole("row", { name: /Elektrokonstruktion \(HW\) 6 04.01.2027 12.01.2027/ })).toBeVisible();   // 40 h ÷ 7 h 18 min
+  await expect(page.getByRole("row", { name: /Elektrokonstruktion \(HW\) 6 Mo 04.01.2027 Di 12.01.2027/ })).toBeVisible();   // 40 h ÷ 7 h 18 min
   // 200 km ÷ 100 km/h = 2 h Fahrt: 40 h je Person in der Woche Mo–Fr (7 h 30 min, 3 × 9 h 15 min, Abreise 4 h 45 min)
-  await expect(page.getByRole("row", { name: /Installation 5 25.01.2027 29.01.2027/ })).toBeVisible();   // Montage endet Do 21.01.: keine Anreise für Freitag allein
+  await expect(page.getByRole("row", { name: /Installation 5 Mo 25.01.2027 Fr 29.01.2027/ })).toBeVisible();   // Montage endet Do 21.01.: keine Anreise für Freitag allein
   await expect(page.getByRole("row", { name: /^Werkstatt 20 16 / })).toBeVisible();                    // Stundenabgleich unter dem Plan
   await expect(page.getByRole("row", { name: /Eigenleistung gesamt 604 600 .*Azubi-Faktor/ })).toBeVisible();
   // Die Vorbelegung ist die Regel: keine Meldung „geändert“ oder „nicht übernommen“
   await expect(page.getByText(/Reihenfolge auf der Prüfseite geändert|„Beginnt nach“ nicht übernommen/)).toHaveCount(0);
   await page.getByRole("button", { name: "Alle Ergebnisse" }).click();
   await ergebnisse.getByRole("button", { name: /^Terminplan extern/ }).click();
-  await expect(page.getByRole("row", { name: /Lieferung Zukaufgewerke 7 08.01.2027/ })).toBeVisible();   // nach CAD: 16 h ÷ 7 h 18 min = 3 Tage
+  await expect(page.getByRole("row", { name: /Lieferung Zukaufgewerke 7 Fr 08.01.2027/ })).toBeVisible();   // nach CAD: 16 h ÷ 7 h 18 min = 3 Tage
   // Sonderaufwände: Fahrzeit, Spesen und Übernachtung je Person × 2 Personen, mit den Zellen der Kalkulation
   await page.getByRole("button", { name: "Alle Ergebnisse" }).click();
   await ergebnisse.getByRole("button", { name: /^Sonderaufwände/ }).click();
