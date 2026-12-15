@@ -73,7 +73,7 @@ test("MS Project: Vorgangstabelle erkennen, MSPDI mit Sammelvorgängen, Vorgäng
   expect(r.datum).toEqual(["2027-03-15", "2027-03-15", "2027-03-05", null]);
 });
 
-test("MS Project: Ergebnis mit Vorgangstabelle bietet die XML im Download-Menü an", async ({ page }, info) => {
+test("MS Project: Ergebnis mit Vorgangstabelle hat einen eigenen Knopf für die XML", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "einmal reicht");
   await kiNachbau(page, PLAN);
   const app = {
@@ -89,9 +89,10 @@ test("MS Project: Ergebnis mit Vorgangstabelle bietet die XML im Download-Menü 
   // Ergebnis-Kachel öffnen: dort stehen die Download-Knöpfe
   await page.getByRole("button", { name: "Plan" }).click({ timeout: 15_000 });
   await expect(page.getByText("Software-Migration S5 → S7").first()).toBeVisible();
-  await page.getByRole("button", { name: /Als Datei herunterladen|Anderes Format/ }).first().click();
-  await expect(page.getByText("Terminplan (4 Vorgänge)")).toBeVisible();
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "MS Project (.xml)" }).click()]);
+  // Sichtbar neben „Kopieren“, nicht im Menü
+  const knopf = page.getByRole("button", { name: "MS Project (4 Vorgänge)" });
+  await expect(knopf).toBeVisible();
+  const [download] = await Promise.all([page.waitForEvent("download"), knopf.click()]);
   expect(download.suggestedFilename()).toBe("Retrofit_Terminplan.xml");
   const inhalt = readFileSync(await download.path(), "utf8");
   expect(inhalt).toContain('<Project xmlns="http://schemas.microsoft.com/project">');
