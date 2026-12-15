@@ -305,7 +305,7 @@ const ANDERS: [RegExp, (gewerk: string, vorgang: string) => boolean][] = [
   [/^IT- ?Inbetriebnahme$/i, (g, v) => /^IT-Software/i.test(g) && /^IT-IBN\b/i.test(v)],
 ];
 const gleich = (a: string, b: string) => a.toLowerCase().replace(/\s+/g, " ").trim() === b.toLowerCase().replace(/\s+/g, " ").trim();
-const AZUBI = "Azubi-Faktor der Kalkulation – im Plan zählen die eingetragenen Stunden.";
+const AZUBI = "Azubi-Faktor der Kalkulation";
 
 function abgleichen(k: GuKalk, posten: Posten[], nebenbei: Nebenbei[]) {
   const alle = [...k.arbeitspakete.map((p) => ({ g: p.gewerk, v: p.vorgang, h: p.stunden })),
@@ -390,10 +390,12 @@ export function stundenabgleich(k: Pick<GuKalk, "abgleich" | "stunden">): string
   const gesamt = !k.stunden.kalkulation ? [] : [`| **Eigenleistung gesamt** | **${zf(k.stunden.kalkulation)}** | **${zf(k.stunden.gelesen)}** | ${
     Math.abs(k.stunden.kalkulation - k.stunden.gelesen) < 0.5 ? "✓" : Math.abs(rest(k)) < 0.5 ? `${diff(k.stunden.kalkulation, k.stunden.gelesen)} – nur der Azubi-Faktor der Werkstatt`
       : `${diff(k.stunden.kalkulation, k.stunden.gelesen)} – davon ${zf(Math.abs(rest(k)))} h ohne bekannten Grund, bitte prüfen`} |`];
-  return ["**Stundenabgleich mit der Kalkulation** (Reiter „Angebotskalk“)", "",
+  // Nur Abweichungen – was stimmt, braucht keine Zeile
+  const ab = k.abgleich.filter((a) => a.hinweis);
+  return [`**Stundenabgleich mit der Kalkulation** (Reiter „Angebotskalk“${ab.length < k.abgleich.length ? `; ${k.abgleich.length - ab.length} Posten stimmen und fehlen hier` : ""})`, "",
     "| Posten | Kalkulation (h) | gelesen (h) | Ergebnis |", "| --- | ---: | ---: | --- |",
-    ...k.abgleich.map((a) => `| ${a.posten.replace(/\|/g, "/")} | ${zf(a.kalkulation)} | ${zf(a.gelesen)} | ${a.hinweis ? `${diff(a.kalkulation, a.gelesen)} – ${a.hinweis}` : "✓"} |`),
-    ...gesamt, "", "Gesamt mit Fahrzeiten, Wochenend- und Nachtarbeit."].join("\n");
+    ...ab.map((a) => `| ${a.posten.replace(/\|/g, "/")} | ${zf(a.kalkulation)} | ${zf(a.gelesen)} | ${a.hinweis ? `${diff(a.kalkulation, a.gelesen)} – ${a.hinweis}` : "✓"} |`),
+    ...gesamt].join("\n");
 }
 
 /** Kurzer Hinweis für die Tabelle auf der Prüfseite; klaeren, wenn Stunden ohne bekannten Grund fehlen */
