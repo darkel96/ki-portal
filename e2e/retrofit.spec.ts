@@ -227,7 +227,8 @@ test("Abgestimmt mit der Fachseite: Lieferzeit in Kalendertagen, Reihenfolge je 
     const plan = (werte: Record<string, string>, nach?: Record<string, string>) =>
       funktionAusfuehren(schritt, { projektstart: "2027-01-04", ...werte, arbeitspakete: JSON.stringify({ zeilen: zeilen(nach), zusatz: [] }) }, {}) as string;
     // Vorgangstabelle: Name → [Nr, Dauer, Anfang, Ende, Vorgänger]
-    const tabelle = (md: string) => Object.fromEntries(md.split("\n").filter((l) => /^\| \d+ \|/.test(l)).map((l) => l.split("|").map((x) => x.trim())).map((c) => [c[2], { nr: c[1], dauer: c[3], anfang: c[4], ende: c[5], vor: c[6] }]));
+    const iso = (d: string) => d.replace(/^(\d\d)\.(\d\d)\.(\d{4})$/, "$3-$2-$1");   // Tabellen zeigen 29.07.2027
+    const tabelle = (md: string) => Object.fromEntries(md.split("\n").filter((l) => /^\| \d+ \|/.test(l)).map((l) => l.split("|").map((x) => x.trim())).map((c) => [c[2], { nr: c[1], dauer: c[3], anfang: iso(c[4]), ende: iso(c[5]), vor: c[6] }]));
     const regel = plan({}), ferien = plan({ betriebsferien: "11.01.2027–12.01.2027" });
     const geaendert = plan({}, { "4": "1", "5": "0", "3": "9" });
     const rueck = plan({ terminierung: "Rückwärts vom Liefertermin", liefertermin: "2027-03-06" });
@@ -256,11 +257,11 @@ test("Abgestimmt mit der Fachseite: Lieferzeit in Kalendertagen, Reihenfolge je 
   // Rückwärts: Liefertermin Samstag 06.03. → spätestens Freitag 05.03. Mit 10 Kalendertagen Lieferzeit kommt die Lieferung
   // nie an einem Dienstag an, eine Übergabe am Freitag ist so nicht erreichbar: der späteste erreichbare Tag ist Donnerstag 04.03.
   expect(r.rueckTab["Übergabe"]).toMatchObject({ anfang: "2027-03-04" });
-  expect(r.rueck).toMatch(/Rückwärts geplant: Übergabe 2027-03-04 \(Liefertermin 2027-03-06\), spätester Projektstart 2027-0[12]-\d\d\./);
+  expect(r.rueck).toMatch(/Rückwärts geplant: Übergabe 04\.03\.2027 \(Liefertermin 06\.03\.2027\), spätester Projektstart \d\d\.0[12]\.2027\./);
   // Ohne Wahl: nur Liefertermin → rückwärts (mit Begründung); mit Projektstart → vorwärts, geprüft gegen den Liefertermin
-  expect(r.nurTermin).toMatch(/Rückwärts geplant: Übergabe 2027-03-04 .*automatisch rückwärts, weil nur ein Liefertermin/);
-  expect(r.vorLuft).toMatch(/Vorwärts geplant: Übergabe 2027-01-\d\d, \d+ Werktage vor dem Liefertermin 2027-03-06\./);
-  expect(r.vorUeber).toMatch(/\*\*Liefertermin überschritten:\*\* Vorwärts ab 2027-01-04 gerechnet, liegt die Übergabe am 2027-01-\d\d – \d+ Werktage nach dem Liefertermin 2027-01-20\./);
+  expect(r.nurTermin).toMatch(/Rückwärts geplant: Übergabe 04\.03\.2027 .*automatisch rückwärts, weil nur ein Liefertermin/);
+  expect(r.vorLuft).toMatch(/Vorwärts geplant: Übergabe \d\d\.01\.2027, \d+ Werktage vor dem Liefertermin 06\.03\.2027\./);
+  expect(r.vorUeber).toMatch(/\*\*Liefertermin überschritten:\*\* Vorwärts ab 04\.01\.2027 gerechnet, liegt die Übergabe am \d\d\.01\.2027 – \d+ Werktage nach dem Liefertermin 20\.01\.2027\./);
   // Regel als Unterpunkte unter der Überschrift zur Reihenfolge
   expect(r.vorLuft).toMatch(/vorbelegt nach dieser Regel:\n  - Engineering startet zum Projektstart/);
   const start = Object.values(r.rueckTab).map((v) => v.anfang).sort()[0];
@@ -284,7 +285,8 @@ test("Kalender: Feiertage am Einsatzort, Stunden im Haus und auf der Baustelle, 
       { zeile: "2", gewerk: "AUT FT", phase: "Installation", vorgang: "Installation", stunden: "27", personen: "1", nach: "" },
     ];
     const plan = (werte: Record<string, string>) => funktionAusfuehren(schritt, { projektstart: "2027-12-06", ...werte, arbeitspakete: JSON.stringify({ zeilen, zusatz: [] }) }, {}) as string;
-    const tabelle = (md: string) => Object.fromEntries(md.split("\n").filter((l) => /^\| \d+ \|/.test(l)).map((l) => l.split("|").map((x) => x.trim())).map((c) => [c[2], { dauer: c[3], anfang: c[4], ende: c[5] }]));
+    const iso = (d: string) => d.replace(/^(\d\d)\.(\d\d)\.(\d{4})$/, "$3-$2-$1");
+    const tabelle = (md: string) => Object.fromEntries(md.split("\n").filter((l) => /^\| \d+ \|/.test(l)).map((l) => l.split("|").map((x) => x.trim())).map((c) => [c[2], { dauer: c[3], anfang: iso(c[4]), ende: iso(c[5]) }]));
     const tage = (ort: string, j: number) => Object.fromEntries(feiertage(ort, j)!);
     const bw = plan({}), at = plan({ einsatzort: "Österreich" }), frei = plan({ frei_vor_ort: "09.12.2027" }), viel = plan({ stunden_pro_tag: "12", stunden_vor_ort: "15" });
     return {
@@ -336,19 +338,33 @@ test("Sonderregeln: Fahrzeit laut Kalkulation je Person, Pendeln als Arbeitszeit
     const zeile = (md: string) => md.split("\n").find((l) => /^\| 1 \|/.test(l))!.split("|").map((x) => x.trim());
     const reise = (fz: number, rhythmus: "pendeln" | "woche") => ({ fahrzeit: fz, tagesdauer: 10, rhythmus, inland: true, uebernachtung: 120, spesenVoll: 43, spesenTeil: 22 });
     const tage = (fz: number, rhythmus: "pendeln" | "woche") => einsatzPlanen(kalender({}), Date.UTC(2027, 2, 1), 40, reise(fz, rhythmus)).tage.map((d) => `${d.art}|${d.arbeit}|${d.fahrt}|${d.pause}`);
-    return { km: zeile(lauf("", "2")), kalk: zeile(lauf("120", "2")), kalkText: lauf("120", "2"), ohneKm: lauf("120", ""), pendeln: tage(0.5, "pendeln"), woche: tage(2, "woche") };
+    // Installation, danach IBN-Unterstützung der Werkstatt: gleiche Personenzahl → bleiben vor Ort, sonst Heimfahrt dazwischen
+    const folge = (p2: string) => funktionAusfuehren(schritt, { projektstart: "2027-03-01", fahrzeit: "3", arbeitspakete: JSON.stringify({ zeilen: [
+      { zeile: "1", gewerk: "AUT FT", phase: "Installation", vorgang: "Installation", stunden: "16", personen: "2", nach: "Start" },
+      { zeile: "2", gewerk: "AUT FT", phase: "Inbetriebnahme", vorgang: "Werkstatt IBN-Unterstützung", stunden: "8", personen: p2, nach: "1" }], zusatz: [] }) }, {}) as string;
+    const zeilen = (md: string) => md.split("\n").filter((l) => /^\| [12] \|/.test(l)).map((l) => l.split("|").map((x) => x.trim()).slice(7, 12).join(" / "));
+    return { km: zeile(lauf("", "2")), kalk: zeile(lauf("120", "2")), kalkText: lauf("120", "2"), ohneKm: lauf("120", ""), pendeln: tage(0.5, "pendeln"), woche: tage(2, "woche"),
+      zusammen: folge("2"), zusammenZeilen: zeilen(folge("2")), getrennt: folge("1"), getrenntZeilen: zeilen(folge("1")) };
   });
-  // Spalten: Nr, Gewerk, Vorgang, Personen, Stunden, vor Ort, Arbeitstage, Fahrten, einfache Fahrt, Nächte, Fahrzeit (h)
-  expect(r.km.slice(7, 12)).toEqual(["14", "3", "2 h (Entfernung)", "11", "36"]);
+  // Spalten: Nr, Vorgang, Gewerk, Pers., Std., vor Ort, Tage, Fahrten (einfach je Person), Nächte, Fahrzeit
+  expect(r.km.slice(7, 11)).toEqual(["14", "6 × 2 h", "11", "36 h"]);
   // 120 h laut Kalkulation ÷ 3 Personen = 40 h je Person: 4 Fahrten zu 5 h – die Inbetriebnahme dauert länger
-  expect(r.kalk.slice(7, 12)).toEqual(["17", "4", "5 h (Kalkulation)", "13", "120"]);
-  expect(r.kalkText).toContain("**Fahrzeit prüfen – Nr 1 Inbetriebnahme:** Laut Kalkulation 120 h, das sind bei 4 Fahrten je Person 5 h einfach; aus der Entfernung 2 h.");
+  expect(r.kalk.slice(7, 11)).toEqual(["17", "8 × 5 h (Kalk.)", "13", "120 h"]);
+  expect(r.kalkText).toMatch(/^> \*\*Bitte prüfen\*\*$/m);
+  expect(r.kalkText).toContain("**Fahrzeit prüfen – Nr 1 Inbetriebnahme:** Laut Kalkulation 120 h, das sind bei 8 einfachen Fahrten je Person 5 h je Fahrt; aus der Entfernung 2 h.");
   expect(r.ohneKm).toContain("Entfernung unbekannt");
   expect(r.ohneKm).not.toContain("Einfache Fahrzeit fehlt");
   // Pendeln 2 × 30 min ist Arbeitszeit: 9 h vor Ort (Fahrt + Arbeit = 10 h, 45 min Pause)
   expect(r.pendeln[0]).toBe("Pendeln|9|1|0.75");
   // Reisetag: 2 h Fahrt + 8 h Arbeit = 10 h, Pause dazu; dazwischen 9 h 15 min
   expect(r.woche.slice(0, 2)).toEqual(["Anreise|8|2|0.75", "vor Ort|9.25|0|0.75"]);
+  // Zusammengelegt: Installation nur Anreise (2 Nächte, Di voller Spesensatz), IBN-Unterstützung nur Abreise – eine Heimfahrt weniger
+  expect(r.zusammenZeilen).toEqual(["2 / 1 × 3 h / 2 / 6 h / 610 €", "1 / 1 × 3 h / 0 / 6 h / 44 €"]);
+  expect(r.zusammen).toContain("Zusammengelegt: Nr 1 → Nr 2 – dieselben 2 Personen bleiben vor Ort, keine Heimfahrt dazwischen.");
+  expect(r.zusammen).toContain("schon vor Ort (von Nr 1); Abreise 03.03.: 3 h Fahrt, 4 h Arbeit");
+  // Andere Personenzahl: getrennt, mit Heimfahrt – und so gemeldet
+  expect(r.getrenntZeilen).toEqual(["2 / 2 × 3 h / 1 / 12 h / 328 €", "2 / 2 × 3 h / 1 / 6 h / 164 €"]);
+  expect(r.getrennt).toContain("Getrennt gerechnet: Nr 1 → Nr 2 folgen direkt aufeinander, aber mit anderer Personenzahl");
 });
 
 test("Funktionsschritte überstehen Speichern und Laden (sanitize)", async ({ page }, info) => {
@@ -431,9 +447,9 @@ test("Retrofit-Terminplan: Kalkulation hochladen, prüfen, Terminpläne ohne KI,
   await expect(page.getByText(/Terminplan \(intern\)/).first()).toBeVisible();
   await page.getByRole("button", { name: "Alle Ergebnisse" }).first().click();
   await ergebnisse.getByRole("button", { name: /^Terminplan intern/ }).click();
-  await expect(page.getByRole("row", { name: /Elektrokonstruktion \(HW\) 6 2027-01-04 2027-01-12/ })).toBeVisible();   // 40 h ÷ 7 h 18 min
+  await expect(page.getByRole("row", { name: /Elektrokonstruktion \(HW\) 6 04.01.2027 12.01.2027/ })).toBeVisible();   // 40 h ÷ 7 h 18 min
   // 200 km ÷ 100 km/h = 2 h Fahrt: 40 h je Person in der Woche Mo–Fr (7 h 30 min, 3 × 9 h 15 min, Abreise 4 h 45 min)
-  await expect(page.getByRole("row", { name: /Installation \(durch KSCA Leingarten Mitarbeiter\) 5 2027-01-25 2027-01-29/ })).toBeVisible();   // Montage endet Do 21.01.: keine Anreise für Freitag allein
+  await expect(page.getByRole("row", { name: /Installation \(durch KSCA Leingarten Mitarbeiter\) 5 25.01.2027 29.01.2027/ })).toBeVisible();   // Montage endet Do 21.01.: keine Anreise für Freitag allein
   await expect(page.getByText(/Fahrzeiten 110- FT- Paletten laut Kalkulation 10 h – im Plan als An- und Abreise eingerechnet, verteilt auf die Personen/)).toBeVisible();
   await expect(page.getByRole("row", { name: /^Werkstatt 20 16 / })).toBeVisible();                    // Stundenabgleich unter dem Plan
   await expect(page.getByRole("row", { name: /Eigenleistung gesamt 604 600 .*Azubi-Faktor/ })).toBeVisible();
@@ -441,7 +457,7 @@ test("Retrofit-Terminplan: Kalkulation hochladen, prüfen, Terminpläne ohne KI,
   await expect(page.getByText(/Reihenfolge auf der Prüfseite geändert|„Beginnt nach“ nicht übernommen/)).toHaveCount(0);
   await page.getByRole("button", { name: "Alle Ergebnisse" }).click();
   await ergebnisse.getByRole("button", { name: /^Terminplan extern/ }).click();
-  await expect(page.getByRole("row", { name: /Lieferung Zukaufgewerke 7 2027-01-08/ })).toBeVisible();   // nach CAD: 16 h ÷ 7 h 18 min = 3 Tage
+  await expect(page.getByRole("row", { name: /Lieferung Zukaufgewerke 7 08.01.2027/ })).toBeVisible();   // nach CAD: 16 h ÷ 7 h 18 min = 3 Tage
   // Sonderaufwände: Fahrzeit, Spesen und Übernachtung je Person × 2 Personen, mit den Zellen der Kalkulation
   await page.getByRole("button", { name: "Alle Ergebnisse" }).click();
   await ergebnisse.getByRole("button", { name: /^Sonderaufwände/ }).click();

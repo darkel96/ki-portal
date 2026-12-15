@@ -19,9 +19,9 @@ import type { Step } from "./schema";
 import type { FileInfo } from "./request";
 import type { Werte } from "./runner";
 import { PHASEN, abgleichKurz, stundenabgleich, type GuKalk, type Phase } from "./gukalk";
-import { ANNAHMEN, BEGLEITEND, TAG, regelZeilen, alsMarkdown, bestimmendeKette, betriebsferienAus, datumAus, iso, kalenderFuer, planWochen, planen, zusammenfassen, type Einstellungen, type Paket } from "./guterminplan";
+import { ANNAHMEN, BEGLEITEND, TAG, de, regelZeilen, alsMarkdown, bestimmendeKette, betriebsferienAus, datumAus, iso, kalenderFuer, planWochen, planen, zusammenfassen, type Einstellungen, type Paket } from "./guterminplan";
 import { EINSATZORTE } from "./feiertage";
-import { SAETZE_INLAND, TAG_HAUS, TAG_VOR_ORT, UEBERNACHTEN_AB, rhythmusFuer, sonderaufwandMarkdown, type Grundlage, type Reise, type VorOrt } from "./sonderaufwand";
+import { SAETZE_INLAND, TAG_HAUS, TAG_VOR_ORT, rhythmusFuer, sonderaufwandMarkdown, type Grundlage, type Reise, type VorOrt } from "./sonderaufwand";
 
 /** Höchstens 10 Stunden Arbeitszeit am Tag (Arbeitszeitgesetz § 3) */
 const MAX_STUNDEN = 10;
@@ -134,14 +134,14 @@ function terminplan(werte: Werte, files: Record<string, FileInfo>, extern: boole
   if (rueckwaerts) {
     const heute = new Date().toISOString().slice(0, 10), warum = automatisch ? " (automatisch rückwärts, weil nur ein Liefertermin und kein Projektstart angegeben ist)" : "";
     annahmen.unshift(start < heute
-      ? `**Liefertermin so nicht zu halten:** Rückwärts vom Liefertermin ${iso(termin!)} gerechnet, müsste das Projekt am ${start} begonnen haben${warum}.`
-      : `Rückwärts geplant: Übergabe ${ende} (Liefertermin ${iso(termin!)}), spätester Projektstart ${start}${warum}.`);
+      ? `**Liefertermin so nicht zu halten:** Rückwärts vom Liefertermin ${de(iso(termin!))} gerechnet, müsste das Projekt am ${de(start)} begonnen haben${warum}.`
+      : `Rückwärts geplant: Übergabe ${de(ende)} (Liefertermin ${de(iso(termin!))}), spätester Projektstart ${de(start)}${warum}.`);
   } else if (termin !== null) {
     // Vorwärts mit Liefertermin: hält die Übergabe ihn?
     const kal = kalenderFuer(e).ort, ziel = kal.werktagBis(termin), ue = Date.parse(ende);   // Übergabe vor Ort
     annahmen.unshift(ue > ziel
-      ? `**Liefertermin überschritten:** Vorwärts ab ${start} gerechnet, liegt die Übergabe am ${ende} – ${kal.werktage(ziel + TAG, ue)} Werktage nach dem Liefertermin ${iso(termin)}.`
-      : `Vorwärts geplant: Übergabe ${ende}, ${kal.werktage(ue + TAG, ziel)} Werktage vor dem Liefertermin ${iso(termin)}.`);
+      ? `**Liefertermin überschritten:** Vorwärts ab ${de(start)} gerechnet, liegt die Übergabe am ${de(ende)} – ${kal.werktage(ziel + TAG, ue)} Werktage nach dem Liefertermin ${de(iso(termin))}.`
+      : `Vorwärts geplant: Übergabe ${de(ende)}, ${kal.werktage(ue + TAG, ziel)} Werktage vor dem Liefertermin ${de(iso(termin))}.`);
   }
   // Baustellenleitung: Zeit vor Ort laut Kalkulation (Tage = Wochen × 5) gegen die Zeit vor Ort im Plan
   for (const p of pakete.filter((x) => x.phase === "Baustellenleitung" && x.tage > 0)) {
@@ -153,7 +153,7 @@ function terminplan(werte: Werte, files: Record<string, FileInfo>, extern: boole
   // Durchlaufzeit laut Kalkulation gegen den Plan; ist er länger, die Kette nennen, die die Übergabe bestimmt
   const soll = zahlAus(String(werte.durchlauf_wochen ?? "")), ist = planWochen(intern);
   if (!Number.isNaN(soll) && soll > 0) {
-    const kette = bestimmendeKette(intern).filter((v) => v.dauer > 0).map((v) => `${v.name} (Nr ${v.nr}, ${v.dauer} Tage, bis ${v.ende})`);
+    const kette = bestimmendeKette(intern).filter((v) => v.dauer > 0).map((v) => `${v.name} (Nr ${v.nr}, ${v.dauer} Tage, bis ${de(v.ende)})`);
     const z = (n: number) => n.toLocaleString("de-DE", { maximumFractionDigits: 1 });
     annahmen.unshift(ist > soll + 0.5
       ? `**Durchlaufzeit überschritten:** Der Plan braucht ${z(ist)} Wochen, die Kalkulation sieht ${z(soll)} vor (${z(ist - soll)} Wochen mehr). Die Übergabe bestimmt: ${kette.join(" → ") || "–"}.`
@@ -212,7 +212,6 @@ function sonderaufwand(werte: Werte, files: Record<string, FileInfo>): string {
   });
   const ohne = pakete.filter((p) => (p.phase === "Installation" || p.phase === "Inbetriebnahme") && p.tage > 0)
     .map((p) => `${p.gewerk}: ${p.vorgang} steht mit Tagen statt Stunden in der Tabelle – ohne Fahrzeit, Spesen und Übernachtung gerechnet.`);
-  if (grund.reise.fahrzeit > 0 && grund.reise.fahrzeit < UEBERNACHTEN_AB) ohne.push("Pendeln: Die Fahrzeit liegt außerhalb der Arbeitszeit; die Kalkulation bewertet sie als Fahrzeit.");
   return sonderaufwandMarkdown(v, grund, ohne);
 }
 

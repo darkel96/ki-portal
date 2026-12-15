@@ -46,7 +46,7 @@ const AVI = ["var(--a0i)", "var(--a2i)", "var(--a1i)", "var(--a6i)", "var(--a4i)
 /** Ergebnis als fertige Datei herunterladen: die eingestellte bzw. gewünschte Datei als Hauptknopf, alle anderen im Menü. */
 export function DateiKnoepfe({ app, text, titel, haupt, roh, vorlage, kompakt }: { app: App; text: string; titel: string; haupt: DateiArt | null; roh: { name: string; endung: string }; vorlage?: string; /** Sammelleiste: kurze Beschriftung, Ergebnisname für Screenreader */ kompakt?: string }) {
   const [baut, setBaut] = useState<DateiArt | null>(null);
-  // Hat das Ergebnis eine Vorgangstabelle, bietet das Menü zusätzlich eine Datei für MS Project an
+  // Hat das Ergebnis eine Vorgangstabelle, gibt es einen eigenen Knopf für MS Project – nicht versteckt im Menü
   const vorgaenge = vorgaengeAus(text).length;
   const laden = async (art: DateiArt) => {
     setBaut(art);
@@ -66,6 +66,12 @@ export function DateiKnoepfe({ app, text, titel, haupt, roh, vorlage, kompakt }:
           <Download aria-hidden="true" />{baut === haupt ? `${DATEI_ART[haupt].label} wird erstellt\u00a0…` : kompakt ? DATEI_ART[haupt].label : `${DATEI_ART[haupt].label} herunterladen`}
         </Button>
       )}
+      {vorgaenge > 0 && (
+        <Button size="sm" variant="outline" className="rounded-full" disabled={!!baut} aria-label={kompakt ? `${kompakt}: MS Project herunterladen` : undefined}
+          onClick={() => void saveFile(dateiName(`${app.name} ${titel}`, "xlsx").replace(/\.xlsx$/, ".xml"), msProjectXml(vorgaengeAus(text), { titel: `${app.name} – ${titel}` }), "application/xml")}>
+          <Download aria-hidden="true" />{kompakt ? "MS Project" : `MS Project (${vorgaenge} Vorgänge)`}
+        </Button>
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button size="sm" variant="outline" className="rounded-full" disabled={!!baut} aria-label={kompakt && !(baut && baut !== haupt) ? `${kompakt}: ${haupt ? "anderes Format" : "als Datei herunterladen"}` : undefined}>
@@ -75,11 +81,6 @@ export function DateiKnoepfe({ app, text, titel, haupt, roh, vorlage, kompakt }:
         <DropdownMenuContent align="start">
           <DropdownMenuLabel>Fertige Datei</DropdownMenuLabel>
           {DATEI_ARTEN.map((a) => <DropdownMenuItem key={a} onSelect={() => void laden(a)}>{DATEI_ART[a].label} (.{DATEI_ART[a].endung})</DropdownMenuItem>)}
-          {vorgaenge > 0 && <>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel>Terminplan ({vorgaenge} Vorgänge)</DropdownMenuLabel>
-            <DropdownMenuItem onSelect={() => void saveFile(dateiName(`${app.name} ${titel}`, "xlsx").replace(/\.xlsx$/, ".xml"), msProjectXml(vorgaengeAus(text), { titel: `${app.name} – ${titel}` }), "application/xml")}>MS Project (.xml)</DropdownMenuItem>
-          </>}
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => void saveFile(`${roh.name}.${roh.endung}`, text)}>Original (.{roh.endung})</DropdownMenuItem>
         </DropdownMenuContent>

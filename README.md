@@ -165,7 +165,7 @@ einer Kalkulation, und daneben Spalten zum Eintragen, etwa Stunden je Gewerk.
 
 ### Terminplan für MS Project
 
-Enthält ein Ergebnis eine Vorgangstabelle, bietet das Download-Menü zusätzlich **MS Project (.xml)** an. Die Datei
+Enthält ein Ergebnis eine Vorgangstabelle, steht neben „Kopieren“ ein eigener Knopf **MS Project** (.xml). Die Datei
 erzeugt der Hub selbst im Microsoft-Project-XML-Format (MSPDI), die KI schreibt kein XML. MS Project öffnet sie über
 Datei → Öffnen → Dateityp „XML-Format“.
 
@@ -235,6 +235,14 @@ Vorlage „Retrofit-Terminplan (GU-Kalkulation)“ (`src/lib/seedRetrofit.ts`, A
   Stunden und Auslösung in Euro, dazu die Zellen der Kalkulation (Reiter „Automatisierung“: „Fahrzeit …“ in Spalte I,
   „Sonderaufwand (Auslösung Install./IBN)“ in Spalte N) und der Einsatz je Woche. Der Terminplan rechnet mit denselben
   Einsatztagen. Baustellenleitung und SIM rechnet die Kalkulation in „PM - BL“ selbst.
+- Folgt ein Einsatz vor Ort am nächsten Arbeitstag auf einen anderen desselben Teams (je Bereich AUT, IT-Software,
+  Visualisierung: Installation und Werkstatt bzw. IBN-Unterstützung ein Team, Inbetriebnahme eines), bleiben die Leute
+  dort – nur bei gleicher Personenzahl, sonst wird getrennt mit Heimfahrt gerechnet und das steht auf der Seite.
+  Im Ausland auch über das Wochenende, solange die 10/4-Regel keine Pause verlangt.
+- Darstellung: Daten in Tabellen und Texten deutsch (29.07.2027), im Gantt intern ISO. Oben steht eine Zeile mit den
+  Eckdaten (Projektstart · Übergabe · Wochen bzw. Fahrzeit · Auslösung), darunter der Kasten „Bitte prüfen“ mit
+  allem, was der Planer entscheiden oder von Hand eintragen muss; die übrigen Annahmen und „So ist gerechnet“ stehen
+  am Ende.
 - Einsatzort: aus „Ort der Baustelle“ der Kalkulation vorbelegt, wenn das Land in der Liste steht. Für Deutschland bleibt
   das Feld leer, weil die Kalkulation kein Bundesland nennt.
 - Auswahllisten (`select`) haben bis zu 40 Optionen, Auswahlknöpfe (`radio`) bis zu 20.

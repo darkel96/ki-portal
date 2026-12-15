@@ -17,6 +17,10 @@
  * - Fahrzeit laut Kalkulation (Spalte „Fahrzeit (h)“ der Arbeitspakete) geht vor: je Person = Fahrzeit ÷ Personen, verteilt
  *   auf die Reisetage (einsatzMitFahrzeit). Ohne sie rechnet der Hub aus Entfernung ÷ km/h.
  *
+ * - Folgt ein Einsatz direkt auf einen anderen desselben Teams (gleiche Personenzahl, z. B. Installation → IBN-Unterstützung
+ *   der Werkstatt), bleiben die Leute vor Ort: keine Abreise am Ende des ersten, keine Anreise am Anfang des zweiten
+ *   (bleibenVorOrt, Einsatz.weiter/von). Mit anderer Personenzahl wird getrennt gerechnet – mit Heimfahrt, also sicher.
+ *
  * einsatzPlanen() legt die Stunden eines Vorgangs je Person auf Tage – der Terminplan nimmt daraus das Ende, die Seite
  * „Sonderaufwände“ Fahrzeit, Nächte und Spesen. Die Sätze (Übernachtung, Spesen je Land, km/h) kommen aus der Kalkulation.
  */
@@ -52,7 +56,11 @@ export type EinsatzTag = { t: number; datum: string; art: TagArt; dauer: number;
 export type Einsatz = {
   tage: EinsatzTag[]; frei: [string, string][]; ende: number; arbeitstage: number;
   /** fahrten: Hin- und Rückfahrten (beim Pendeln je Tag); tFahrt: einfache Fahrt; ausKalk: Fahrzeit laut Kalkulation verteilt */
-  fahrten: number; tFahrt: number; ausKalk: boolean; reisen: number; naechte: number; fahrzeit: number; spesen: number; uebernachtung: number; arbeit: number };
+  fahrten: number; tFahrt: number; ausKalk: boolean; reisen: number;
+  /** serie: Arbeitstage am Stück zuletzt (10/4-Regel); zehnter: letzte Abreise wegen der 10/4-Regel */
+  serie: number; zehnter: boolean;
+  /** Kennung und Verknüpfung zusammengelegter Einsätze (vom Terminplan gesetzt); getrennt: direkt davor, aber andere Personenzahl */
+  id?: number; weiter?: number; von?: number; getrennt?: number; naechte: number; fahrzeit: number; spesen: number; uebernachtung: number; arbeit: number };
 
 type Kal = { istWerktag: (t: number) => boolean; werktagAb: (t: number) => number };
 
@@ -60,7 +68,9 @@ type Kal = { istWerktag: (t: number) => boolean; werktagAb: (t: number) => numbe
 export const rhythmusFuer = (fahrzeit: number, inland: boolean): Reise["rhythmus"] => (fahrzeit < UEBERNACHTEN_AB - EPS ? "pendeln" : inland ? "woche" : "zehnVier");
 
 /** Legt `stunden` (je Person) ab dem Tag t1 auf Arbeitstage vor Ort – mit Pausen, Reisetagen und der 10/4-Regel */
-export function einsatzPlanen(kal: Kal, t1: number, stunden: number, r: Reise): Einsatz {
+export type Start = { vorOrt: boolean; serie: number };
+
+export function einsatzPlanen(kal: Kal, t1: number, stunden: number, r: Reise, start?: Start): Einsatz {
   const tage: EinsatzTag[] = [], frei: [string, string][] = [];
   const voll = arbeitszeit(r.tagesdauer);
   // dauer: Zeit vor Ort mit Pause; die Pause richtet sich nach Arbeit und Fahrt zusammen
@@ -70,7 +80,9 @@ export function einsatzPlanen(kal: Kal, t1: number, stunden: number, r: Reise): 
   };
   // Kalendertage bis zum nächsten Arbeitstag: 1 = morgen
   const abstand = (t: number) => { let n = 1; while (!kal.istWerktag(t + n * TAG) && n < 60) n++; return n; };
-  let rest = Math.max(0, stunden), t = kal.werktagAb(t1), vorOrt = false, serie = 0;
+  // Mit Start vor Ort (zusammengelegt) zählen auch die freien Tage bis zum ersten Arbeitstag
+  let rest = Math.max(0, stunden), t = start?.vorOrt ? t1 : kal.werktagAb(t1), vorOrt = start?.vorOrt ?? false, serie = start?.serie ?? 0;
+  let serieEnde = serie, zehnterEnde = false;
   for (let schutz = 0; rest > EPS && schutz < 5000; schutz++) {
     if (!kal.istWerktag(t)) {
       // Ausland: über das Wochenende vor Ort – Nacht und voller Spesensatz
@@ -98,7 +110,7 @@ export function einsatzPlanen(kal: Kal, t1: number, stunden: number, r: Reise): 
     if (!ab && rest <= k + EPS) a = Math.min(k, Math.max(rest - kap(1), rest / 2));
     const art: TagArt = an && ab ? "An- und Abreise" : an ? "Anreise" : ab ? "Abreise" : "vor Ort";
     tag(t, art, a, r.fahrzeit * reisen(ab), an || ab ? r.spesenTeil : r.spesenVoll, !ab);
-    rest -= a; serie++; vorOrt = !ab;
+    rest -= a; serie++; vorOrt = !ab; serieEnde = serie; zehnterEnde = zehnter;
     if (ab) serie = r.rhythmus === "zehnVier" && !zehnter ? serie : 0;
     if (zehnter && rest > EPS) { frei.push([iso(t + TAG), iso(t + 4 * TAG)]); t += 5 * TAG; serie = 0; }
     else t += TAG;
@@ -109,7 +121,7 @@ export function einsatzPlanen(kal: Kal, t1: number, stunden: number, r: Reise): 
   const reisen = tage.filter((x) => x.art === "Anreise" || x.art === "An- und Abreise").length;
   return {
     tage, frei, ende: arbeit.length ? arbeit.at(-1)!.t : kal.werktagAb(t1), arbeitstage: arbeit.length,
-    fahrten: r.rhythmus === "pendeln" ? arbeit.length : reisen, tFahrt: r.fahrzeit, ausKalk: false, reisen,
+    fahrten: r.rhythmus === "pendeln" ? arbeit.length : reisen, tFahrt: r.fahrzeit, ausKalk: false, reisen, serie: serieEnde, zehnter: zehnterEnde,
     naechte, fahrzeit: summe((x) => x.fahrt), spesen: summe((x) => x.spesen), uebernachtung: naechte * r.uebernachtung, arbeit: summe((x) => x.arbeit),
   };
 }
@@ -120,22 +132,45 @@ export function einsatzPlanen(kal: Kal, t1: number, stunden: number, r: Reise): 
  * stimmt. Den Rhythmus bestimmt die Entfernung; ist sie unbekannt, die verteilte Fahrzeit. Ohne Fahrzeit laut
  * Kalkulation rechnet der Einsatz mit der einfachen Fahrt aus der Entfernung.
  */
-export function einsatzMitFahrzeit(kal: Kal, t1: number, stunden: number, r: Reise, fahrzeit?: number): Einsatz {
-  if (!(fahrzeit && fahrzeit > 0)) return einsatzPlanen(kal, t1, stunden, r);
+export function einsatzMitFahrzeit(kal: Kal, t1: number, stunden: number, r: Reise, fahrzeit?: number, start?: Start): Einsatz {
+  if (!(fahrzeit && fahrzeit > 0)) return einsatzPlanen(kal, t1, stunden, r, start);
   const fuer = (t: number): Reise => ({ ...r, fahrzeit: t, rhythmus: r.fahrzeit > 0 ? r.rhythmus : rhythmusFuer(t, r.inland) });
   // Erster Schätzwert: Fahrten aus der Entfernung, ohne sie eine je Woche
-  let n = r.fahrzeit > 0 ? einsatzPlanen(kal, t1, stunden, r).fahrten : Math.max(1, Math.ceil(stunden / 40));
+  let n = r.fahrzeit > 0 ? einsatzPlanen(kal, t1, stunden, r, start).fahrten : Math.max(1, Math.ceil(stunden / 40));
   const versucht = new Set<number>();
-  let e = einsatzPlanen(kal, t1, stunden, r);
+  let e = einsatzPlanen(kal, t1, stunden, r, start);
   for (let i = 0; i < 12; i++) {
     // Höchstens 9 h je Fahrt: sonst bliebe am Reisetag keine Arbeit und der Einsatz käme nie zum Ende
     const t = Math.min(9, fahrzeit / (2 * Math.max(1, n)));
-    e = { ...einsatzPlanen(kal, t1, stunden, fuer(t)), ausKalk: true };
+    e = { ...einsatzPlanen(kal, t1, stunden, fuer(t), start), ausKalk: true };
     if (e.fahrten === n || versucht.has(e.fahrten)) break;
     versucht.add(n);
     n = e.fahrten;
   }
   return e;
+}
+
+/** Kann ein Einsatz, der am Tag t1 beginnt, an q anschließen – ohne Heimfahrt dazwischen? */
+export function kannAnschliessen(q: Einsatz, t1: number, r: Reise): boolean {
+  const letzter = q.tage.at(-1);
+  if (r.rhythmus === "pendeln" || !letzter || (letzter.art !== "Abreise" && letzter.art !== "An- und Abreise")) return false;
+  const luecke = Math.round((t1 - letzter.t) / TAG);
+  // Inland: am nächsten Tag weiter; Ausland: auch über das Wochenende, solange die 10/4-Regel keine Pause verlangt
+  return r.rhythmus === "woche" ? luecke === 1 : luecke >= 1 && luecke <= 3 && !q.zehnter;
+}
+
+/** Die Leute bleiben nach dem letzten Tag von q vor Ort: keine Abreise, eine Nacht mehr, voller Spesensatz */
+export function bleibenVorOrt(q: Einsatz, r: Reise) {
+  const d = q.tage.at(-1)!;
+  d.art = d.art === "An- und Abreise" ? "Anreise" : "vor Ort";
+  d.fahrt = Math.max(0, d.fahrt - q.tFahrt);
+  d.spesen = d.art === "Anreise" ? r.spesenTeil : r.spesenVoll;
+  d.nacht = true;
+  d.pause = d.arbeit > EPS ? pause(d.arbeit + d.fahrt) : 0;
+  d.dauer = d.arbeit > EPS ? d.arbeit + d.pause : 0;
+  const summe = (f: (x: EinsatzTag) => number) => q.tage.reduce((s, x) => s + f(x), 0);
+  q.naechte = q.tage.filter((x) => x.nacht).length;
+  q.fahrzeit = summe((x) => x.fahrt); q.spesen = summe((x) => x.spesen); q.uebernachtung = q.naechte * r.uebernachtung;
 }
 
 /** 9.25 → „9 h 15 min“ */
@@ -157,34 +192,29 @@ const RHYTHMUS: Record<Reise["rhythmus"], string> = {
   zehnVier: "im Ausland nach der 10/4-Regel: 10 Arbeitstage am Stück vor Ort, über das Wochenende dort (Nacht und voller Spesensatz), danach 4 Tage frei und neue Anreise.",
 };
 
-/** Seite „Sonderaufwände“: Übersicht, Werte für die Kalkulation, Einsatz je Woche, Hinweise */
+/** Seite „Sonderaufwände“: Summe, Bitte prüfen, Werte für die Kalkulation, je Vorgang, Einsatz je Woche, Rechenweg */
 export function sonderaufwandMarkdown(v: VorOrt[], g: Grundlage, ohne: string[]): string {
   const r = g.reise;
-  const eingaben = [
-    `- Ort der Baustelle: ${g.land ? `${g.land} (laut Kalkulation)` : g.ort ? g.ort : "nicht angegeben (Deutschland angenommen)"}${g.land && g.ort ? ` – Feiertage vor Ort: ${g.ort}` : ""}${g.inland ? "" : " – Ausland"}.`,
-    r.fahrzeit > 0
-      ? `- Einfache Fahrzeit ab Leingarten: ${hm(r.fahrzeit)}${g.km > 0 && g.kmh > 0 ? ` (${zf(g.km, 0)} km ÷ ${zf(g.kmh, 0)} km/h laut „PM - BL“ und „GD“)` : ""} – ${RHYTHMUS[r.rhythmus]}`
-      : v.some((x) => x.einsatz.ausKalk)
-        ? "- Entfernung unbekannt (in „PM - BL“ keine Anreise in km): Fahrzeit nur aus der Spalte „Fahrzeit (h)“ der Arbeitspakete."
-        : "- **Einfache Fahrzeit fehlt:** In der Kalkulation steht weder in „PM - BL“ eine Anreise in km noch bei den Arbeitspaketen eine Fahrzeit – ohne sie rechnet der Hub keine Fahrzeit, Spesen und Übernachtung. Bitte eintragen und neu hochladen.",
-    "- Fahrzeit laut Kalkulation geht vor: je Person = Fahrzeit ÷ Personen, verteilt auf die Hin- und Rückfahrten; ohne sie aus der Entfernung.",
-    `- Arbeitstag vor Ort ${hm(r.tagesdauer)}, davon ${hm(pause(r.tagesdauer))} Pause – ${hm(arbeitszeit(r.tagesdauer))} Arbeit; an Reisetagen und beim Pendeln Fahrt und Arbeit zusammen höchstens 10 h, die Pause richtet sich nach beidem; im Haus ${hm(g.tagHaus)}, davon ${hm(pause(g.tagHaus))} Pause – ${hm(arbeitszeit(g.tagHaus))} Arbeit.`,
-    ...(r.rhythmus !== "pendeln" ? [
-      `- Übernachtung ${eur(r.uebernachtung)} je Nacht${g.ausKalk.uebernachtung ? " (laut Kalkulation, Reiter „GD“)" : " (Sonderregeln – die Kalkulation liefert keinen Satz)"}; Spesen ${eur(r.spesenVoll)} je vollem Tag${g.ausKalk.spesen ? " (laut Kalkulation)" : " (Sonderregeln)"}, ${eur(r.spesenTeil)} am An- und Abreisetag${!g.inland && g.ausKalk.spesen ? " – die Kalkulation kennt je Land nur einen Satz, er gilt hier auch für An- und Abreisetage" : ""}.`,
-    ] : []),
-    "- Je Person gerechnet und mit der Zahl der Personen malgenommen. Fahrzeit in Stunden – die Kalkulation bewertet sie mit ihren Stundensätzen.",
-  ];
-  if (!v.length) return ["## Sonderaufwände vor Ort", "", "Keine Installation oder Inbetriebnahme mit Stunden in den Arbeitspaketen – keine Sonderaufwände.", "", "**Grundlage**", ...eingaben].join("\n");
-
+  const nr = new Map(v.map((x) => [x.einsatz.id, x.nr]));
   const p = (x: VorOrt, f: (e: Einsatz) => number) => f(x.einsatz) * x.personen;
-  const uebersicht = [
-    "| Nr | Gewerk | Vorgang | Personen | Stunden | vor Ort | Arbeitstage | Fahrten | einfache Fahrt | Nächte | Fahrzeit (h) | Spesen | Übernachtung | Auslösung |",
-    "| ---: | --- | --- | ---: | ---: | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |",
-    ...v.map((x) => `| ${x.nr} | ${x.gewerk} | ${x.name} | ${x.personen} | ${zf(x.stunden)} | ${kurz(x.einsatz.tage[0]?.datum ?? "")}–${kurz(iso(x.einsatz.ende))} | ${x.einsatz.arbeitstage} | ${x.einsatz.fahrten} | ${x.einsatz.tFahrt > 0 ? `${hm(x.einsatz.tFahrt)} (${x.einsatz.ausKalk ? "Kalkulation" : "Entfernung"})` : "–"} | ${x.einsatz.naechte} | ${zf(p(x, (e) => e.fahrzeit), 2)} | ${eur(p(x, (e) => e.spesen))} | ${eur(p(x, (e) => e.uebernachtung))} | ${eur(p(x, (e) => e.spesen + e.uebernachtung))} |`),
-    `| | **Summe** | | | **${zf(v.reduce((s, x) => s + x.stunden, 0))}** | | | | | | **${zf(v.reduce((s, x) => s + p(x, (e) => e.fahrzeit), 0), 2)}** | **${eur(v.reduce((s, x) => s + p(x, (e) => e.spesen), 0))}** | **${eur(v.reduce((s, x) => s + p(x, (e) => e.uebernachtung), 0))}** | **${eur(v.reduce((s, x) => s + p(x, (e) => e.spesen + e.uebernachtung), 0))}** |`,
-  ];
+  // Einfache Fahrten je Person (Hin- und Rückfahrt zählen einzeln)
+  const einfach = (e: Einsatz) => (e.tFahrt > 0 ? Math.round(e.fahrzeit / e.tFahrt) : 0);
+  const summe = (f: (e: Einsatz) => number) => v.reduce((s, x) => s + p(x, f), 0);
 
-  // Werte für die Kalkulation: je Zielzelle summiert (z. B. Inbetriebnahme und IBN-Unterstützung der Werkstatt → Auslösung IBN)
+  // Rechenweg – kurz, am Ende der Seite
+  const rechenweg = [
+    `- Ort der Baustelle: ${g.land ? `${g.land} (laut Kalkulation)` : g.ort ? g.ort : "nicht angegeben, Deutschland angenommen"}${g.land && g.ort ? `, Feiertage: ${g.ort}` : ""}${g.inland ? "" : " – Ausland"}.`,
+    r.fahrzeit > 0 ? `- Einfache Fahrzeit ab Leingarten: ${hm(r.fahrzeit)}${g.km > 0 && g.kmh > 0 ? ` (${zf(g.km, 0)} km ÷ ${zf(g.kmh, 0)} km/h laut „PM - BL“ und „GD“)` : ""} – ${RHYTHMUS[r.rhythmus]}`
+      : "- Entfernung unbekannt (in „PM - BL“ keine Anreise in km): Fahrzeit nur aus der Spalte „Fahrzeit (h)“ der Arbeitspakete.",
+    "- Fahrzeit laut Kalkulation geht vor: je Person = Fahrzeit ÷ Personen, verteilt auf die Hin- und Rückfahrten; ohne sie aus der Entfernung.",
+    `- Arbeitstag vor Ort ${hm(r.tagesdauer)} mit ${hm(pause(r.tagesdauer))} Pause = ${hm(arbeitszeit(r.tagesdauer))} Arbeit. An Reisetagen und beim Pendeln: Fahrt + Arbeit höchstens 10 h, Pause dazu.`,
+    ...(r.rhythmus !== "pendeln" ? [`- Übernachtung ${eur(r.uebernachtung)} je Nacht, Spesen ${eur(r.spesenVoll)} je vollem Tag, ${eur(r.spesenTeil)} am An- und Abreisetag${g.ausKalk.uebernachtung && g.ausKalk.spesen ? " (Sätze laut „GD“)" : " (Sonderregeln – die Kalkulation liefert keinen Satz)"}.`] : []),
+    "- Folgt ein Einsatz direkt auf einen anderen desselben Teams mit gleicher Personenzahl, bleiben die Leute vor Ort.",
+    "- Baustellenleitung und SIM rechnet die Kalkulation in „PM - BL“ selbst.",
+  ];
+  if (!v.length) return ["## Sonderaufwände vor Ort", "", "Keine Installation oder Inbetriebnahme mit Stunden – keine Sonderaufwände.", "", "### So ist gerechnet", ...rechenweg].join("\n");
+
+  // Werte für die Kalkulation: je Zielzelle summiert (Inbetriebnahme und IBN-Unterstützung der Werkstatt → Auslösung IBN)
   const zellen = new Map<string, { zelle: string; was: string; wert: number; einheit: "h" | "€"; heute?: number }>();
   const offen: string[] = [];
   for (const x of v) {
@@ -192,18 +222,44 @@ export function sonderaufwandMarkdown(v: VorOrt[], g: Grundlage, ohne: string[])
     if (x.ziel?.fahrzeit) {
       const z = zellen.get(x.ziel.fahrzeit) ?? { zelle: x.ziel.fahrzeit, was: `${x.gewerk}: Fahrzeit ${x.name}`, wert: 0, einheit: "h" as const, heute: x.ziel.fahrzeitKalk };
       z.wert += fz; zellen.set(z.zelle, z);
-    } else if (fz > 0) offen.push(`${x.gewerk}: Fahrzeit ${x.name} ${zf(fz, 2)} h`);
+    } else if (fz > 0) offen.push(`Fahrzeit ${x.name} (${x.gewerk}) ${zf(fz, 2)} h`);
     if (x.ziel?.ausloesung) {
       const z = zellen.get(x.ziel.ausloesung) ?? { zelle: x.ziel.ausloesung, was: `${x.gewerk}: Sonderaufwand (Auslösung ${/installation/i.test(x.name) ? "Install." : "IBN"})`, wert: 0, einheit: "€" as const };
       z.wert += au; zellen.set(z.zelle, z);
-    } else if (au > 0) offen.push(`${x.gewerk}: Auslösung ${x.name} ${eur(au)}`);
+    } else if (au > 0) offen.push(`Auslösung ${x.name} (${x.gewerk}) ${eur(au)}`);
   }
+
+  // Bitte prüfen: alles, was der Planer entscheiden oder von Hand eintragen muss
+  const abweichend = v.filter((x) => x.einsatz.ausKalk && r.fahrzeit > 0 && Math.abs(x.einsatz.tFahrt - r.fahrzeit) > Math.max(0.25, r.fahrzeit / 4))
+    .map((x) => `**Fahrzeit prüfen – Nr ${x.nr} ${x.name}:** Laut Kalkulation ${zf(x.fahrzeitTabelle ?? 0, 2)} h, das sind bei ${einfach(x.einsatz)} einfachen Fahrten je Person ${hm(x.einsatz.tFahrt)} je Fahrt; aus der Entfernung ${hm(r.fahrzeit)}. Gerechnet ist mit der Kalkulation.`);
+  const pruefen = [
+    ...(r.fahrzeit > 0 || v.some((x) => x.einsatz.ausKalk) ? [] : ["**Fahrzeit fehlt:** Weder eine Anreise in km („PM - BL“) noch eine Fahrzeit bei den Arbeitspaketen – ohne sie keine Fahrzeit, Spesen und Übernachtung. Bitte eintragen und neu hochladen."]),
+    ...abweichend,
+    ...(r.fahrzeit >= MAX_REISETAG / 2 && r.rhythmus !== "pendeln" ? [`**Lange Anreise:** Bei ${hm(r.fahrzeit)} einfacher Fahrt bleiben am Reisetag nur ${hm(Math.max(0, MAX_REISETAG - r.fahrzeit))} für die Arbeit${r.fahrzeit >= MAX_REISETAG ? " – gar keine; Flug oder Zwischenübernachtung prüfen" : ""}.`] : []),
+    ...(offen.length ? [`**Ohne Zielzeile in der Kalkulation – von Hand eintragen:** ${offen.join("; ")}.`] : []),
+    ...ohne.map((h) => `**${h.replace(/:/, ":**")}`.replace(/^\*\*([^*]*)$/, "$1")),
+  ];
+  const kasten = pruefen.length ? ["> **Bitte prüfen**", ">", ...pruefen.map((h) => `> - ${h}`), ""] : [];
+
   const kalk = zellen.size ? [
-    "**In die Kalkulation übernehmen** (Reiter „Automatisierung“: Fahrzeit in Stunden in Spalte I, Auslösung als Einzelkosten in Spalte N)", "",
-    "| Zelle | Zeile | Wert | heute in der Kalkulation |", "| --- | --- | ---: | ---: |",
-    ...[...zellen.values()].map((z) => `| ${z.zelle} | ${z.was} | ${z.einheit === "h" ? `${zf(z.wert, 2)} h` : eur(z.wert)} | ${z.einheit === "h" ? `${zf(z.heute ?? 0, 2)} h` : "–"} |`),
-    ...(offen.length ? ["", `Ohne Zielzeile in „Automatisierung“ (im Reiter des Gewerks eintragen): ${offen.join("; ")}.`] : []),
-  ] : offen.length ? [`**Ohne Zielzeile in „Automatisierung“** (im Reiter des Gewerks eintragen): ${offen.join("; ")}.`] : [];
+    "### In die Kalkulation übernehmen", "",
+    "Reiter „Automatisierung“: Fahrzeit in Stunden in Spalte I, Auslösung als Einzelkosten in Spalte N.", "",
+    "| Zelle | Zeile | Wert | bisher |", "| --- | --- | ---: | ---: |",
+    ...[...zellen.values()].map((z) => `| ${z.zelle} | ${z.was} | ${z.einheit === "h" ? `${zf(z.wert, 2)} h` : eur(z.wert)} | ${z.einheit === "h" ? `${zf(z.heute ?? 0, 2)} h` : "–"} |`), "",
+  ] : [];
+
+  const fahrt = (e: Einsatz) => (einfach(e) > 0 ? `${einfach(e)} × ${hm(e.tFahrt)}${e.ausKalk ? " (Kalk.)" : ""}` : "–");
+  const jeVorgang = [
+    "### Je Vorgang", "",
+    "| Nr | Vorgang | Gewerk | Pers. | Std. | vor Ort | Tage | Fahrten | Nächte | Fahrzeit | Auslösung |",
+    "| ---: | --- | --- | ---: | ---: | --- | ---: | --- | ---: | ---: | ---: |",
+    ...v.map((x) => `| ${x.nr} | ${x.name} | ${x.gewerk} | ${x.personen} | ${zf(x.stunden)} | ${kurz(x.einsatz.tage.find((d) => d.art !== "frei vor Ort")?.datum ?? "")}\u2060–\u2060${kurz(iso(x.einsatz.ende))} | ${x.einsatz.arbeitstage} | ${fahrt(x.einsatz)} | ${x.einsatz.naechte} | ${zf(p(x, (e) => e.fahrzeit), 2)} h | ${eur(p(x, (e) => e.spesen + e.uebernachtung))} |`),
+    `| | **Summe** | | | **${zf(v.reduce((s, x) => s + x.stunden, 0))}** | | | | | **${zf(summe((e) => e.fahrzeit), 2)} h** | **${eur(summe((e) => e.spesen + e.uebernachtung))}** |`, "",
+    "Tage: Arbeitstage vor Ort. Fahrten: einfache Fahrten je Person × Dauer. Nächte je Person. Fahrzeit und Auslösung (Spesen + Übernachtung) für alle Personen zusammen.",
+    ...v.filter((x) => x.einsatz.weiter !== undefined).map((x) => `Zusammengelegt: Nr ${x.nr} → Nr ${nr.get(x.einsatz.weiter)} – dieselben ${x.personen === 1 ? "Person bleibt" : `${x.personen} Personen bleiben`} vor Ort, keine Heimfahrt dazwischen.`),
+    ...v.filter((x) => x.einsatz.getrennt !== undefined).map((x) => `Getrennt gerechnet: Nr ${nr.get(x.einsatz.getrennt)} → Nr ${x.nr} folgen direkt aufeinander, aber mit anderer Personenzahl – mit Heimfahrt dazwischen.`),
+    "",
+  ];
 
   // Einsatz je Person und Woche: nachvollziehbar, ohne jeden Tag einzeln aufzuführen
   const wochen = v.flatMap((x) => {
@@ -212,29 +268,23 @@ export function sonderaufwandMarkdown(v: VorOrt[], g: Grundlage, ohne: string[])
       const mo = iso(d.t - ((new Date(d.t).getUTCDay() + 6) % 7) * TAG);
       gruppen.set(mo, [...(gruppen.get(mo) ?? []), d]);
     }
-    const reisetag = (d?: EinsatzTag) => (d && d.art !== "vor Ort" && d.art !== "Pendeln" ? `${d.art} ${kurz(d.datum)}: ${hm(d.fahrt)} Fahrt, ${hm(d.arbeit)} Arbeit` : "");
-    const zeilen = [...gruppen.values()].map((w) => {
+    const reisetag = (d?: EinsatzTag) => (d ? `${d.art} ${kurz(d.datum)}: ${hm(d.fahrt)} Fahrt, ${hm(d.arbeit)} Arbeit` : "");
+    const zeilen = [...gruppen.values()].map((w, i, alle) => {
       const s = (f: (d: EinsatzTag) => number) => w.reduce((a, d) => a + f(d), 0);
-      const reise = [reisetag(w.find((d) => d.art === "Anreise" || d.art === "An- und Abreise")), reisetag(w.find((d) => d.art === "Abreise"))].filter(Boolean).join("; ");
-      return `| ${kurz(w[0].datum)}–${kurz(w.at(-1)!.datum)} | ${w.filter((d) => d.art !== "frei vor Ort").length} | ${hm(s((d) => d.arbeit))} | ${hm(s((d) => d.fahrt))} | ${w.filter((d) => d.nacht).length} | ${eur(s((d) => d.spesen))} | ${reise || (w[0].art === "Pendeln" ? "täglich hin und zurück" : "–")} |`;
+      const reise = [reisetag(w.find((d) => d.art === "Anreise" || d.art === "An- und Abreise")), reisetag(w.find((d) => d.art === "Abreise"))].filter(Boolean);
+      if (i === 0 && x.einsatz.von !== undefined) reise.unshift(`schon vor Ort (von Nr ${nr.get(x.einsatz.von)})`);
+      if (i === alle.length - 1 && x.einsatz.weiter !== undefined) reise.push(`bleibt vor Ort (weiter mit Nr ${nr.get(x.einsatz.weiter)})`);
+      const arbeitstage = w.filter((d) => d.art !== "frei vor Ort");
+      return `| ${kurz(arbeitstage[0]?.datum ?? w[0].datum)}–${kurz((arbeitstage.at(-1) ?? w.at(-1)!).datum)} | ${arbeitstage.length} | ${hm(s((d) => d.arbeit))} | ${hm(s((d) => d.fahrt))} | ${w.filter((d) => d.nacht).length} | ${eur(s((d) => d.spesen))} | ${reise.join("; ") || (w[0].art === "Pendeln" ? "täglich hin und zurück" : "–")} |`;
     });
     const frei = x.einsatz.frei.length ? [`10/4-Regel – frei: ${x.einsatz.frei.map(([a, b]) => `${kurz(a)}–${kurz(b)}`).join(", ")}.`, ""] : [];
-    return [`**Nr ${x.nr} – ${x.gewerk}: ${x.name}** (je Person, ${x.personen} ${x.personen === 1 ? "Person" : "Personen"})`, "",
-      "| Tage | Arbeitstage | Arbeit | Fahrt | Nächte | Spesen | An- und Abreise |", "| --- | ---: | ---: | ---: | ---: | ---: | --- |", ...zeilen, "", ...frei];
+    return [`**Nr ${x.nr} – ${x.name}** (${x.gewerk}; je Person, ${x.personen} ${x.personen === 1 ? "Person" : "Personen"})`, "",
+      "| Woche | Arbeitstage | Arbeit | Fahrt | Nächte | Spesen | An- und Abreise |", "| --- | ---: | ---: | ---: | ---: | ---: | --- |", ...zeilen, "", ...frei];
   });
 
-  // Kalkulation und Entfernung passen nicht zusammen: verteilte Fahrt weicht um mehr als ein Viertel (mind. 15 min) ab
-  const abweichend = v.filter((x) => x.einsatz.ausKalk && r.fahrzeit > 0 && Math.abs(x.einsatz.tFahrt - r.fahrzeit) > Math.max(0.25, r.fahrzeit / 4))
-    .map((x) => `**Fahrzeit prüfen – Nr ${x.nr} ${x.name}:** Laut Kalkulation ${zf(x.fahrzeitTabelle ?? 0, 2)} h, das sind bei ${x.einsatz.fahrten} ${x.einsatz.fahrten === 1 ? "Fahrt" : "Fahrten"} je Person ${hm(x.einsatz.tFahrt)} einfach; aus der Entfernung ${hm(r.fahrzeit)}. Gerechnet ist mit der Kalkulation.`);
-  const hinweise = [
-    ...abweichend,
-    ...(r.fahrzeit >= MAX_REISETAG / 2 && r.rhythmus !== "pendeln" ? [`**Lange Anreise:** Bei ${hm(r.fahrzeit)} einfacher Fahrt bleiben am An- und Abreisetag nur ${hm(Math.max(0, MAX_REISETAG - r.fahrzeit))} für die Arbeit${r.fahrzeit >= MAX_REISETAG ? " – an diesen Tagen gar keine; Flug oder Zwischenübernachtung prüfen" : ""}.`] : []),
-    ...ohne,
-    "Baustellenleitung und SIM rechnet die Kalkulation in „PM - BL“ selbst (Nächtigungen, Spesen) – hier nicht enthalten.",
-  ];
   return ["## Sonderaufwände vor Ort", "",
-    "Aus den Stunden vor Ort (Installation, Inbetriebnahme) und der einfachen Fahrzeit nach den Sonderregeln der Kalkulation gerechnet. Der Terminplan rechnet mit denselben Einsatztagen.", "",
-    "**Grundlage**", ...eingaben, "", ...uebersicht, "", ...kalk, ...(kalk.length ? [""] : []),
+    `**Fahrzeit ${zf(summe((e) => e.fahrzeit), 2)} h · Auslösung ${eur(summe((e) => e.spesen + e.uebernachtung))} (Spesen ${eur(summe((e) => e.spesen))}, Übernachtung ${eur(summe((e) => e.uebernachtung))}) · ${v.length} ${v.length === 1 ? "Einsatz" : "Einsätze"} vor Ort**`, "",
+    ...kasten, ...kalk, ...jeVorgang,
     "### Einsatz je Woche", "", ...wochen,
-    "**Hinweise**", ...hinweise.map((h) => `- ${h}`)].join("\n");
+    "### So ist gerechnet", ...rechenweg].join("\n");
 }
