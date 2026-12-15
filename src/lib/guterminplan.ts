@@ -396,6 +396,9 @@ export function zusammenfassen(intern: PlanVorgang[], e: Pick<Einstellungen, "be
 const mermaidText = (s: string) => s.replace(/[:#;,]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
 const zelle = (s: string) => s.replace(/\|/g, "/").replace(/\n/g, " ");
 const kurz = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
+const WOCHENTAG = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+/** „Sa 06.02.2027“ – der Wochentag macht Wochenendarbeit und Brückentage auf einen Blick sichtbar */
+const mitTag = (d: string) => `${WOCHENTAG[new Date(`${d}T00:00:00Z`).getUTCDay()]} ${de(d)}`;
 
 /** extern: ohne Annahmen – die gehen nicht an den Kunden; nur der Kasten „Bitte prüfen“ für den Planer */
 export function alsMarkdown(titel: string, plan: PlanVorgang[], e: Einstellungen, annahmen: string[], extern = false): string {
@@ -406,22 +409,25 @@ export function alsMarkdown(titel: string, plan: PlanVorgang[], e: Einstellungen
   const frei = [...new Map([...freiBuero, ...freiOrt]).entries()].sort();   // im Gantt grau: Büro und vor Ort
   // Abschnittsnamen (Gewerke) stehen links neben den Balken: Platz nach dem längsten, damit sie nicht hineinlaufen
   const abschnitt = (g: string) => { const t = mermaidText(kurzGewerk(g)); return t.length > 36 ? `${t.slice(0, 35)}…` : t; };
-  const links = Math.min(260, Math.max(75, Math.ceil(Math.max(...plan.map((v) => abschnitt(v.gewerk).length)) * 6.8) + 16));
+  const links = Math.min(300, Math.max(80, Math.ceil(Math.max(...plan.map((v) => abschnitt(v.gewerk).length)) * 8) + 20));
   // Achse: Mermaid wählt bei kurzen Plänen 12-Stunden-Striche – mit Tagesformat stünde jeder Tag doppelt da
   const spanne = (Date.parse(ende) - Date.parse(start)) / TAG;
   const achse = spanne <= 21 ? ["  tickInterval 1day", "  axisFormat %d.%m."] : spanne <= 150 ? ["  tickInterval 1week", "  weekday monday", "  axisFormat %d.%m."] : ["  tickInterval 1month", "  axisFormat %m.%Y"];
-  const gantt = ["```mermaid", `%%{init: {"gantt": {"leftPadding": ${links}}}}%%`, "gantt", `  title ${mermaidText(titel)}`, "  dateFormat YYYY-MM-DD", ...achse, `  excludes weekends${frei.map(([d]) => ` ${d}`).join("")}`];
+  // Gut lesbar: größere Schrift und Balken; rot die Vorgänge, die die Übergabe bestimmen (Titel steht schon darüber)
+  const kette = new Set(bestimmendeKette(plan).map((v) => v.nr));
+  const init = { themeVariables: { critBkgColor: "#fde4e1", critBorderColor: "#c8463c" }, gantt: { leftPadding: links, fontSize: 13, sectionFontSize: 13, barHeight: 24, barGap: 6 } };
+  const gantt = ["```mermaid", `%%{init: ${JSON.stringify(init)}}%%`, "gantt", "  dateFormat YYYY-MM-DD", ...achse, `  excludes weekends${frei.map(([d]) => ` ${d}`).join("")}`];
   let gruppe = "";
   for (const v of plan) {
     if (v.gewerk !== gruppe) { gruppe = v.gewerk; gantt.push(`  section ${abschnitt(gruppe)}`); }
     const name = v.info ? `${kurzName(v.name)} (${v.info})` : kurzName(v.name);
-    gantt.push(v.dauer === 0 ? `  ${mermaidText(name)} :milestone, v${v.nr}, ${v.anfang}, 0d` : `  ${mermaidText(name)} :v${v.nr}, ${v.anfang}, ${iso(Date.parse(v.ende) + TAG)}`);   // Mermaid zählt das Ende nicht mit
+    gantt.push(v.dauer === 0 ? `  ${mermaidText(name)} :milestone, v${v.nr}, ${v.anfang}, 0d` : `  ${mermaidText(name)} :${kette.has(v.nr) ? "crit, " : ""}v${v.nr}, ${v.anfang}, ${iso(Date.parse(v.ende) + TAG)}`);   // Mermaid zählt das Ende nicht mit
   }
   gantt.push("```");
   const tabelle = [
     "| Nr | Vorgangsname | Dauer (Tage) | Anfang | Ende | Vorgänger | Gewerk |",
     "| ---: | --- | ---: | --- | --- | --- | --- |",
-    ...plan.map((v) => `| ${v.nr} | ${zelle(kurzName(v.name))} | ${v.dauer} | ${de(v.anfang)} | ${de(v.ende)} | ${[...v.vorgaenger.map(String), ...(v.aa ?? []).map((n) => `${n}AA`)].sort((a, b) => parseInt(a) - parseInt(b)).join(";")} | ${zelle(kurzGewerk(v.gewerk))} |`),
+    ...plan.map((v) => `| ${v.nr} | ${zelle(kurzName(v.name))} | ${v.dauer} | ${mitTag(v.anfang)} | ${mitTag(v.ende)} | ${[...v.vorgaenger.map(String), ...(v.aa ?? []).map((n) => `${n}AA`)].sort((a, b) => parseInt(a) - parseInt(b)).join(";")} | ${zelle(kurzGewerk(v.gewerk))} |`),
   ];
   // Freie Tage nur gezählt – im Gantt sind sie grau
   const ft = (f: [string, string][]) => { const n = f.filter(([, g]) => g !== "Betriebsferien").length; return n ? `${n} ${n === 1 ? "Feiertag" : "Feiertage"}` : "Feiertage"; };
@@ -436,7 +442,7 @@ export function alsMarkdown(titel: string, plan: PlanVorgang[], e: Einstellungen
   // Was der Planer prüfen muss (fett markierte Hinweise) steht oben im Kasten, die übrigen Annahmen unter dem Plan
   const pruefen = annahmen.filter((a) => a.startsWith("**")), rest = annahmen.filter((a) => !a.startsWith("**"));
   const kasten = pruefen.length ? ["> **Bitte prüfen**", ">", ...pruefen.map((a) => `> - ${a}`), ""] : [];
-  return [`## ${titel}`, "", `**Projektstart ${de(start)} · Übergabe ${de(ende)} · ${planWochen(plan).toLocaleString("de-DE", { maximumFractionDigits: 1 })} Wochen**`, "", ...kasten, ...gantt, "", ...tabelle,
+  return [`## ${titel}`, "", `**Projektstart ${de(start)} · Übergabe ${de(ende)} · ${planWochen(plan).toLocaleString("de-DE", { maximumFractionDigits: 1 })} Wochen**`, "", ...(kette.size ? ["Rot im Gantt: die Vorgänge, die die Übergabe bestimmen.", ""] : []), ...kasten, ...gantt, "", ...tabelle,
     ...(extern ? [] : ["", "**Annahmen**", ...rest.map((a) => (a.startsWith("  ") ? `  - ${a.trim()}` : `- ${a}`)), kalenderText,
       "- MS Project: Feiertage, Betriebsferien und für die Wochenendvorgänge einen Kalender Sa/So dort selbst eintragen."])].join("\n");
 }

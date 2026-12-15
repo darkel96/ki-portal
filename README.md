@@ -255,7 +255,9 @@ Vorlage „Retrofit-Terminplan (GU-Kalkulation)“ (`src/lib/seedRetrofit.ts`, A
   Stationär“ – auch in der MS-Project-Datei. Sonderaufwände: eine Tabelle je Vorgang mit der Reise in Kurzform
   („21 × Sa–So“, „bleibt für Nr 9“, „schon vor Ort (Nr 8)“), kein Einsatz je Woche mehr. Der Stundenabgleich zeigt nur
   Abweichungen, die Annahmen sind auf wenige Zeilen gekürzt, Feiertage nur gezählt (im Gantt grau). Der externe Plan
-  hat keine Annahmen – Fahrzeiten, Personen und Regeln gehen nicht an den Kunden.
+  hat keine Annahmen – Fahrzeiten, Personen und Regeln gehen nicht an den Kunden. Gantt ohne eigenen Titel, mit größerer
+  Schrift und Balken (13 px, 24 px); rot die Kette, die die Übergabe bestimmt (`bestimmendeKette()`, Mermaid `crit`). In
+  der Tabelle stehen Anfang und Ende mit Wochentag („Sa 06.02.2027“) – der MS-Project-Leser liest das Datum darin.
 - Einsatzort: aus „Ort der Baustelle“ der Kalkulation vorbelegt, wenn das Land in der Liste steht. Für Deutschland bleibt
   das Feld leer, weil die Kalkulation kein Bundesland nennt.
 - Auswahllisten (`select`) haben bis zu 40 Optionen, Auswahlknöpfe (`radio`) bis zu 20.
