@@ -21,6 +21,7 @@
  */
 import { PHASEN, type Phase } from "./gukalk";
 import { STANDARD_ORT, feiertage, ostern } from "./feiertage";
+import { kurzGewerk, kurzName } from "./kurzname";
 import { TAG_HAUS, TAG_VOR_ORT, arbeitszeit, bleibenVorOrt, einsatzMitFahrzeit, hm, kannAnschliessen, verbinden, type Einsatz, type Reise } from "./sonderaufwand";
 
 /**
@@ -224,7 +225,7 @@ function planAb(pakete: Paket[], e: Einstellungen, kk: Kalender2, t0: number): P
   const arbeit = pakete.filter((p) => (p.stunden > 0 || p.tage > 0) && PHASEN.includes(p.phase));
   const plan: (PlanVorgang & { t1: number; t2: number })[] = [];
   const termine = new Map<Paket, { nr: number; t2: number }>();
-  const einsaetze: { team: string; personen: number; e: Einsatz }[] = [];
+  const einsaetze: { team: string; personen: number; e: Einsatz; kal: ReturnType<typeof kalender> }[] = [];
   let id = 0;
   const setze = (p: Paket, nachher: Paket[]) => {
     const vor = nachher.map((x) => termine.get(x)).filter((x): x is { nr: number; t2: number } => !!x);
@@ -246,7 +247,7 @@ function planAb(pakete: Paket[], e: Einstellungen, kk: Kalender2, t0: number): P
         if (erster) erster.schon = q.e.id;
       }
       else if (q) einsatz.getrennt = q.e.id;
-      einsaetze.push({ team, personen: pp, e: einsatz });
+      einsaetze.push({ team, personen: pp, e: einsatz, kal: k });
     }
     // Beginnt der Einsatz später (keine Anreise für einen Tag vor dem Wochenende), zählt sein erster Arbeitstag
     const ta = einsatz?.tage.find((d) => d.art !== "frei vor Ort")?.t ?? t1;
@@ -254,7 +255,7 @@ function planAb(pakete: Paket[], e: Einstellungen, kk: Kalender2, t0: number): P
     const d = einsatz || (p.phase === "Lieferung" && p.tage > 0) ? k.werktage(ta, t2) : dauerTage(p, std);
     // Aufwand für die Beschriftung im Gantt (nur intern): Stunden und Personen bzw. Liefer-/Montagetage
     const z = (n: number) => n.toLocaleString("de-DE", { maximumFractionDigits: 1 });
-    const info = p.tage > 0 ? `${z(p.tage)} ${p.phase === "Lieferung" ? "Kalendertage" : "Arbeitstage"}` : `${z(p.stunden)} h${p.personen > 1 ? ` – ${z(p.personen)} Personen` : ""}`;
+    const info = p.tage > 0 ? `${z(p.tage)} ${p.phase === "Lieferung" ? "Kalendertage" : "Arbeitstage"}` : `${z(p.stunden)} h${p.personen > 1 ? ` · ${z(p.personen)} Pers.` : ""}`;
     const v = { nr: 0, name: p.vorgang, gewerk: p.gewerk, phase: p.phase, anfang: iso(ta), ende: iso(t2), dauer: d, vorgaenger: [...new Set(vor.map((x) => x.nr))], info, t1: ta, t2, zeile: p.zeile, einsatz };
     plan.push(v);
     termine.set(p, { nr: -plan.length, t2 });
@@ -280,7 +281,14 @@ function planAb(pakete: Paket[], e: Einstellungen, kk: Kalender2, t0: number): P
   };
   for (const p of nachRegel.keys()) plane(p, []);
   // Über alle Einsätze: wer am Tag vor der nächsten Anreise abreisen würde, bleibt vor Ort (z. B. Fr → Wochenendarbeit Sa)
-  if (e.reise) verbinden(einsaetze, e.reise);
+  if (e.reise) {
+    verbinden(einsaetze, e.reise);
+    // Wer schon vor Ort ist, arbeitet am ersten Tag voll – der Einsatz kann früher enden
+    for (const x of einsaetze) {
+      const v = plan.find((y) => y.einsatz === x.e);
+      if (v && x.e.ende !== v.t2) { v.t2 = x.e.ende; v.ende = iso(v.t2); v.dauer = x.kal.werktage(v.t1, v.t2); }
+    }
+  }
 
   // Meilenstein Übergabe nach allen Arbeiten (bis hier stehen Projekt- und Baustellenleitung noch nicht im Plan)
   const tEnde = plan.length ? kk.ort.naechster(Math.max(...plan.map((v) => v.t2))) : kk.ort.werktagAb(t0);
@@ -396,7 +404,7 @@ export function alsMarkdown(titel: string, plan: PlanVorgang[], e: Einstellungen
   const freiBuero = kk.buero.freieTage(Date.parse(start), Date.parse(ende)), freiOrt = kk.ort.freieTage(Date.parse(start), Date.parse(ende));
   const frei = [...new Map([...freiBuero, ...freiOrt]).entries()].sort();   // im Gantt grau: Büro und vor Ort
   // Abschnittsnamen (Gewerke) stehen links neben den Balken: Platz nach dem längsten, damit sie nicht hineinlaufen
-  const abschnitt = (g: string) => { const t = mermaidText(g); return t.length > 36 ? `${t.slice(0, 35)}…` : t; };
+  const abschnitt = (g: string) => { const t = mermaidText(kurzGewerk(g)); return t.length > 36 ? `${t.slice(0, 35)}…` : t; };
   const links = Math.min(260, Math.max(75, Math.ceil(Math.max(...plan.map((v) => abschnitt(v.gewerk).length)) * 6.8) + 16));
   // Achse: Mermaid wählt bei kurzen Plänen 12-Stunden-Striche – mit Tagesformat stünde jeder Tag doppelt da
   const spanne = (Date.parse(ende) - Date.parse(start)) / TAG;
@@ -405,24 +413,24 @@ export function alsMarkdown(titel: string, plan: PlanVorgang[], e: Einstellungen
   let gruppe = "";
   for (const v of plan) {
     if (v.gewerk !== gruppe) { gruppe = v.gewerk; gantt.push(`  section ${abschnitt(gruppe)}`); }
-    const name = v.info ? `${v.name} (${v.info})` : v.name;
+    const name = v.info ? `${kurzName(v.name)} (${v.info})` : kurzName(v.name);
     gantt.push(v.dauer === 0 ? `  ${mermaidText(name)} :milestone, v${v.nr}, ${v.anfang}, 0d` : `  ${mermaidText(name)} :v${v.nr}, ${v.anfang}, ${iso(Date.parse(v.ende) + TAG)}`);   // Mermaid zählt das Ende nicht mit
   }
   gantt.push("```");
   const tabelle = [
     "| Nr | Vorgangsname | Dauer (Tage) | Anfang | Ende | Vorgänger | Gewerk |",
     "| ---: | --- | ---: | --- | --- | --- | --- |",
-    ...plan.map((v) => `| ${v.nr} | ${zelle(v.name)} | ${v.dauer} | ${de(v.anfang)} | ${de(v.ende)} | ${[...v.vorgaenger.map(String), ...(v.aa ?? []).map((n) => `${n}AA`)].sort((a, b) => parseInt(a) - parseInt(b)).join(";")} | ${zelle(v.gewerk)} |`),
+    ...plan.map((v) => `| ${v.nr} | ${zelle(kurzName(v.name))} | ${v.dauer} | ${de(v.anfang)} | ${de(v.ende)} | ${[...v.vorgaenger.map(String), ...(v.aa ?? []).map((n) => `${n}AA`)].sort((a, b) => parseInt(a) - parseInt(b)).join(";")} | ${zelle(kurzGewerk(v.gewerk))} |`),
   ];
   // Freie Tage zusammengefasst: Feiertage einzeln, Betriebsferien als Zeitraum
   const tage = (f: [string, string][]) => f.filter(([, g]) => g !== "Betriebsferien").map(([d, g]) => `${kurz(d)} ${g}`).join(", ");
   const ferien = frei.filter(([, g]) => g === "Betriebsferien").map(([d]) => d);
   const ferienText = ferien.length ? `; Betriebsferien ${ferien.length} Arbeitstage (${kurz(ferien[0])}–${kurz(ferien.at(-1)!)})` : "";
   const th = e.stundenProTag || TAG_HAUS, to = e.stundenVorOrt || TAG_VOR_ORT;
-  const std = `Arbeitstag je Person: im Haus ${hm(th)}, auf der Baustelle ${hm(to)} – abzüglich Pause (30 Minuten ab 6 Stunden, 45 ab 9) bleiben ${hm(arbeitszeit(th))} bzw. ${hm(arbeitszeit(to))} Arbeitszeit, Montag bis Freitag`;
+  const std = `Arbeitstag im Haus ${hm(th)}, vor Ort ${hm(to)} – ohne Pause ${hm(arbeitszeit(th))} bzw. ${hm(arbeitszeit(to))} Arbeit, Montag bis Freitag`;
   const gleich = ort === STANDARD_ORT && !e.freiVorOrt?.trim();
   const kalenderText = gleich
-    ? `- ${std}, ohne Feiertage in Baden-Württemberg und Betriebsferien${tage(freiBuero) ? ` – im Zeitraum: ${tage(freiBuero)}` : ""}${ferienText}.`
+    ? `- ${std}, ohne Feiertage in Baden-Württemberg und Betriebsferien${tage(freiBuero) ? `: ${tage(freiBuero)}` : ""}${ferienText}.`
     : `- ${std}. Büro und Werkstatt ohne Feiertage in Baden-Württemberg${tage(freiBuero) ? ` (im Zeitraum: ${tage(freiBuero)})` : ""}; vor Ort – Lieferung, Montage, Installation, Inbetriebnahme, Baustellenleitung, Übergabe – ohne Feiertage am Einsatzort ${ort}${e.freiVorOrt?.trim() ? " und die weiteren freien Tage vor Ort" : ""}${tage(freiOrt) ? ` (im Zeitraum: ${tage(freiOrt)})` : ""}; Betriebsferien gelten überall${ferienText}.`;
   // Was der Planer prüfen muss (fett markierte Hinweise) steht oben im Kasten, die übrigen Annahmen unter dem Plan
   const pruefen = annahmen.filter((a) => a.startsWith("**")), rest = annahmen.filter((a) => !a.startsWith("**"));
@@ -430,19 +438,18 @@ export function alsMarkdown(titel: string, plan: PlanVorgang[], e: Einstellungen
   return [`## ${titel}`, "", `**Projektstart ${de(start)} · Übergabe ${de(ende)} · ${planWochen(plan).toLocaleString("de-DE", { maximumFractionDigits: 1 })} Wochen**`, "", ...kasten, ...gantt, "", ...tabelle, "",
     "**Annahmen**", ...rest.map((a) => (a.startsWith("  ") ? `  - ${a.trim()}` : `- ${a}`)),
     kalenderText,
-    "- MS Project rechnet mit seinem eigenen Kalender nach: Feiertage und Betriebsferien dort im Projektkalender eintragen, sonst enden Vorgänge, die über sie laufen, früher."].join("\n");
+    "- MS Project: Feiertage und Betriebsferien im Projektkalender eintragen, sonst enden Vorgänge dort früher."].join("\n");
 }
 
 export const ANNAHMEN = [
-  "Lieferzeiten aus dem GU-Zukauf sind Kalendertage – die Lieferung läuft auch am Wochenende, an Feiertagen und in den Betriebsferien und ist am nächsten Werktag da. Montagezeiten sind Arbeitstage.",
-  "Installation und IBN-Unterstützung der Werkstatt (Reiter „Automatisierung“) sind mit 2 Personen vorbelegt, alles andere mit 1 Person – auf der Prüfseite änderbar.",
-  "Reihenfolge laut Spalte „Beginnt nach“ auf der Prüfseite, vorbelegt nach dieser Regel:",
-  "  Engineering startet zum Projektstart; Lieferungen nach der technischen Klärung (CAD/Layout).",
-  "  Werkstatt nach der Elektrokonstruktion des Gewerks. Geräte (z. B. Regalbediengeräte, Shuttle) werden erst nach Regal und Stahlbau montiert.",
-  "  Installation nach Elektrokonstruktion und Werkstatt des Gewerks und nach den Zukauf-Montagen, die es betreffen (erkannt am Namen; Regal und Stahlbau betreffen alle, ohne Treffer alle Montagen).",
-  "  Inbetriebnahme nach Installation und Software des Gewerks; IT und Visualisierung nach allen Installationen.",
-  "Projektleitung begleitet das ganze Projekt, die Baustellenleitung die Arbeit vor Ort – jeweils bis zum letzten Arbeitstag vor der Übergabe.",
-  "Installation und Inbetriebnahme mit Stunden: Einsatz vor Ort nach den Sonderregeln – Fahrzeit laut Kalkulation je Person (Fahrzeit ÷ Personen) auf die An- und Abreisetage verteilt, ohne sie aus der Entfernung; Fahrt und Arbeit höchstens 10 h am Tag, Pendeln bis 30 Minuten (die Fahrt ist Arbeitszeit), im Ausland 10/4-Regel. Einzelheiten auf der Seite „Sonderaufwände“.",
-  "Folgt ein Einsatz vor Ort direkt auf einen anderen desselben Teams mit gleicher Personenzahl (z. B. Installation → IBN-Unterstützung der Werkstatt), bleiben die Leute dort – ohne Heimfahrt dazwischen.",
-  "Wochenendarbeit vor Ort (Installation, Inbetriebnahme) steht als eigener Vorgang „– Wochenende“ auf Samstag und Sonntag; die Dauer zählt die Wochenendtage. In MS Project dafür einen Kalender Samstag/Sonntag zuweisen. Nachtarbeit und Wochenendarbeit im Haus sind nicht eingeplant.",
+  "Lieferzeiten sind Kalendertage (auch über Wochenende, Feiertage und Betriebsferien), Montagezeiten Arbeitstage.",
+  "Personen: Installation und IBN-Unterstützung der Werkstatt 2, sonst 1 – auf der Prüfseite änderbar; mehr Personen verkürzen die Dauer.",
+  "Reihenfolge laut Spalte „Beginnt nach“ auf der Prüfseite, vorbelegt:",
+  "  Engineering ab Projektstart, Lieferungen nach der technischen Klärung (CAD/Layout).",
+  "  Werkstatt nach der Elektrokonstruktion; Geräte (z. B. Regalbediengeräte, Shuttle) nach Regal und Stahlbau.",
+  "  Installation nach Elektrokonstruktion, Werkstatt und den Zukauf-Montagen, die sie betreffen.",
+  "  Inbetriebnahme nach Installation und Software; IT und Visualisierung nach allen Installationen.",
+  "Projektleitung über das ganze Projekt, Baustellenleitung ab der ersten Arbeit vor Ort – jeweils bis vor die Übergabe.",
+  "Vor Ort: Fahrzeit laut Kalkulation auf An- und Abreise verteilt, Fahrt + Arbeit höchstens 10 h am Tag, Pendeln bis 30 Minuten, im Ausland 10/4-Regel. Arbeitet dasselbe Team direkt weiter, bleibt es vor Ort. Einzelheiten: Seite „Sonderaufwände“.",
+  "Wochenendarbeit vor Ort: eigener Vorgang „– Wochenende“ auf Samstag und Sonntag, die Dauer zählt Wochenendtage (in MS Project einen Kalender Sa/So zuweisen). Nachtarbeit und Wochenendarbeit im Haus sind nicht eingeplant.",
 ];

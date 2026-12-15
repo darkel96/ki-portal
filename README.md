@@ -245,11 +245,15 @@ Vorlage „Retrofit-Terminplan (GU-Kalkulation)“ (`src/lib/seedRetrofit.ts`, A
   Fahrzeit des Gewerks gehört zur passenden Zeile (Werktag/Wochenende); fehlt der andere Vorgang, bekommt dieser sie mit.
   Über alle Einsätze gilt: Reist ein Team an dem Tag ab, bevor es für einen anderen Einsatz wieder anreist (Freitag →
   Samstag, Sonntag → Montag), bleibt es im Hotel – gleiche Personenzahl vorausgesetzt (`verbinden()` in
-  `sonderaufwand.ts`). Oben im Plan steht je Vorgang, wie viele Wochenenden er braucht.
+  `sonderaufwand.ts`); der Rest des zweiten Einsatzes wird dann ohne Anreise neu gerechnet, der erste Tag zählt voll.
+  Oben im Plan steht der Vorgang mit den meisten Wochenenden, die übrigen als Spanne.
 - Darstellung: Daten in Tabellen und Texten deutsch (29.07.2027), im Gantt intern ISO. Oben steht eine Zeile mit den
   Eckdaten (Projektstart · Übergabe · Wochen bzw. Fahrzeit · Auslösung), darunter der Kasten „Bitte prüfen“ mit
   allem, was der Planer entscheiden oder von Hand eintragen muss; die übrigen Annahmen und „So ist gerechnet“ stehen
-  am Ende.
+  am Ende, kurz gefasst. Namen nur zur Anzeige gekürzt (`kurzname.ts`): „Installation (durch KSCA Leingarten
+  Mitarbeiter)“ → „Installation“, Gewerk „AUT 148- FT- Sonderanlagen (Fördertechnik) – Stationär“ → „AUT 148 ·
+  Stationär“ – auch in der MS-Project-Datei. „Einsatz je Woche“ fasst gleiche Wochen hintereinander in eine Zeile,
+  Reisen stehen als „An Sa, Ab So“, „bleibt für Nr 9“, „vor Ort seit Nr 8“.
 - Einsatzort: aus „Ort der Baustelle“ der Kalkulation vorbelegt, wenn das Land in der Liste steht. Für Deutschland bleibt
   das Feld leer, weil die Kalkulation kein Bundesland nennt.
 - Auswahllisten (`select`) haben bis zu 40 Optionen, Auswahlknöpfe (`radio`) bis zu 20.
