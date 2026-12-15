@@ -15,7 +15,7 @@
  * - "gu-sonderaufwand": derselbe Plan, daraus je Installation und Inbetriebnahme Fahrzeit, Spesen und Übernachtung nach
  *   den Sonderregeln (sonderaufwand.ts) mit den Zellen der Kalkulation, in die sie gehören. Nur intern.
  */
-import { kurzGewerk, kurzName } from "./kurzname";
+import { kurzName } from "./kurzname";
 import type { Step } from "./schema";
 import type { FileInfo } from "./request";
 import type { Werte } from "./runner";
@@ -108,13 +108,11 @@ function grundlagen(werte: Werte, files: Record<string, FileInfo>) {
   const k = guKalkAus(files);
   // Fahrzeiten der Automatisierung rechnet der Plan selbst (An- und Abreise); die übrigen bleiben Hinweis
   const aut = new Set((k?.arbeitspakete ?? []).filter((p) => p.gewerk.startsWith("AUT ")).map((p) => p.gewerk.slice(4)));
-  const fahrzeiten: string[] = [];
   for (const h of k?.hinweise ?? []) {
     const m = /^(.*): Fahrzeiten: (.*?) – nicht im Terminplan/.exec(h);
-    if (m && aut.has(m[1])) fahrzeiten.push(`${kurzGewerk(`AUT ${m[1]}`)} ${m[2]}`);
-    else annahmen.push(/wochenend|nacht/i.test(h) ? `**Nicht eingeplant:** ${h.replace(/ – nicht im Terminplan.*$/, "")} – Wochenendarbeit im Haus bzw. Nachtarbeit.` : `Nicht eingeplant – ${h.replace(/ – nicht im Terminplan.*$/, "")}`);
+    if (m && aut.has(m[1])) continue;   // im Plan als An- und Abreise, Einzelheiten auf der Seite „Sonderaufwände“
+    annahmen.push(/wochenend|nacht/i.test(h) ? `**Nicht eingeplant:** ${h.replace(/ – nicht im Terminplan.*$/, "")} – Wochenendarbeit im Haus bzw. Nachtarbeit.` : `Nicht eingeplant – ${h.replace(/ – nicht im Terminplan.*$/, "")}`);
   }
-  if (fahrzeiten.length) annahmen.push(`Fahrzeiten laut Kalkulation als An- und Abreise eingerechnet: ${fahrzeiten.join("; ")}.`);
   // Reise: Fahrzeit aus dem Feld, sonst aus der Kalkulation; Sätze aus „GD“, fehlen sie, die der Sonderregeln (Inland)
   const fzFeld = zahlAus(String(werte.fahrzeit ?? "")), fz = !Number.isNaN(fzFeld) && fzFeld >= 0 ? fzFeld : k ? fahrzeitKalk(k) : 0;
   const land = k?.rahmen.land.trim() ?? "";
@@ -152,7 +150,7 @@ function terminplan(werte: Werte, files: Record<string, FileInfo>, extern: boole
     const imPlan = v ? Math.round((v.dauer / 5) * 10) / 10 : 0, soll = Math.round((p.tage / 5) * 10) / 10;
     if (v && Math.abs(imPlan - soll) >= 1) annahmen.push(`Baustellenleitung: laut Kalkulation ${soll.toLocaleString("de-DE")} Wochen vor Ort, im Plan ${imPlan.toLocaleString("de-DE")} Wochen von der ersten Arbeit vor Ort bis zum letzten Arbeitstag vor der Übergabe – Einsatz prüfen.`);
   }
-  if (extern) return alsMarkdown("Terminplan (extern)", zusammenfassen(intern, e), e, annahmen);
+  if (extern) return alsMarkdown("Terminplan (extern)", zusammenfassen(intern, e), e, annahmen.filter((a) => a.startsWith("**")), true);
   // Wochenendarbeit vor Ort: Mit wenigen Personen braucht sie viele Wochenenden und bestimmt leicht die Übergabe
   const we = intern.filter((v) => /wochenende\s*$/i.test(v.name) && v.einsatz);
   if (we.length) {

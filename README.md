@@ -234,7 +234,7 @@ Vorlage „Retrofit-Terminplan (GU-Kalkulation)“ (`src/lib/seedRetrofit.ts`, A
   dazwischen über das Wochenende vor Ort, danach 4 Tage frei. Übernachtung und Spesen kommen aus „GD“ (Satz für den Ort der
   Baustelle; ohne Satz die Sonderregeln: 120 €, 43 €, An- und Abreisetag 22 €). Ergebnis je Vorgang: Fahrzeit in
   Stunden und Auslösung in Euro, dazu die Zellen der Kalkulation (Reiter „Automatisierung“: „Fahrzeit …“ in Spalte I,
-  „Sonderaufwand (Auslösung Install./IBN)“ in Spalte N) und der Einsatz je Woche. Der Terminplan rechnet mit denselben
+  „Sonderaufwand (Auslösung Install./IBN)“ in Spalte N) und die Reise je Vorgang. Der Terminplan rechnet mit denselben
   Einsatztagen. Baustellenleitung und SIM rechnet die Kalkulation in „PM - BL“ selbst.
 - Folgt ein Einsatz vor Ort am nächsten Arbeitstag auf einen anderen desselben Teams (je Bereich AUT, IT-Software,
   Visualisierung: Installation und Werkstatt bzw. IBN-Unterstützung ein Team, Inbetriebnahme eines), bleiben die Leute
@@ -252,8 +252,10 @@ Vorlage „Retrofit-Terminplan (GU-Kalkulation)“ (`src/lib/seedRetrofit.ts`, A
   allem, was der Planer entscheiden oder von Hand eintragen muss; die übrigen Annahmen und „So ist gerechnet“ stehen
   am Ende, kurz gefasst. Namen nur zur Anzeige gekürzt (`kurzname.ts`): „Installation (durch KSCA Leingarten
   Mitarbeiter)“ → „Installation“, Gewerk „AUT 148- FT- Sonderanlagen (Fördertechnik) – Stationär“ → „AUT 148 ·
-  Stationär“ – auch in der MS-Project-Datei. „Einsatz je Woche“ fasst gleiche Wochen hintereinander in eine Zeile,
-  Reisen stehen als „An Sa, Ab So“, „bleibt für Nr 9“, „vor Ort seit Nr 8“.
+  Stationär“ – auch in der MS-Project-Datei. Sonderaufwände: eine Tabelle je Vorgang mit der Reise in Kurzform
+  („21 × Sa–So“, „bleibt für Nr 9“, „schon vor Ort (Nr 8)“), kein Einsatz je Woche mehr. Der Stundenabgleich zeigt nur
+  Abweichungen, die Annahmen sind auf wenige Zeilen gekürzt, Feiertage nur gezählt (im Gantt grau). Der externe Plan
+  hat keine Annahmen – Fahrzeiten, Personen und Regeln gehen nicht an den Kunden.
 - Einsatzort: aus „Ort der Baustelle“ der Kalkulation vorbelegt, wenn das Land in der Liste steht. Für Deutschland bleibt
   das Feld leer, weil die Kalkulation kein Bundesland nennt.
 - Auswahllisten (`select`) haben bis zu 40 Optionen, Auswahlknöpfe (`radio`) bis zu 20.

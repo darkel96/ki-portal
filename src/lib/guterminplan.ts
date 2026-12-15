@@ -397,7 +397,8 @@ const mermaidText = (s: string) => s.replace(/[:#;,]/g, " ").replace(/\s+/g, " "
 const zelle = (s: string) => s.replace(/\|/g, "/").replace(/\n/g, " ");
 const kurz = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
 
-export function alsMarkdown(titel: string, plan: PlanVorgang[], e: Einstellungen, annahmen: string[]): string {
+/** extern: ohne Annahmen – die gehen nicht an den Kunden; nur der Kasten „Bitte prüfen“ für den Planer */
+export function alsMarkdown(titel: string, plan: PlanVorgang[], e: Einstellungen, annahmen: string[], extern = false): string {
   if (!plan.length) return `## ${titel}\n\nKeine Arbeitspakete mit Stunden oder Wochen – bitte die Tabelle auf der Prüfseite ergänzen.`;
   const start = plan.map((v) => v.anfang).sort()[0], ende = plan.map((v) => v.ende).sort().at(-1)!;
   const kk = kalenderFuer(e), ort = e.einsatzort?.trim() || STANDARD_ORT;
@@ -422,34 +423,25 @@ export function alsMarkdown(titel: string, plan: PlanVorgang[], e: Einstellungen
     "| ---: | --- | ---: | --- | --- | --- | --- |",
     ...plan.map((v) => `| ${v.nr} | ${zelle(kurzName(v.name))} | ${v.dauer} | ${de(v.anfang)} | ${de(v.ende)} | ${[...v.vorgaenger.map(String), ...(v.aa ?? []).map((n) => `${n}AA`)].sort((a, b) => parseInt(a) - parseInt(b)).join(";")} | ${zelle(kurzGewerk(v.gewerk))} |`),
   ];
-  // Freie Tage zusammengefasst: Feiertage einzeln, Betriebsferien als Zeitraum
-  const tage = (f: [string, string][]) => f.filter(([, g]) => g !== "Betriebsferien").map(([d, g]) => `${kurz(d)} ${g}`).join(", ");
+  // Freie Tage nur gezählt – im Gantt sind sie grau
+  const ft = (f: [string, string][]) => { const n = f.filter(([, g]) => g !== "Betriebsferien").length; return n ? `${n} ${n === 1 ? "Feiertag" : "Feiertage"}` : "Feiertage"; };
   const ferien = frei.filter(([, g]) => g === "Betriebsferien").map(([d]) => d);
-  const ferienText = ferien.length ? `; Betriebsferien ${ferien.length} Arbeitstage (${kurz(ferien[0])}–${kurz(ferien.at(-1)!)})` : "";
+  const ferienText = ferien.length ? `, Betriebsferien ${ferien.length} Tage (${kurz(ferien[0])}–${kurz(ferien.at(-1)!)})` : "";
   const th = e.stundenProTag || TAG_HAUS, to = e.stundenVorOrt || TAG_VOR_ORT;
-  const std = `Arbeitstag im Haus ${hm(th)}, vor Ort ${hm(to)} – ohne Pause ${hm(arbeitszeit(th))} bzw. ${hm(arbeitszeit(to))} Arbeit, Montag bis Freitag`;
+  const std = `Arbeitstag im Haus ${hm(th)}, vor Ort ${hm(to)} (mit Pause), Montag bis Freitag`;
   const gleich = ort === STANDARD_ORT && !e.freiVorOrt?.trim();
   const kalenderText = gleich
-    ? `- ${std}, ohne Feiertage in Baden-Württemberg und Betriebsferien${tage(freiBuero) ? `: ${tage(freiBuero)}` : ""}${ferienText}.`
-    : `- ${std}. Büro und Werkstatt ohne Feiertage in Baden-Württemberg${tage(freiBuero) ? ` (im Zeitraum: ${tage(freiBuero)})` : ""}; vor Ort – Lieferung, Montage, Installation, Inbetriebnahme, Baustellenleitung, Übergabe – ohne Feiertage am Einsatzort ${ort}${e.freiVorOrt?.trim() ? " und die weiteren freien Tage vor Ort" : ""}${tage(freiOrt) ? ` (im Zeitraum: ${tage(freiOrt)})` : ""}; Betriebsferien gelten überall${ferienText}.`;
+    ? `- ${std}, ohne ${ft(freiBuero)} in Baden-Württemberg${ferienText} – im Gantt grau.`
+    : `- ${std}. Im Haus ohne ${ft(freiBuero)} in Baden-Württemberg, vor Ort ohne ${ft(freiOrt)} am Einsatzort ${ort}${e.freiVorOrt?.trim() ? " und die weiteren freien Tage" : ""}${ferienText} – im Gantt grau.`;
   // Was der Planer prüfen muss (fett markierte Hinweise) steht oben im Kasten, die übrigen Annahmen unter dem Plan
   const pruefen = annahmen.filter((a) => a.startsWith("**")), rest = annahmen.filter((a) => !a.startsWith("**"));
   const kasten = pruefen.length ? ["> **Bitte prüfen**", ">", ...pruefen.map((a) => `> - ${a}`), ""] : [];
-  return [`## ${titel}`, "", `**Projektstart ${de(start)} · Übergabe ${de(ende)} · ${planWochen(plan).toLocaleString("de-DE", { maximumFractionDigits: 1 })} Wochen**`, "", ...kasten, ...gantt, "", ...tabelle, "",
-    "**Annahmen**", ...rest.map((a) => (a.startsWith("  ") ? `  - ${a.trim()}` : `- ${a}`)),
-    kalenderText,
-    "- MS Project: Feiertage und Betriebsferien im Projektkalender eintragen, sonst enden Vorgänge dort früher."].join("\n");
+  return [`## ${titel}`, "", `**Projektstart ${de(start)} · Übergabe ${de(ende)} · ${planWochen(plan).toLocaleString("de-DE", { maximumFractionDigits: 1 })} Wochen**`, "", ...kasten, ...gantt, "", ...tabelle,
+    ...(extern ? [] : ["", "**Annahmen**", ...rest.map((a) => (a.startsWith("  ") ? `  - ${a.trim()}` : `- ${a}`)), kalenderText,
+      "- MS Project: Feiertage, Betriebsferien und für die Wochenendvorgänge einen Kalender Sa/So dort selbst eintragen."])].join("\n");
 }
 
 export const ANNAHMEN = [
-  "Lieferzeiten sind Kalendertage (auch über Wochenende, Feiertage und Betriebsferien), Montagezeiten Arbeitstage.",
-  "Personen: Installation und IBN-Unterstützung der Werkstatt 2, sonst 1 – auf der Prüfseite änderbar; mehr Personen verkürzen die Dauer.",
-  "Reihenfolge laut Spalte „Beginnt nach“ auf der Prüfseite, vorbelegt:",
-  "  Engineering ab Projektstart, Lieferungen nach der technischen Klärung (CAD/Layout).",
-  "  Werkstatt nach der Elektrokonstruktion; Geräte (z. B. Regalbediengeräte, Shuttle) nach Regal und Stahlbau.",
-  "  Installation nach Elektrokonstruktion, Werkstatt und den Zukauf-Montagen, die sie betreffen.",
-  "  Inbetriebnahme nach Installation und Software; IT und Visualisierung nach allen Installationen.",
-  "Projektleitung über das ganze Projekt, Baustellenleitung ab der ersten Arbeit vor Ort – jeweils bis vor die Übergabe.",
-  "Vor Ort: Fahrzeit laut Kalkulation auf An- und Abreise verteilt, Fahrt + Arbeit höchstens 10 h am Tag, Pendeln bis 30 Minuten, im Ausland 10/4-Regel. Arbeitet dasselbe Team direkt weiter, bleibt es vor Ort. Einzelheiten: Seite „Sonderaufwände“.",
-  "Wochenendarbeit vor Ort: eigener Vorgang „– Wochenende“ auf Samstag und Sonntag, die Dauer zählt Wochenendtage (in MS Project einen Kalender Sa/So zuweisen). Nachtarbeit und Wochenendarbeit im Haus sind nicht eingeplant.",
+  "Reihenfolge laut Spalte „Beginnt nach“ auf der Prüfseite. Lieferzeiten in Kalendertagen, Montagen in Arbeitstagen.",
+  "Vor Ort: Fahrzeit laut Kalkulation auf An- und Abreise verteilt, Fahrt + Arbeit höchstens 10 h am Tag; Wochenendarbeit als eigener Vorgang Sa/So. Einzelheiten: Seite „Sonderaufwände“.",
 ];
