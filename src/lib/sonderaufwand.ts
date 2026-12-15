@@ -20,6 +20,8 @@
  * - Folgt ein Einsatz direkt auf einen anderen desselben Teams (gleiche Personenzahl, z. B. Installation → IBN-Unterstützung
  *   der Werkstatt), bleiben die Leute vor Ort: keine Abreise am Ende des ersten, keine Anreise am Anfang des zweiten
  *   (bleibenVorOrt, Einsatz.weiter/von). Mit anderer Personenzahl wird getrennt gerechnet – mit Heimfahrt, also sicher.
+ *   Dasselbe gilt über alle Einsätze, auch parallele (verbinden): Abreise Freitag, Wochenendarbeit ab Samstag → bleiben.
+ * - Wochenendarbeit vor Ort (Vorgang „… – Wochenende“) plant der Terminplan auf Samstag und Sonntag mit eigenem Kalender.
  *
  * einsatzPlanen() legt die Stunden eines Vorgangs je Person auf Tage – der Terminplan nimmt daraus das Ende, die Seite
  * „Sonderaufwände“ Fahrzeit, Nächte und Spesen. Die Sätze (Übernachtung, Spesen je Land, km/h) kommen aus der Kalkulation.
@@ -51,7 +53,9 @@ export type Reise = {
   uebernachtung: number; spesenVoll: number; spesenTeil: number;
 };
 export type TagArt = "Anreise" | "Abreise" | "An- und Abreise" | "vor Ort" | "frei vor Ort" | "Pendeln";
-export type EinsatzTag = { t: number; datum: string; art: TagArt; dauer: number; pause: number; arbeit: number; fahrt: number; spesen: number; nacht: boolean };
+export type EinsatzTag = { t: number; datum: string; art: TagArt; dauer: number; pause: number; arbeit: number; fahrt: number; spesen: number; nacht: boolean;
+  /** Zusammengelegt: bleibt = Kennung des Einsatzes, mit dem es morgen vor Ort weitergeht; schon = seit gestern vor Ort mit diesem Einsatz */
+  bleibt?: number; schon?: number };
 /** Werte je Person; tage ohne die freien Tage über das Wochenende (die stehen nur für Nächte und Spesen darin) */
 export type Einsatz = {
   tage: EinsatzTag[]; frei: [string, string][]; ende: number; arbeitstage: number;
@@ -159,18 +163,54 @@ export function kannAnschliessen(q: Einsatz, t1: number, r: Reise): boolean {
   return r.rhythmus === "woche" ? luecke === 1 : luecke >= 1 && luecke <= 3 && !q.zehnter;
 }
 
-/** Die Leute bleiben nach dem letzten Tag von q vor Ort: keine Abreise, eine Nacht mehr, voller Spesensatz */
-export function bleibenVorOrt(q: Einsatz, r: Reise) {
-  const d = q.tage.at(-1)!;
-  d.art = d.art === "An- und Abreise" ? "Anreise" : "vor Ort";
-  d.fahrt = Math.max(0, d.fahrt - q.tFahrt);
-  d.spesen = d.art === "Anreise" ? r.spesenTeil : r.spesenVoll;
-  d.nacht = true;
-  d.pause = d.arbeit > EPS ? pause(d.arbeit + d.fahrt) : 0;
-  d.dauer = d.arbeit > EPS ? d.arbeit + d.pause : 0;
+function neuSummieren(q: Einsatz, r: Reise) {
   const summe = (f: (x: EinsatzTag) => number) => q.tage.reduce((s, x) => s + f(x), 0);
   q.naechte = q.tage.filter((x) => x.nacht).length;
   q.fahrzeit = summe((x) => x.fahrt); q.spesen = summe((x) => x.spesen); q.uebernachtung = q.naechte * r.uebernachtung;
+}
+const pauseNeu = (d: EinsatzTag) => { d.pause = d.arbeit > EPS ? pause(d.arbeit + d.fahrt) : 0; d.dauer = d.arbeit > EPS ? d.arbeit + d.pause : 0; };
+
+/** Am Tag d von q fahren die Leute nicht heim, weil am nächsten Tag Einsatz `weiter` folgt: eine Nacht mehr, voller Spesensatz */
+function bleibenTag(q: Einsatz, d: EinsatzTag, r: Reise, weiter?: number) {
+  d.art = d.art === "An- und Abreise" ? "Anreise" : "vor Ort";
+  d.fahrt = Math.max(0, d.fahrt - q.tFahrt);
+  d.spesen = d.art === "Anreise" ? r.spesenTeil : r.spesenVoll;
+  d.nacht = true; d.bleibt = weiter;
+  pauseNeu(d); neuSummieren(q, r);
+}
+/** Am Tag d von q reisen die Leute nicht an, sie sind seit gestern mit Einsatz `von` vor Ort */
+function ankommenTag(q: Einsatz, d: EinsatzTag, r: Reise, von?: number) {
+  d.art = d.art === "An- und Abreise" ? "Abreise" : "vor Ort";
+  d.fahrt = Math.max(0, d.fahrt - q.tFahrt);
+  d.spesen = d.art === "Abreise" ? r.spesenTeil : r.spesenVoll;
+  d.schon = von;
+  pauseNeu(d); neuSummieren(q, r);
+}
+
+/** Die Leute bleiben nach dem letzten Tag von q vor Ort: keine Abreise, eine Nacht mehr, voller Spesensatz */
+export function bleibenVorOrt(q: Einsatz, r: Reise, weiter?: number) {
+  bleibenTag(q, q.tage.at(-1)!, r, weiter);
+}
+
+/**
+ * Nach dem Planen, über alle Einsätze: Reist ein Team an dem Tag ab, bevor es für einen anderen Einsatz wieder anreist
+ * (z. B. Freitag Installation, Samstag Wochenendarbeit, Montag weiter), bleibt es vor Ort im Hotel. Nur bei gleichem Team
+ * und gleicher Personenzahl; die Arbeitsstunden bleiben, wie sie geplant sind (die Dauer wird nicht kürzer gerechnet).
+ */
+export function verbinden(liste: { team: string; personen: number; e: Einsatz }[], r: Reise) {
+  if (r.rhythmus === "pendeln") return;
+  for (const b of liste) for (const d of b.e.tage) {
+    if (d.art !== "Anreise" && d.art !== "An- und Abreise") continue;
+    for (const a of liste) {
+      if (a === b || a.team !== b.team) continue;
+      const x = a.e.tage.find((y) => y.t === d.t - TAG && (y.art === "Abreise" || y.art === "An- und Abreise"));
+      if (!x) continue;
+      if (a.personen !== b.personen) { b.e.getrennt ??= a.e.id; continue; }
+      bleibenTag(a.e, x, r, b.e.id);
+      ankommenTag(b.e, d, r, a.e.id);
+      break;
+    }
+  }
 }
 
 /** 9.25 → „9 h 15 min“ */
@@ -256,7 +296,7 @@ export function sonderaufwandMarkdown(v: VorOrt[], g: Grundlage, ohne: string[])
     ...v.map((x) => `| ${x.nr} | ${x.name} | ${x.gewerk} | ${x.personen} | ${zf(x.stunden)} | ${kurz(x.einsatz.tage.find((d) => d.art !== "frei vor Ort")?.datum ?? "")}\u2060–\u2060${kurz(iso(x.einsatz.ende))} | ${x.einsatz.arbeitstage} | ${fahrt(x.einsatz)} | ${x.einsatz.naechte} | ${zf(p(x, (e) => e.fahrzeit), 2)} h | ${eur(p(x, (e) => e.spesen + e.uebernachtung))} |`),
     `| | **Summe** | | | **${zf(v.reduce((s, x) => s + x.stunden, 0))}** | | | | | **${zf(summe((e) => e.fahrzeit), 2)} h** | **${eur(summe((e) => e.spesen + e.uebernachtung))}** |`, "",
     "Tage: Arbeitstage vor Ort. Fahrten: einfache Fahrten je Person × Dauer. Nächte je Person. Fahrzeit und Auslösung (Spesen + Übernachtung) für alle Personen zusammen.",
-    ...v.filter((x) => x.einsatz.weiter !== undefined).map((x) => `Zusammengelegt: Nr ${x.nr} → Nr ${nr.get(x.einsatz.weiter)} – dieselben ${x.personen === 1 ? "Person bleibt" : `${x.personen} Personen bleiben`} vor Ort, keine Heimfahrt dazwischen.`),
+    ...v.flatMap((x) => [...new Set(x.einsatz.tage.map((d) => d.bleibt).filter((b) => b !== undefined))].map((w) => ({ ...x, w }))).map((x) => `Zusammengelegt: Nr ${x.nr} → Nr ${nr.get(x.w)} – dieselben ${x.personen === 1 ? "Person bleibt" : `${x.personen} Personen bleiben`} vor Ort, keine Heimfahrt dazwischen.`),
     ...v.filter((x) => x.einsatz.getrennt !== undefined).map((x) => `Getrennt gerechnet: Nr ${nr.get(x.einsatz.getrennt)} → Nr ${x.nr} folgen direkt aufeinander, aber mit anderer Personenzahl – mit Heimfahrt dazwischen.`),
     "",
   ];
@@ -269,11 +309,11 @@ export function sonderaufwandMarkdown(v: VorOrt[], g: Grundlage, ohne: string[])
       gruppen.set(mo, [...(gruppen.get(mo) ?? []), d]);
     }
     const reisetag = (d?: EinsatzTag) => (d ? `${d.art} ${kurz(d.datum)}: ${hm(d.fahrt)} Fahrt, ${hm(d.arbeit)} Arbeit` : "");
-    const zeilen = [...gruppen.values()].map((w, i, alle) => {
+    const zeilen = [...gruppen.values()].map((w) => {
       const s = (f: (d: EinsatzTag) => number) => w.reduce((a, d) => a + f(d), 0);
       const reise = [reisetag(w.find((d) => d.art === "Anreise" || d.art === "An- und Abreise")), reisetag(w.find((d) => d.art === "Abreise"))].filter(Boolean);
-      if (i === 0 && x.einsatz.von !== undefined) reise.unshift(`schon vor Ort (von Nr ${nr.get(x.einsatz.von)})`);
-      if (i === alle.length - 1 && x.einsatz.weiter !== undefined) reise.push(`bleibt vor Ort (weiter mit Nr ${nr.get(x.einsatz.weiter)})`);
+      for (const d of w) if (d.schon !== undefined) reise.unshift(`schon vor Ort (von Nr ${nr.get(d.schon)})`);
+      for (const d of w) if (d.bleibt !== undefined) reise.push(`bleibt vor Ort (weiter mit Nr ${nr.get(d.bleibt)})`);
       const arbeitstage = w.filter((d) => d.art !== "frei vor Ort");
       return `| ${kurz(arbeitstage[0]?.datum ?? w[0].datum)}–${kurz((arbeitstage.at(-1) ?? w.at(-1)!).datum)} | ${arbeitstage.length} | ${hm(s((d) => d.arbeit))} | ${hm(s((d) => d.fahrt))} | ${w.filter((d) => d.nacht).length} | ${eur(s((d) => d.spesen))} | ${reise.join("; ") || (w[0].art === "Pendeln" ? "täglich hin und zurück" : "–")} |`;
     });

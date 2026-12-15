@@ -100,6 +100,8 @@ test("GU-Kalkulation: Leser findet Stunden und Zukaufzeiten, keine Preise; Termi
   expect(ziel("Inbetriebnahme (AUT)")).toEqual({ fahrzeit: "Automatisierung!I15", fahrzeitKalk: 0, ausloesung: "Automatisierung!N31" });
   expect(ziel("Werkstatt inkl. Ausbildung IBN-Unterstützung auf Baustelle")).toEqual({ fahrzeit: undefined, fahrzeitKalk: undefined, ausloesung: "Automatisierung!N31" });
   expect(ziel("Elektrokonstruktion (HW)")).toBeUndefined();
+  // Wochenendarbeit vor Ort wird ein eigener Vorgang; die Fahrzeit der Werktagszeile gehört zum Werktagsvorgang
+  expect(ziel("Inbetriebnahme (AUT) – Wochenende")).toEqual({ fahrzeit: undefined, fahrzeitKalk: undefined, ausloesung: "Automatisierung!N31" });
   // Stundenabgleich: alles stimmt, nur die Werkstatt weicht durch den Azubi-Faktor ab; SIM mit 0 h wird kein Paket
   expect(r.k.stunden).toEqual({ kalkulation: 604, gelesen: 600, werkstatt: 4 });
   expect(r.k.abgleich.filter((a) => a.offen)).toEqual([]);
@@ -116,21 +118,25 @@ test("GU-Kalkulation: Leser findet Stunden und Zukaufzeiten, keine Preise; Termi
     "Engineering|CAD / Layout (technische Klärung)|16", "Projektleitung|Projektmanagement|40", "Baustellenleitung|Baustellenleitung vor Ort|160",
     "Projektleitung|Teilprojektleiter Automatisierung (TPL AUT)|16", "Engineering|Elektrokonstruktion (HW)|40", "Werkstatt|Werkstatt inkl. Ausbildung|16",
     "Engineering|Automatisierung (SW)|80", "Installation|Installation (durch KSCA Leingarten Mitarbeiter)|80", "Inbetriebnahme|Inbetriebnahme (AUT)|40",
+    "Inbetriebnahme|Inbetriebnahme (AUT) – Wochenende|8",
     "Engineering|IT-SW|40", "Inbetriebnahme|IT-IBN|16", "Engineering|Softwareentwicklung|24",
     "Lieferung|Lieferung Regal Gasse 1-2 (Beispiel-Stahlbau)|10", "Montage|Montage Regal Gasse 1-2 (Beispiel-Stahlbau)|3",
   ]));
-  expect(r.k.arbeitspakete).toHaveLength(17);
+  expect(r.k.arbeitspakete).toHaveLength(18);
   // Zwei Personen bei Installation und IBN-Unterstützung der Werkstatt (Fachseite, 07.12.2026), sonst eine
   const personen = Object.fromEntries(r.k.arbeitspakete.map((p) => [p.vorgang, p.personen]));
   expect(personen).toMatchObject({ "Installation (durch KSCA Leingarten Mitarbeiter)": 2, "Werkstatt inkl. Ausbildung IBN-Unterstützung auf Baustelle": 2, "Werkstatt inkl. Ausbildung": 1, "Elektrokonstruktion (HW)": 1, "IT-IBN": 1 });
   expect(r.k.arbeitspakete.find((p) => p.phase === "Baustellenleitung")!.tage).toBe(20);   // 4 Wochen vor Ort
   expect(r.wochen).toEqual(["Lieferung|28", "Montage|5"]);                                         // Summen, Zusammenfassung, Fahrzeit, WE nicht
-  expect(r.k.hinweise.join(" ")).toMatch(/Fahrzeiten: 10 h.*Wochenendarbeiten: 8 h|Wochenendarbeiten: 8 h.*Fahrzeiten: 10 h/);
+  expect(r.k.hinweise.join(" ")).toMatch(/Fahrzeiten: 10 h/);
+  expect(r.k.hinweise.join(" ")).not.toMatch(/Wochenendarbeiten/);                     // vor Ort: eingeplant, kein Hinweis mehr
   expect(r.text).not.toContain("98765");                                               // kein Preis im Text für die KI
 
   const v = (name: string) => r.plan.find((x) => x.name.startsWith(name))!;
   const werktag = (d: string) => ![0, 6].includes(new Date(`${d}T00:00:00Z`).getUTCDay());
-  expect(r.plan.every((x) => werktag(x.anfang) && werktag(x.ende))).toBe(true);
+  // Werktage – nur die Wochenendarbeit vor Ort liegt auf Samstag und Sonntag
+  expect(r.plan.filter((x) => !x.name.endsWith("Wochenende")).every((x) => werktag(x.anfang) && werktag(x.ende))).toBe(true);
+  expect(r.plan.filter((x) => x.name.endsWith("Wochenende")).every((x) => !werktag(x.anfang) && !werktag(x.ende))).toBe(true);
   // 06.01.2027 ist in Baden-Württemberg Feiertag (Heilige Drei Könige): 5 Arbeitstage enden am Montag
   expect(r.feiertage).toEqual(["Karfreitag", "Fronleichnam", "Heilige Drei Könige", undefined]);
   expect(v("Elektrokonstruktion")).toMatchObject({ anfang: "2027-01-04", ende: "2027-01-11", dauer: 5 });
@@ -343,7 +349,14 @@ test("Sonderregeln: Fahrzeit laut Kalkulation je Person, Pendeln als Arbeitszeit
       { zeile: "1", gewerk: "AUT FT", phase: "Installation", vorgang: "Installation", stunden: "16", personen: "2", nach: "Start" },
       { zeile: "2", gewerk: "AUT FT", phase: "Inbetriebnahme", vorgang: "Werkstatt IBN-Unterstützung", stunden: "8", personen: p2, nach: "1" }], zusatz: [] }) }, {}) as string;
     const zeilen = (md: string) => md.split("\n").filter((l) => /^\| [12] \|/.test(l)).map((l) => l.split("|").map((x) => x.trim()).slice(7, 12).join(" / "));
+    // Wochenendarbeit parallel zur Installation unter der Woche: Freitag nicht heim, Samstag und Sonntag weiter
+    const we = { projektstart: "2027-03-01", fahrzeit: "3", arbeitspakete: JSON.stringify({ zeilen: [
+      { zeile: "1", gewerk: "AUT FT", phase: "Installation", vorgang: "Installation", stunden: "80", personen: "2", nach: "Start" },
+      { zeile: "2", gewerk: "AUT FT", phase: "Installation", vorgang: "Installation – Wochenende", stunden: "20", personen: "2", nach: "Start" }], zusatz: [] }) };
+    const plan = { ...schritt, funktion: "gu-terminplan-intern" } as never;
+    const wePlan = funktionAusfuehren(plan, we, {}) as string, weSonder = funktionAusfuehren(schritt, we, {}) as string;
     return { km: zeile(lauf("", "2")), kalk: zeile(lauf("120", "2")), kalkText: lauf("120", "2"), ohneKm: lauf("120", ""), pendeln: tage(0.5, "pendeln"), woche: tage(2, "woche"),
+      wePlan, weSonder, weZeilen: zeilen(weSonder),
       zusammen: folge("2"), zusammenZeilen: zeilen(folge("2")), getrennt: folge("1"), getrenntZeilen: zeilen(folge("1")) };
   });
   // Spalten: Nr, Vorgang, Gewerk, Pers., Std., vor Ort, Tage, Fahrten (einfach je Person), Nächte, Fahrzeit
@@ -365,6 +378,12 @@ test("Sonderregeln: Fahrzeit laut Kalkulation je Person, Pendeln als Arbeitszeit
   // Andere Personenzahl: getrennt, mit Heimfahrt – und so gemeldet
   expect(r.getrenntZeilen).toEqual(["2 / 2 × 3 h / 1 / 12 h / 328 €", "2 / 2 × 3 h / 1 / 6 h / 164 €"]);
   expect(r.getrennt).toContain("Getrennt gerechnet: Nr 1 → Nr 2 folgen direkt aufeinander, aber mit anderer Personenzahl");
+  // Wochenendarbeit: eigener Vorgang Sa–So; die Leute bleiben Freitag vor Ort (5 Nächte, eine Abreise am Sonntag)
+  expect(r.wePlan).toContain("| 2 | Installation – Wochenende | 2 | 06.03.2027 | 07.03.2027 |");
+  expect(r.wePlan).toContain("**Wochenendarbeit vor Ort (Samstag und Sonntag):** Nr 2 Installation: 20 h mit 2 Personen = 1 Wochenende (06.03.2027–07.03.2027).");
+  expect(r.weZeilen).toEqual(["5 / 1 × 3 h / 5 / 6 h / 1.588 €", "2 / 1 × 3 h / 1 / 6 h / 370 €"]);
+  expect(r.weSonder).toContain("bleibt vor Ort (weiter mit Nr 2)");
+  expect(r.weSonder).toContain("schon vor Ort (von Nr 1); Abreise 07.03.: 3 h Fahrt, 45 min Arbeit");
 });
 
 test("Funktionsschritte überstehen Speichern und Laden (sanitize)", async ({ page }, info) => {

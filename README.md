@@ -183,7 +183,8 @@ Vorlage „Retrofit-Terminplan (GU-Kalkulation)“ (`src/lib/seedRetrofit.ts`, A
 - Hochladen der GU-Kalkulation (`.xlsm` oder `.xlsx`, ab Version 38.0; Makros laufen nicht). `src/lib/gukalk.ts`
   erkennt sie an den Reitern und liest die Eingaben aus „PM - BL“, „Automatisierung“, „Software“, „Visualisierung“
   und „GU-Zukauf“ über Beschriftungen und Spaltenköpfe, nicht über feste Zellen. Preise und Kostensätze liest er
-  nicht; Wochenend- und Nachtarbeit stehen als Hinweis, nicht im Plan. Projektposten (Projektmanagement,
+  nicht. Wochenendarbeit vor Ort (Installation, Inbetriebnahme) wird ein eigener Vorgang „… – Wochenende“; Nachtarbeit
+  und Wochenendarbeit im Haus stehen als Hinweis im Kasten „Bitte prüfen“, nicht im Plan. Projektposten (Projektmanagement,
   CAD, SYSE, SIM, Baustellenleitung, Schulungen) kommen aus der Spalte „Stunden“ in „Angebotskalk“, ohne sie aus den
   Eingabefeldern und Abschnittssummen von „PM - BL“.
 - Stundenabgleich: Jeder Posten in „Angebotskalk“ wird gegen die gelesenen Stunden geprüft, dazu die Summe der
@@ -239,6 +240,12 @@ Vorlage „Retrofit-Terminplan (GU-Kalkulation)“ (`src/lib/seedRetrofit.ts`, A
   Visualisierung: Installation und Werkstatt bzw. IBN-Unterstützung ein Team, Inbetriebnahme eines), bleiben die Leute
   dort – nur bei gleicher Personenzahl, sonst wird getrennt mit Heimfahrt gerechnet und das steht auf der Seite.
   Im Ausland auch über das Wochenende, solange die 10/4-Regel keine Pause verlangt.
+- Wochenendarbeit vor Ort (Nutzer, 15.12.2026): Der Vorgang „… – Wochenende“ läuft im eigenen Kalender nur Samstag und
+  Sonntag (ohne Feiertage und freie Tage vor Ort), je Tag wie werktags vor Ort; die Dauer zählt die Wochenendtage. Die
+  Fahrzeit des Gewerks gehört zur passenden Zeile (Werktag/Wochenende); fehlt der andere Vorgang, bekommt dieser sie mit.
+  Über alle Einsätze gilt: Reist ein Team an dem Tag ab, bevor es für einen anderen Einsatz wieder anreist (Freitag →
+  Samstag, Sonntag → Montag), bleibt es im Hotel – gleiche Personenzahl vorausgesetzt (`verbinden()` in
+  `sonderaufwand.ts`). Oben im Plan steht je Vorgang, wie viele Wochenenden er braucht.
 - Darstellung: Daten in Tabellen und Texten deutsch (29.07.2027), im Gantt intern ISO. Oben steht eine Zeile mit den
   Eckdaten (Projektstart · Übergabe · Wochen bzw. Fahrzeit · Auslösung), darunter der Kasten „Bitte prüfen“ mit
   allem, was der Planer entscheiden oder von Hand eintragen muss; die übrigen Annahmen und „So ist gerechnet“ stehen

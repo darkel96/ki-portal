@@ -172,6 +172,11 @@ function pmBl(b: Blatt | undefined, k: GuKalk, posten: Posten[]) {
   }
 }
 
+/** Wochenendarbeit vor Ort (Installation, Inbetriebnahme) wird ein eigener Vorgang mit diesem Zusatz: Samstag und Sonntag vor Ort */
+export const WOCHENENDE = " – Wochenende";
+const ohneWe = (v: string) => (v.endsWith(WOCHENENDE) ? v.slice(0, -WOCHENENDE.length) : v);
+const istWe = (v: string) => v.endsWith(WOCHENENDE);
+
 /** Arbeiten vor Ort, die die Fachseite mit zwei Personen plant (Reiter „Automatisierung“) */
 const ZU_ZWEIT = /^installation|ibn-unterst/i;
 
@@ -202,18 +207,27 @@ function automatisierung(b: Blatt | undefined, k: GuKalk, nebenbei: Nebenbei[]) 
     if (text(z?.[7]) !== "Lohn") return;
     const rolle = text(z?.[3]);
     const stunden = zahl(z?.[8]);
-    if (/^fahrzeit /i.test(rolle) && !text(z?.[4])) ziele.get(g)!.fahrzeit.set(norm(rolle.replace(/^fahrzeit /i, "")), { zelle: zelle(b.sheet, r, 8), stunden });
+    // Fahrzeit je Rolle, getrennt für Werktage und Wochenende (Schlüssel mit „|we“)
+    if (/^fahrzeit /i.test(rolle)) ziele.get(g)!.fahrzeit.set(norm(rolle.replace(/^fahrzeit /i, "")) + (text(z?.[4]) ? "|we" : ""), { zelle: zelle(b.sheet, r, 8), stunden });
     if (stunden <= 0 || /^summe/i.test(rolle)) return;
     const phase = rolleZuPhase(rolle);
     const we = text(z?.[4]);
-    if (!phase || we) { nebenbei.push({ gewerk: `AUT ${gewerk}`, rolle, art: !phase ? "Fahrzeiten" : "Wochenendarbeiten", stunden }); return; }
-    k.arbeitspakete.push({ gewerk: `AUT ${gewerk}`, vorgang: rolle, phase, stunden, tage: 0, personen: ZU_ZWEIT.test(rolle) ? 2 : 1, quelle: zelle(b.sheet, r, 8) });
+    const vorOrt = phase === "Installation" || phase === "Inbetriebnahme";
+    // Wochenendarbeit vor Ort wird geplant (Samstag und Sonntag), im Haus bleibt sie Hinweis
+    if (!phase || (we && !vorOrt)) { nebenbei.push({ gewerk: `AUT ${gewerk}`, rolle, art: !phase ? "Fahrzeiten" : "Wochenendarbeiten", stunden }); return; }
+    k.arbeitspakete.push({ gewerk: `AUT ${gewerk}`, vorgang: we ? rolle + WOCHENENDE : rolle, phase, stunden, tage: 0, personen: ZU_ZWEIT.test(rolle) ? 2 : 1, quelle: zelle(b.sheet, r, 8) });
   });
   for (const p of k.arbeitspakete) {
     const zi = ziele.get(p.gewerk);
     if (!zi || (p.phase !== "Installation" && p.phase !== "Inbetriebnahme")) continue;
-    const f = zi.fahrzeit.get(norm(p.vorgang));
-    p.ziel = { fahrzeit: f?.zelle, fahrzeitKalk: f?.stunden, ausloesung: p.phase === "Installation" ? zi.install : zi.ibn };
+    // Eigene Fahrzeitzeile (Werktag bzw. Wochenende); gibt es den anderen Vorgang nicht, gehört dessen Fahrzeit auch hierher –
+    // z. B. Inbetriebnahme nur am Wochenende, Fahrzeit in der Werktagszeile
+    const we = istWe(p.vorgang), rolle = norm(ohneWe(p.vorgang));
+    const eigen = zi.fahrzeit.get(rolle + (we ? "|we" : "")), fremd = zi.fahrzeit.get(rolle + (we ? "" : "|we"));
+    const anderer = k.arbeitspakete.some((q) => q !== p && q.gewerk === p.gewerk && istWe(q.vorgang) !== we && norm(ohneWe(q.vorgang)) === rolle);
+    const mit = !anderer && (fremd?.stunden ?? 0) > 0 ? fremd : undefined;
+    const f = (eigen?.stunden ?? 0) > 0 || !mit ? eigen ?? mit : mit;
+    p.ziel = { fahrzeit: f?.zelle, fahrzeitKalk: eigen || mit ? (eigen?.stunden ?? 0) + (mit?.stunden ?? 0) : undefined, ausloesung: p.phase === "Installation" ? zi.install : zi.ibn };
   }
 }
 
@@ -240,11 +254,13 @@ function kalkulationen(b: Blatt | undefined, k: GuKalk, nebenbei: Nebenbei[], pr
     const zeit = `${text(z?.[2])} ${art}`;
     const rolle = [a, art && !/normalarbeitszeit|wochenendarbeiten/i.test(art) ? art : ""].filter(Boolean).join(" ");
     const phase = rolleZuPhase(a);
-    if (!phase || /wochenende|\bwe\b|night|nacht/i.test(zeit)) {
+    const nacht = /night|nacht/i.test(zeit), we = /wochenende|\bwe\b/i.test(zeit);
+    // Wochenendarbeit vor Ort wird geplant (Samstag und Sonntag); Nachtarbeit und Wochenendarbeit im Haus bleiben Hinweis
+    if (!phase || nacht || (we && phase !== "Installation" && phase !== "Inbetriebnahme")) {
       nebenbei.push({ gewerk: block, rolle, art: !phase ? "Fahrzeiten" : "Wochenend- und Nachtarbeit", stunden });
       return;
     }
-    k.arbeitspakete.push({ gewerk: block, vorgang: rolle, phase, stunden, tage: 0, personen: 1, quelle: zelle(b.sheet, r, sp) });
+    k.arbeitspakete.push({ gewerk: block, vorgang: we ? rolle + WOCHENENDE : rolle, phase, stunden, tage: 0, personen: 1, quelle: zelle(b.sheet, r, sp) });
   });
 }
 

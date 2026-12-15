@@ -21,7 +21,7 @@
  */
 import { PHASEN, type Phase } from "./gukalk";
 import { STANDARD_ORT, feiertage, ostern } from "./feiertage";
-import { TAG_HAUS, TAG_VOR_ORT, arbeitszeit, bleibenVorOrt, einsatzMitFahrzeit, hm, kannAnschliessen, type Einsatz, type Reise } from "./sonderaufwand";
+import { TAG_HAUS, TAG_VOR_ORT, arbeitszeit, bleibenVorOrt, einsatzMitFahrzeit, hm, kannAnschliessen, verbinden, type Einsatz, type Reise } from "./sonderaufwand";
 
 /**
  * tage: Lieferzeit (Kalendertage), Montagezeit (Arbeitstage), Baustellenleitung (Arbeitstage vor Ort).
@@ -52,6 +52,9 @@ export const de = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d.slice(8, 
  * Wer einen Einsatz vor Ort macht: Installation und Werkstatt (auch IBN-Unterstützung) sind ein Team, Inbetriebnahme ein
  * anderes – je Bereich (AUT, IT-Software, Visualisierung). Nur Einsätze desselben Teams werden zusammengelegt.
  */
+/** Wochenendarbeit vor Ort: Installation oder Inbetriebnahme, Vorgang endet auf „– Wochenende“ (so liest ihn gukalk.ts) */
+export const istWochenendarbeit = (p: Pick<Paket, "phase" | "vorgang">) => (p.phase === "Installation" || p.phase === "Inbetriebnahme") && /wochenende\s*$/i.test(p.vorgang);
+
 const teamVon = (p: Paket) => `${p.gewerk.split(" ")[0]}|${/installation|werkstatt/i.test(p.vorgang) ? "werkstatt" : p.phase}`;
 const utc = (j: number, m: number, d: number) => Date.UTC(j, m - 1, d);
 
@@ -77,7 +80,7 @@ export function betriebsferienAus(s: string): { tage: Set<string>; unklar: strin
  * Arbeitskalender: Montag bis Freitag ohne Feiertage und Betriebsferien. Ohne ort der Kalender im Büro (Baden-Württemberg),
  * mit ort der vor Ort: Feiertage des Einsatzorts (unbekannt = keine) und die weiteren freien Tage vor Ort.
  */
-export function kalender(e: Pick<Einstellungen, "betriebsferien">, ort?: Pick<Einstellungen, "einsatzort" | "freiVorOrt">) {
+export function kalender(e: Pick<Einstellungen, "betriebsferien">, ort?: Pick<Einstellungen, "einsatzort" | "freiVorOrt">, wochenende = false) {
   const ferien = betriebsferienAus(e.betriebsferien ?? "").tage, extra = betriebsferienAus(ort?.freiVorOrt ?? "").tage;
   const name = ort?.einsatzort?.trim() || STANDARD_ORT;
   const jahre = new Map<number, Map<string, string>>();
@@ -85,7 +88,8 @@ export function kalender(e: Pick<Einstellungen, "betriebsferien">, ort?: Pick<Ei
   // Ersatztage können ins Vorjahr fallen (USA: Neujahr am Samstag → 31.12.)
   const feiertag = (t: number) => { const j = new Date(t).getUTCFullYear(); return jahr(j).get(iso(t)) ?? jahr(j + 1).get(iso(t)); };
   const frei = (t: number): string | undefined => feiertag(t) ?? (ferien.has(iso(t)) ? "Betriebsferien" : extra.has(iso(t)) ? "frei vor Ort" : undefined);
-  const istWerktag = (t: number) => { const d = new Date(t).getUTCDay(); return d !== 0 && d !== 6 && !frei(t); };
+  // Wochenendkalender (Wochenendarbeit vor Ort): nur Samstag und Sonntag, ebenfalls ohne Feiertage und freie Tage
+  const istWerktag = (t: number) => { const d = new Date(t).getUTCDay(); return (wochenende ? d === 0 || d === 6 : d !== 0 && d !== 6) && !frei(t); };
   /** Nächster Werktag ab t (t selbst, wenn es einer ist) */
   const werktagAb = (t: number) => { while (!istWerktag(t)) t += TAG; return t; };
   /** Letzter Tag eines Vorgangs, der an t beginnt und n Werktage dauert */
@@ -106,8 +110,8 @@ export const VOR_ORT: (Phase | "Meilenstein")[] = ["Lieferung", "Montage", "Inst
 
 /** Beide Kalender und welcher für eine Phase gilt */
 export function kalenderFuer(e: Pick<Einstellungen, "betriebsferien" | "einsatzort" | "freiVorOrt">) {
-  const buero = kalender(e), ort = kalender(e, e);
-  return { buero, ort, von: (ph: Phase | "Meilenstein"): Kalender => (VOR_ORT.includes(ph) ? ort : buero) };
+  const buero = kalender(e), ort = kalender(e, e), we = kalender(e, e, true);
+  return { buero, ort, we, von: (ph: Phase | "Meilenstein"): Kalender => (VOR_ORT.includes(ph) ? ort : buero) };
 }
 type Kalender2 = ReturnType<typeof kalenderFuer>;
 
@@ -224,7 +228,7 @@ function planAb(pakete: Paket[], e: Einstellungen, kk: Kalender2, t0: number): P
   let id = 0;
   const setze = (p: Paket, nachher: Paket[]) => {
     const vor = nachher.map((x) => termine.get(x)).filter((x): x is { nr: number; t2: number } => !!x);
-    const k = kk.von(p.phase), std = VOR_ORT.includes(p.phase) ? stdOrt : stdHaus;
+    const k = istWochenendarbeit(p) ? kk.we : kk.von(p.phase), std = VOR_ORT.includes(p.phase) ? stdOrt : stdHaus;
     const t1 = vor.length ? k.naechster(Math.max(...vor.map((x) => x.t2))) : k.werktagAb(t0);
     // Lieferung in Kalendertagen: am nächsten Werktag nach dem letzten Liefertag da
     // Installation und Inbetriebnahme nach Stunden: Einsatz vor Ort mit An- und Abreise (Stunden je Person)
@@ -236,7 +240,11 @@ function planAb(pakete: Paket[], e: Einstellungen, kk: Kalender2, t0: number): P
       const weiter = q && q.personen === pp;
       einsatz = einsatzMitFahrzeit(k, weiter ? q.e.tage.at(-1)!.t + TAG : t1, p.stunden / pp, r, (p.fahrzeit ?? 0) / pp, weiter ? { vorOrt: true, serie: q.e.serie } : undefined);
       einsatz.id = ++id;
-      if (weiter) { bleibenVorOrt(q.e, r); q.e.weiter = einsatz.id; einsatz.von = q.e.id; }
+      if (weiter) {
+        bleibenVorOrt(q.e, r, einsatz.id); q.e.weiter = einsatz.id; einsatz.von = q.e.id;
+        const erster = einsatz.tage.find((d) => d.art !== "frei vor Ort");
+        if (erster) erster.schon = q.e.id;
+      }
       else if (q) einsatz.getrennt = q.e.id;
       einsaetze.push({ team, personen: pp, e: einsatz });
     }
@@ -271,6 +279,8 @@ function planAb(pakete: Paket[], e: Einstellungen, kk: Kalender2, t0: number): P
     setze(p, vor);
   };
   for (const p of nachRegel.keys()) plane(p, []);
+  // Über alle Einsätze: wer am Tag vor der nächsten Anreise abreisen würde, bleibt vor Ort (z. B. Fr → Wochenendarbeit Sa)
+  if (e.reise) verbinden(einsaetze, e.reise);
 
   // Meilenstein Übergabe nach allen Arbeiten (bis hier stehen Projekt- und Baustellenleitung noch nicht im Plan)
   const tEnde = plan.length ? kk.ort.naechster(Math.max(...plan.map((v) => v.t2))) : kk.ort.werktagAb(t0);
@@ -434,5 +444,5 @@ export const ANNAHMEN = [
   "Projektleitung begleitet das ganze Projekt, die Baustellenleitung die Arbeit vor Ort – jeweils bis zum letzten Arbeitstag vor der Übergabe.",
   "Installation und Inbetriebnahme mit Stunden: Einsatz vor Ort nach den Sonderregeln – Fahrzeit laut Kalkulation je Person (Fahrzeit ÷ Personen) auf die An- und Abreisetage verteilt, ohne sie aus der Entfernung; Fahrt und Arbeit höchstens 10 h am Tag, Pendeln bis 30 Minuten (die Fahrt ist Arbeitszeit), im Ausland 10/4-Regel. Einzelheiten auf der Seite „Sonderaufwände“.",
   "Folgt ein Einsatz vor Ort direkt auf einen anderen desselben Teams mit gleicher Personenzahl (z. B. Installation → IBN-Unterstützung der Werkstatt), bleiben die Leute dort – ohne Heimfahrt dazwischen.",
-  "Wochenend- und Nachtarbeit sind nicht eingeplant.",
+  "Wochenendarbeit vor Ort (Installation, Inbetriebnahme) steht als eigener Vorgang „– Wochenende“ auf Samstag und Sonntag; die Dauer zählt die Wochenendtage. In MS Project dafür einen Kalender Samstag/Sonntag zuweisen. Nachtarbeit und Wochenendarbeit im Haus sind nicht eingeplant.",
 ];
