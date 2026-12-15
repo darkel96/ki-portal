@@ -3,8 +3,9 @@
  * Markdown: ein Gantt-Diagramm (Mermaid) und die Vorgangstabelle, die der MS-Project-Export liest (msproject.ts).
  *
  * Annahmen (stehen auch unter dem Plan und lassen sich auf der Prüfseite ändern):
- * - Arbeitstage Montag bis Freitag ohne Feiertage und ohne Betriebsferien; Stunden ÷ (Stunden je Tag × Personen),
- *   aufgerundet, mindestens 1 Tag. Zwei Kalender: Büro und Werkstatt mit den Feiertagen in Baden-Württemberg, vor Ort
+ * - Arbeitstage Montag bis Freitag ohne Feiertage und ohne Betriebsferien; Stunden ÷ (Arbeitszeit je Tag × Personen),
+ *   aufgerundet, mindestens 1 Tag. Arbeitszeit = Tagesdauer minus Pause (sonderaufwand.ts). Installation und
+ *   Inbetriebnahme mit Stunden legt einsatzPlanen() auf Tage – mit An- und Abreise, Pendeln oder 10/4-Regel. Zwei Kalender: Büro und Werkstatt mit den Feiertagen in Baden-Württemberg, vor Ort
  *   (VOR_ORT) mit denen des Einsatzorts (feiertage.ts) und den weiteren freien Tagen vor Ort.
  * - Lieferzeiten im GU-Zukauf sind Kalendertage (auch Wochenende, Feiertage und Betriebsferien), die Lieferung ist am
  *   nächsten Werktag da; Montagezeiten sind Arbeitstage.
@@ -20,6 +21,7 @@
  */
 import { PHASEN, type Phase } from "./gukalk";
 import { STANDARD_ORT, feiertage, ostern } from "./feiertage";
+import { TAG_HAUS, TAG_VOR_ORT, arbeitszeit, einsatzPlanen, hm, type Einsatz, type Reise } from "./sonderaufwand";
 
 /**
  * tage: Lieferzeit (Kalendertage), Montagezeit (Arbeitstage), Baustellenleitung (Arbeitstage vor Ort).
@@ -28,13 +30,17 @@ import { STANDARD_ORT, feiertage, ostern } from "./feiertage";
  */
 export type Paket = { gewerk: string; vorgang: string; phase: Phase; stunden: number; tage: number; personen: number; zeile?: string; nach?: string[] };
 /** vorgaenger: Ende-Anfang; aa: Anfang-Anfang (nur im externen Plan, wenn Phasen sich überlappen) */
-export type PlanVorgang = { nr: number; name: string; gewerk: string; phase: Phase | "Meilenstein"; anfang: string; ende: string; dauer: number; vorgaenger: number[]; aa?: number[]; info?: string };
+export type PlanVorgang = { nr: number; name: string; gewerk: string; phase: Phase | "Meilenstein"; anfang: string; ende: string; dauer: number; vorgaenger: number[]; aa?: number[]; info?: string; zeile?: string; einsatz?: Einsatz };
 /**
  * betriebsferien: Freitext, z. B. „24.12.2026–06.01.2027; 02.08.2027–13.08.2027“.
  * richtung „rückwärts“: Die Übergabe liegt am liefertermin (bzw. dem Werktag davor), der Projektstart ergibt sich.
  */
-/** stundenProTag: im Haus (Büro, Werkstatt); stundenVorOrt: auf der Baustelle (Phasen in VOR_ORT) */
-export type Einstellungen = { projektstart: string; stundenProTag: number; stundenVorOrt?: number; betriebsferien?: string; richtung?: "vorwärts" | "rückwärts"; liefertermin?: string; einsatzort?: string; freiVorOrt?: string };
+/**
+ * stundenProTag: Tagesdauer im Haus (Büro, Werkstatt); stundenVorOrt: auf der Baustelle (Phasen in VOR_ORT) – beide mit
+ * Pause, gerechnet wird mit der Arbeitszeit. reise: An- und Abreise für Installation und Inbetriebnahme; fehlt sie,
+ * zählen nur die Arbeitstage.
+ */
+export type Einstellungen = { projektstart: string; stundenProTag: number; stundenVorOrt?: number; reise?: Reise; betriebsferien?: string; richtung?: "vorwärts" | "rückwärts"; liefertermin?: string; einsatzort?: string; freiVorOrt?: string };
 
 export const TAG = 86_400_000;
 export const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
@@ -201,7 +207,7 @@ export function planen(pakete: Paket[], e: Einstellungen): PlanVorgang[] {
 
 /** Plan ab dem Werktag t0 */
 function planAb(pakete: Paket[], e: Einstellungen, kk: Kalender2, t0: number): PlanVorgang[] {
-  const stdHaus = e.stundenProTag > 0 ? e.stundenProTag : 8, stdOrt = e.stundenVorOrt && e.stundenVorOrt > 0 ? e.stundenVorOrt : 10;
+  const stdHaus = arbeitszeit(e.stundenProTag > 0 ? e.stundenProTag : TAG_HAUS), stdOrt = arbeitszeit(e.stundenVorOrt && e.stundenVorOrt > 0 ? e.stundenVorOrt : TAG_VOR_ORT);
   const arbeit = pakete.filter((p) => (p.stunden > 0 || p.tage > 0) && PHASEN.includes(p.phase));
   const plan: (PlanVorgang & { t1: number; t2: number })[] = [];
   const termine = new Map<Paket, { nr: number; t2: number }>();
@@ -210,12 +216,17 @@ function planAb(pakete: Paket[], e: Einstellungen, kk: Kalender2, t0: number): P
     const k = kk.von(p.phase), std = VOR_ORT.includes(p.phase) ? stdOrt : stdHaus;
     const t1 = vor.length ? k.naechster(Math.max(...vor.map((x) => x.t2))) : k.werktagAb(t0);
     // Lieferung in Kalendertagen: am nächsten Werktag nach dem letzten Liefertag da
-    const t2 = p.phase === "Lieferung" && p.tage > 0 ? k.werktagAb(t1 + (Math.ceil(p.tage) - 1) * TAG) : k.endeNach(t1, dauerTage(p, std));
-    const d = p.phase === "Lieferung" && p.tage > 0 ? k.werktage(t1, t2) : dauerTage(p, std);
+    // Installation und Inbetriebnahme nach Stunden: Einsatz vor Ort mit An- und Abreise (Stunden je Person)
+    const einsatz = e.reise && (p.phase === "Installation" || p.phase === "Inbetriebnahme") && !(p.tage > 0) && p.stunden > 0
+      ? einsatzPlanen(k, t1, p.stunden / Math.max(1, p.personen || 1), e.reise) : undefined;
+    // Beginnt der Einsatz später (keine Anreise für einen Tag vor dem Wochenende), zählt sein erster Tag
+    const ta = einsatz?.tage.length ? einsatz.tage[0].t : t1;
+    const t2 = einsatz ? einsatz.ende : p.phase === "Lieferung" && p.tage > 0 ? k.werktagAb(t1 + (Math.ceil(p.tage) - 1) * TAG) : k.endeNach(t1, dauerTage(p, std));
+    const d = einsatz || (p.phase === "Lieferung" && p.tage > 0) ? k.werktage(ta, t2) : dauerTage(p, std);
     // Aufwand für die Beschriftung im Gantt (nur intern): Stunden und Personen bzw. Liefer-/Montagetage
     const z = (n: number) => n.toLocaleString("de-DE", { maximumFractionDigits: 1 });
     const info = p.tage > 0 ? `${z(p.tage)} ${p.phase === "Lieferung" ? "Kalendertage" : "Arbeitstage"}` : `${z(p.stunden)} h${p.personen > 1 ? ` – ${z(p.personen)} Personen` : ""}`;
-    const v = { nr: 0, name: p.vorgang, gewerk: p.gewerk, phase: p.phase, anfang: iso(t1), ende: iso(t2), dauer: d, vorgaenger: [...new Set(vor.map((x) => x.nr))], info, t1, t2 };
+    const v = { nr: 0, name: p.vorgang, gewerk: p.gewerk, phase: p.phase, anfang: iso(ta), ende: iso(t2), dauer: d, vorgaenger: [...new Set(vor.map((x) => x.nr))], info, t1: ta, t2, zeile: p.zeile, einsatz };
     plan.push(v);
     termine.set(p, { nr: -plan.length, t2 });
     return v;
@@ -376,8 +387,8 @@ export function alsMarkdown(titel: string, plan: PlanVorgang[], e: Einstellungen
   const tage = (f: [string, string][]) => f.filter(([, g]) => g !== "Betriebsferien").map(([d, g]) => `${kurz(d)} ${g}`).join(", ");
   const ferien = frei.filter(([, g]) => g === "Betriebsferien").map(([d]) => d);
   const ferienText = ferien.length ? `; Betriebsferien ${ferien.length} Arbeitstage (${kurz(ferien[0])}–${kurz(ferien.at(-1)!)})` : "";
-  const z = (n: number) => n.toLocaleString("de-DE", { maximumFractionDigits: 1 });
-  const std = `Reine Arbeitszeit je Arbeitstag und Person: ${z(e.stundenProTag || 8)} Stunden im Haus, ${z(e.stundenVorOrt || 10)} auf der Baustelle (höchstens 10 nach Arbeitszeitgesetz; Pausen – 30 Minuten ab 6 Stunden, 45 ab 9 – kommen dazu), Montag bis Freitag`;
+  const th = e.stundenProTag || TAG_HAUS, to = e.stundenVorOrt || TAG_VOR_ORT;
+  const std = `Arbeitstag je Person: im Haus ${hm(th)}, auf der Baustelle ${hm(to)} – abzüglich Pause (30 Minuten ab 6 Stunden, 45 ab 9) bleiben ${hm(arbeitszeit(th))} bzw. ${hm(arbeitszeit(to))} Arbeitszeit, Montag bis Freitag`;
   const gleich = ort === STANDARD_ORT && !e.freiVorOrt?.trim();
   const kalenderText = gleich
     ? `- ${std}, ohne Feiertage in Baden-Württemberg und Betriebsferien${tage(freiBuero) ? ` – im Zeitraum: ${tage(freiBuero)}` : ""}${ferienText}.`
@@ -397,5 +408,6 @@ export const ANNAHMEN = [
   "  Installation nach Elektrokonstruktion und Werkstatt des Gewerks und nach den Zukauf-Montagen, die es betreffen (erkannt am Namen; Regal und Stahlbau betreffen alle, ohne Treffer alle Montagen).",
   "  Inbetriebnahme nach Installation und Software des Gewerks; IT und Visualisierung nach allen Installationen.",
   "Projektleitung begleitet das ganze Projekt, die Baustellenleitung die Arbeit vor Ort – jeweils bis zum letzten Arbeitstag vor der Übergabe.",
-  "Fahrzeiten, Wochenend- und Nachtarbeit sind nicht eingeplant.",
+  "Installation und Inbetriebnahme mit Stunden: Einsatz vor Ort nach den Sonderregeln – An- und Abreise mit höchstens 10 h Fahrt und Arbeit am Tag, Pendeln bis 30 Minuten Fahrzeit, im Ausland 10/4-Regel. Einzelheiten, Fahrzeit, Spesen und Übernachtung auf der Seite „Sonderaufwände“.",
+  "Wochenend- und Nachtarbeit sind nicht eingeplant.",
 ];

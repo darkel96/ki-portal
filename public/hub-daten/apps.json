@@ -1340,13 +1340,13 @@
                 "id": "retrofit-gu-b17",
                 "type": "number",
                 "props": {
-                  "label": "Stunden je Arbeitstag im Haus",
+                  "label": "Arbeitstag im Haus (Stunden mit Pause)",
                   "key": "stunden_pro_tag",
                   "keyAuto": false,
                   "pflicht": false,
-                  "hilfe": "Büro und Werkstatt: reine Arbeitszeit je Person, höchstens 10 (Arbeitszeitgesetz), Pausen kommen dazu. Leer = 8 Stunden.",
+                  "hilfe": "Büro und Werkstatt, je Person, höchstens 10. Die Pause geht ab: 30 Minuten ab 6 Stunden, 45 ab 9. Leer = 7 h 48 min laut Sonderregeln, also 7 h 18 min Arbeit.",
                   "beispiel": "",
-                  "placeholder": "8",
+                  "placeholder": "7,8",
                   "aus": ""
                 }
               },
@@ -1354,11 +1354,11 @@
                 "id": "retrofit-gu-b18",
                 "type": "number",
                 "props": {
-                  "label": "Stunden je Arbeitstag auf der Baustelle",
+                  "label": "Arbeitstag auf der Baustelle (Stunden mit Pause)",
                   "key": "stunden_vor_ort",
                   "keyAuto": false,
                   "pflicht": false,
-                  "hilfe": "Montage, Installation, Inbetriebnahme, Baustellenleitung: reine Arbeitszeit je Person, höchstens 10 (Arbeitszeitgesetz), Pausen kommen dazu. Leer = 10 Stunden.",
+                  "hilfe": "Montage, Installation, Inbetriebnahme, Baustellenleitung, je Person, höchstens 10. Die Pause geht ab: 30 Minuten ab 6 Stunden, 45 ab 9. Leer = 10 h laut Sonderregeln, also 9 h 15 min Arbeit.",
                   "beispiel": "",
                   "placeholder": "10",
                   "aus": ""
@@ -1366,6 +1366,20 @@
               },
               {
                 "id": "retrofit-gu-b19",
+                "type": "number",
+                "props": {
+                  "label": "Einfache Fahrzeit ab Leingarten (Stunden)",
+                  "key": "fahrzeit",
+                  "keyAuto": false,
+                  "pflicht": false,
+                  "hilfe": "Aus der Kalkulation: Anreise in km („PM - BL“) ÷ km/h („GD“). Bis 0,5 h wird täglich gependelt, darüber übernachtet. Daraus rechnet der Hub An- und Abreise, Fahrzeit, Spesen und Übernachtung.",
+                  "beispiel": "",
+                  "placeholder": "",
+                  "aus": "lesen.fahrzeit"
+                }
+              },
+              {
+                "id": "retrofit-gu-b20",
                 "type": "input",
                 "props": {
                   "label": "Betriebsferien",
@@ -1379,17 +1393,17 @@
                 }
               },
               {
-                "id": "retrofit-gu-b20",
+                "id": "retrofit-gu-b21",
                 "type": "select",
                 "props": {
                   "label": "Einsatzort",
                   "key": "einsatzort",
                   "keyAuto": false,
                   "pflicht": false,
-                  "hilfe": "Land bzw. Bundesland der Baustelle. Vor Ort – Lieferung, Montage, Installation, Inbetriebnahme, Baustellenleitung, Übergabe – gelten seine Feiertage, im Büro und in der Werkstatt die in Baden-Württemberg. Leer = Baden-Württemberg.",
+                  "hilfe": "Land bzw. Bundesland der Baustelle, vorbelegt aus „Ort der Baustelle“ der Kalkulation. Vor Ort – Lieferung, Montage, Installation, Inbetriebnahme, Baustellenleitung, Übergabe – gelten seine Feiertage, im Büro und in der Werkstatt die in Baden-Württemberg. Leer = Baden-Württemberg.",
                   "beispiel": "",
                   "placeholder": "",
-                  "aus": "",
+                  "aus": "lesen.einsatzort",
                   "optionen": [
                     "Deutschland – Baden-Württemberg",
                     "Deutschland – Bayern",
@@ -1424,7 +1438,7 @@
                 }
               },
               {
-                "id": "retrofit-gu-b21",
+                "id": "retrofit-gu-b22",
                 "type": "input",
                 "props": {
                   "label": "Weitere freie Tage vor Ort",
@@ -1442,14 +1456,14 @@
         ]
       },
       {
-        "id": "retrofit-gu-b22",
+        "id": "retrofit-gu-b23",
         "type": "seite",
         "props": {
           "titel": "Arbeitspakete"
         },
         "children": [
           {
-            "id": "retrofit-gu-b23",
+            "id": "retrofit-gu-b24",
             "type": "heading",
             "props": {
               "text": "Arbeitspakete prüfen",
@@ -1459,7 +1473,7 @@
             }
           },
           {
-            "id": "retrofit-gu-b24",
+            "id": "retrofit-gu-b25",
             "type": "text",
             "props": {
               "text": "„Beginnt nach“ zeigt, auf welche Vorgänge ein Vorgang wartet. Vorbelegt – zum Ändern in die Zelle klicken.",
@@ -1469,7 +1483,7 @@
             }
           },
           {
-            "id": "retrofit-gu-b25",
+            "id": "retrofit-gu-b26",
             "type": "tabelle",
             "props": {
               "label": "Arbeitspakete",
@@ -1562,14 +1576,14 @@
         ]
       },
       {
-        "id": "retrofit-gu-b26",
+        "id": "retrofit-gu-b27",
         "type": "seite",
         "props": {
           "titel": "Terminplan intern"
         },
         "children": [
           {
-            "id": "retrofit-gu-b27",
+            "id": "retrofit-gu-b28",
             "type": "output",
             "props": {
               "titel": "Terminplan intern (je Gewerk und Tätigkeit)",
@@ -1581,14 +1595,14 @@
         ]
       },
       {
-        "id": "retrofit-gu-b28",
+        "id": "retrofit-gu-b29",
         "type": "seite",
         "props": {
           "titel": "Terminplan extern"
         },
         "children": [
           {
-            "id": "retrofit-gu-b29",
+            "id": "retrofit-gu-b30",
             "type": "output",
             "props": {
               "titel": "Terminplan extern (je Phase)",
@@ -1600,18 +1614,37 @@
         ]
       },
       {
-        "id": "retrofit-gu-b30",
+        "id": "retrofit-gu-b31",
+        "type": "seite",
+        "props": {
+          "titel": "Sonderaufwände"
+        },
+        "children": [
+          {
+            "id": "retrofit-gu-b32",
+            "type": "output",
+            "props": {
+              "titel": "Sonderaufwände vor Ort (Fahrzeit, Spesen, Übernachtung)",
+              "quelle": "retrofit-gu-s4",
+              "stil": "card",
+              "pfad": ""
+            }
+          }
+        ]
+      },
+      {
+        "id": "retrofit-gu-b33",
         "type": "seite",
         "props": {
           "titel": "Planprüfung"
         },
         "children": [
           {
-            "id": "retrofit-gu-b31",
+            "id": "retrofit-gu-b34",
             "type": "output",
             "props": {
               "titel": "Planprüfung (Copilot)",
-              "quelle": "retrofit-gu-s4",
+              "quelle": "retrofit-gu-s5",
               "stil": "card",
               "pfad": ""
             }
@@ -1654,7 +1687,7 @@
         "rolle": "",
         "agent": "",
         "wissen": "",
-        "prompt": "Eingebaute Funktion, ohne KI. Eingaben: {{arbeitspakete}} {{terminierung}} {{projektstart}} {{liefertermin}} {{stunden_pro_tag}} {{betriebsferien}} {{durchlauf_wochen}}",
+        "prompt": "Eingebaute Funktion, ohne KI. Eingaben: {{arbeitspakete}} {{terminierung}} {{projektstart}} {{liefertermin}} {{stunden_pro_tag}} {{stunden_vor_ort}} {{betriebsferien}} {{einsatzort}} {{frei_vor_ort}} {{fahrzeit}} {{durchlauf_wochen}}",
         "modell": "default",
         "format": "markdown",
         "datei": "",
@@ -1679,7 +1712,7 @@
         "rolle": "",
         "agent": "",
         "wissen": "",
-        "prompt": "Eingebaute Funktion, ohne KI. Eingaben: {{arbeitspakete}} {{terminierung}} {{projektstart}} {{liefertermin}} {{stunden_pro_tag}} {{betriebsferien}}",
+        "prompt": "Eingebaute Funktion, ohne KI. Eingaben: {{arbeitspakete}} {{terminierung}} {{projektstart}} {{liefertermin}} {{stunden_pro_tag}} {{stunden_vor_ort}} {{betriebsferien}} {{einsatzort}} {{frei_vor_ort}} {{fahrzeit}}",
         "modell": "default",
         "format": "markdown",
         "datei": "",
@@ -1697,6 +1730,31 @@
       },
       {
         "id": "retrofit-gu-s4",
+        "name": "Sonderaufwände",
+        "key": "sonder",
+        "art": "funktion",
+        "funktion": "gu-sonderaufwand",
+        "rolle": "",
+        "agent": "",
+        "wissen": "",
+        "prompt": "Eingebaute Funktion, ohne KI. Eingaben: {{arbeitspakete}} {{terminierung}} {{projektstart}} {{liefertermin}} {{stunden_pro_tag}} {{stunden_vor_ort}} {{betriebsferien}} {{einsatzort}} {{frei_vor_ort}} {{fahrzeit}}",
+        "modell": "default",
+        "format": "markdown",
+        "datei": "",
+        "autoAll": false,
+        "vorlage": null,
+        "wissenModus": "app",
+        "quellen": [],
+        "bedingung": null,
+        "hausregeln": {
+          "fassungen": []
+        },
+        "faq": {
+          "eintraege": []
+        }
+      },
+      {
+        "id": "retrofit-gu-s5",
         "name": "Planprüfung",
         "key": "pruefung",
         "art": "prompt",
@@ -1730,8 +1788,8 @@
       "nutzen": []
     },
     "schutz": "intern",
-    "version": 8,
-    "geaendert": "2026-12-07T14:54:07.721Z"
+    "version": 9,
+    "geaendert": "2026-12-15T13:42:31.730Z"
   },
   "app-mxg8u2lxb23n": {
     "id": "app-mxg8u2lxb23n",
