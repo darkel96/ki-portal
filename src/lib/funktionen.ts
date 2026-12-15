@@ -110,7 +110,7 @@ function grundlagen(werte: Werte, files: Record<string, FileInfo>) {
   const aut = new Set((k?.arbeitspakete ?? []).filter((p) => p.gewerk.startsWith("AUT ")).map((p) => p.gewerk.slice(4)));
   for (const h of k?.hinweise ?? []) {
     const m = /^(.*): Fahrzeiten: (.*?) – nicht im Terminplan/.exec(h);
-    annahmen.push(m && aut.has(m[1]) ? `Fahrzeiten ${m[1]} laut Kalkulation ${m[2]} – im Plan als An- und Abreise eingerechnet, verteilt auf die Personen (Seite „Sonderaufwände“).` : `Nicht eingeplant – ${h.replace(/ – nicht im Terminplan.*$/, "")}`);
+    annahmen.push(m && aut.has(m[1]) ? `Fahrzeiten ${m[1]} laut Kalkulation ${m[2]} – im Plan als An- und Abreise eingerechnet, verteilt auf die Personen (Seite „Sonderaufwände“).` : /wochenend|nacht/i.test(h) ? `**Nicht eingeplant:** ${h.replace(/ – nicht im Terminplan.*$/, "")} – Wochenendarbeit im Haus bzw. Nachtarbeit.` : `Nicht eingeplant – ${h.replace(/ – nicht im Terminplan.*$/, "")}`);
   }
   // Reise: Fahrzeit aus dem Feld, sonst aus der Kalkulation; Sätze aus „GD“, fehlen sie, die der Sonderregeln (Inland)
   const fzFeld = zahlAus(String(werte.fahrzeit ?? "")), fz = !Number.isNaN(fzFeld) && fzFeld >= 0 ? fzFeld : k ? fahrzeitKalk(k) : 0;
@@ -150,6 +150,16 @@ function terminplan(werte: Werte, files: Record<string, FileInfo>, extern: boole
     if (v && Math.abs(imPlan - soll) >= 1) annahmen.push(`Baustellenleitung: laut Kalkulation ${soll.toLocaleString("de-DE")} Wochen vor Ort, im Plan ${imPlan.toLocaleString("de-DE")} Wochen von der ersten Arbeit vor Ort bis zum letzten Arbeitstag vor der Übergabe – Einsatz prüfen.`);
   }
   if (extern) return alsMarkdown("Terminplan (extern)", zusammenfassen(intern, e), e, annahmen);
+  // Wochenendarbeit vor Ort: Mit wenigen Personen braucht sie viele Wochenenden und bestimmt leicht die Übergabe
+  const we = intern.filter((v) => /wochenende\s*$/i.test(v.name) && v.einsatz);
+  if (we.length) {
+    const zz = (n: number) => n.toLocaleString("de-DE", { maximumFractionDigits: 1 });
+    const wochenenden = (v: (typeof we)[number]) => new Set(v.einsatz!.tage.filter((d) => d.art !== "frei vor Ort").map((d) => iso(d.t - ((new Date(d.t).getUTCDay() + 6) % 7) * TAG))).size;
+    annahmen.unshift(`**Wochenendarbeit vor Ort (Samstag und Sonntag):** ${we.map((v) => {
+      const p = pakete.find((x) => x.zeile === v.zeile && x.vorgang === v.name), pp = p?.personen ?? 1;
+      return `Nr ${v.nr} ${v.name.replace(/\s*–\s*wochenende\s*$/i, "")}: ${zz(p?.stunden ?? 0)} h mit ${pp} ${pp === 1 ? "Person" : "Personen"} = ${wochenenden(v)} ${wochenenden(v) === 1 ? "Wochenende" : "Wochenenden"} (${de(v.anfang)}–${de(v.ende)})`;
+    }).join("; ")}. Mehr Personen verkürzen das – Spalte „Personen“ auf der Seite „Arbeitspakete“.`);
+  }
   // Durchlaufzeit laut Kalkulation gegen den Plan; ist er länger, die Kette nennen, die die Übergabe bestimmt
   const soll = zahlAus(String(werte.durchlauf_wochen ?? "")), ist = planWochen(intern);
   if (!Number.isNaN(soll) && soll > 0) {
